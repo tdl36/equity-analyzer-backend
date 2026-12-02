@@ -1,5 +1,18 @@
 # Charlie AI engineering handoff
 
+## December 2 — T417 production verification
+
+Render healthy at exact source revision `acd706c752e0207d7c75b4ff6aeeb94e3ca61585`.
+Hosted frontend version T417 and app/service-worker bytes match the tested local build.
+Cloudflare deployment `70c7602c-e301-4da8-a48a-815dc2d47957`.
+Authenticated live usage endpoint returns stage costs and unknown outcomes; poster
+models offers supported Gemini GA, blocks retired OpenAI image, and selects no default.
+Mac agent restarted with the updated guards; heartbeat healthy. During backend rolling
+restart its inventory/sync reads deferred rather than reading or acknowledging originals.
+No paid audio/image QA, emails, note approval, original replacement or default promotion.
+Private comparison HTML and full report are saved; next work remains semantic quality
+benchmarks and the billing coverage gaps recorded in the benchmark report.
+
 ## December 2 — T417 frozen-model retirement guard
 
 Final review also blocks retired Gemini models before client construction and before
