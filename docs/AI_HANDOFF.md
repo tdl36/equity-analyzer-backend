@@ -1,5 +1,13 @@
 # Charlie AI engineering handoff
 
+## December 2 — T417 frozen-model retirement guard
+
+Final review also blocks retired Gemini models before client construction and before
+Mac recap source processing. Saved requests retain their original authorization; they
+are stopped rather than silently redirected. 11 focused safety tests, Python compile
+and production build pass. T416 benchmark/default decisions remain unchanged.
+Exact hosted verification pending this release.
+
 ## December 2 — T416 model safety fixes and controlled UNH/CP evaluation
 
 Implemented explicit supported Gemini routing, retired-image selection blocking,

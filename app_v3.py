@@ -2275,6 +2275,7 @@ def _call_anthropic_stream(*, messages, system, model, max_tokens, timeout, api_
 
 def _call_gemini(*, messages, system, model, max_tokens, timeout, api_key):
     """Call Google Gemini API. Returns normalized response dict."""
+    model_registry.ensure_active(model)
     client = genai.Client(api_key=api_key, http_options=genai_types.HttpOptions(retry_options=genai_types.HttpRetryOptions(attempts=1)))
     contents = []
     for msg in messages:

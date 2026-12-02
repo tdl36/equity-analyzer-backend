@@ -43,6 +43,13 @@ class SafetyTests(unittest.TestCase):
         fn=function('_call_pinned_long',resolve_picker_spec=lambda _:dict(provider='anthropic',model='chosen'),_get_api_keys=lambda _: {'anthropic':'synthetic'},_call_anthropic_stream=call,record_llm_usage=ledger)
         with self.assertRaisesRegex(RuntimeError,'No automatic retry'):fn(messages=[],system='',model_key='x',max_tokens=10,api_key='synthetic')
         self.assertEqual(call.call_count,1);self.assertEqual(ledger.call_args.args[1]['model'],'chosen')
+    def test_retired_gemini_is_rejected_before_client_construction(self):
+        client=Mock()
+        fn=function('_call_gemini',genai=SimpleNamespace(Client=client))
+        with self.assertRaisesRegex(ValueError,'retired'):
+            fn(messages=[],system='',model='gemini-2.5-flash',max_tokens=10,timeout=1,api_key='synthetic')
+        client.assert_not_called()
+
     def test_unknown_picker_is_not_defaulted(self):
         fn=function('resolve_picker_spec',PICKER_DEFAULT_MODEL='ok',PICKER_MODEL_BY_KEY={'ok':{'model':'claude-opus-4-6'}})
         with self.assertRaisesRegex(ValueError,'no substitution'):fn('misspelled')

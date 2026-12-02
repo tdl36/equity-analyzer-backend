@@ -3509,6 +3509,7 @@ def process_synthesis_job(job: dict, api_key: str) -> None:
     recap_model = (steps_detail.get("model") or os.environ.get("CHARLIE_RECAP_MODEL") or _provider_default_models[recap_provider]).strip()
 
     try:
+        model_registry.ensure_active(recap_model)
         variant_label = 'earnings recap' if prompt_variant == 'earnings_recap' else 'synthesis'
         update_job_progress(job_id, "running", f"Reading source files for {variant_label}...", 10)
         notify(f"*Charlie Agent:* Starting {variant_label} for {ticker}/{topic}")
