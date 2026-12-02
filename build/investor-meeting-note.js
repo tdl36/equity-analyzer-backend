@@ -172,7 +172,7 @@ export function InvestorMeetingNote({
       runs: [d.experiment, ...(p.runs || []).filter(x => x.id !== d.experiment.id)]
     }));
     setSelected(d.experiment.id);
-    setNotice('Investor note requested. Two model stages; saved Q&A and Meeting Assessment are reused unchanged.');
+    setNotice('Investor note requested. Three saved stages: draft, factual/editorial revision and evidence review; saved Q&A and Meeting Assessment are reused unchanged.');
   }
   useEffect(() => {
     if (!active) return;
@@ -295,7 +295,7 @@ export function InvestorMeetingNote({
   }), " These dated estimates and views are mine and approved as context for this note."), /*#__PURE__*/React.createElement("button", {
     disabled: busy || !confirmed,
     onClick: save
-  }, "Save approved note context"))), data?.context && /*#__PURE__*/React.createElement("p", null, "Saved context: ", data.context.ticker, " \xB7 as of ", data.context.asOf, data.context.thesis ? ' · confirmed thesis snapshot included' : ' · investor-supplied view; no company thesis snapshot'), /*#__PURE__*/React.createElement("p", null, "Generating uses model credits for one note and one evidence review. It does not regenerate the companion sections or update your thesis."), /*#__PURE__*/React.createElement("button", {
+  }, "Save approved note context"))), data?.context && /*#__PURE__*/React.createElement("p", null, "Saved context: ", data.context.ticker, " \xB7 as of ", data.context.asOf, data.context.thesis ? ' · confirmed thesis snapshot included' : ' · investor-supplied view; no company thesis snapshot'), /*#__PURE__*/React.createElement("p", null, "Generating uses model credits for a draft, a factual/editorial revision and a final evidence review. It does not regenerate the companion sections or update your thesis."), /*#__PURE__*/React.createElement("button", {
     disabled: busy || active || dirty || !data?.context,
     onClick: generate
   }, "Generate Investor Meeting Note"), dirty && /*#__PURE__*/React.createElement("p", null, "Save your context changes before generating."), row && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {

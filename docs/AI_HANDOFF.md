@@ -1,5 +1,20 @@
 # Charlie AI engineering handoff
 
+## December 2 — T411 concise investor-note generation and factual editing
+
+New requests freeze recipe concise-evidence-editor-v2 into state and deterministic
+identity; existing versions remain available and old jobs keep their two saved stages.
+New recipe adds a saved factual/editorial revision before final evidence review. Three
+bounded model calls, no automatic retries or repeated unknown submissions. Tighter
+900–1,200-word target / 1,400 ceiling, short ranked opening, three short quotes maximum,
+source/context checks for spending scope, conditional returns, pilot versus realized
+savings, reinvestment, tax and customer-value wording. Checks remain visible without
+truncating output. Final audit rejects explicit no-issue allegations as verified defects.
+Companion Q&A, Meeting Assessment, approved context and company thesis remain unchanged.
+24 investor tests, 30 consolidated tests, 87 Lab tests, 307 frontend tests, compile and
+production build passed. Next: verify exact deployment, submit the explicitly authorized
+new UNH version once with unchanged frozen context, inspect final note and audit.
+
 ## December 2 — T410 preserve investor-note drafts with unverified references
 
 Non-exact supporting quotations now retain the unedited draft with explicit unverified

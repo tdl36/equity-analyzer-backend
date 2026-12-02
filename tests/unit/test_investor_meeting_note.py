@@ -56,6 +56,34 @@ class NoteTests(unittest.TestCase):
  def test_identity_context_sensitive(self):
   self.assertNotEqual(n.identity('a','source','c1'),n.identity('a','source','c2'))
   self.assertEqual(n.identity('a','source','c1'),n.identity('a','source','c1'))
+ def test_recipe_versions_preserve_existing_identity(self):
+  self.assertNotEqual(n.identity('a','source','c1'),n.identity('a','source','c1','old'))
+ def test_revision_is_saved_and_audit_reads_revised_note(self):
+  state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT),'parentPreviewId':'original'}
+  revised=output();revised['blocks'][0]['text']='Demonstrated cost reduction; savings remain subject to reinvestment.'
+  ask=Mock(side_effect=[json.dumps(output()),json.dumps(revised),json.dumps({'findings':[]})])
+  n.generate(SOURCE,state,ask,lambda s:None)
+  self.assertEqual(ask.call_count,3)
+  self.assertIn(revised['blocks'][0]['text'],ask.call_args_list[2].args[1])
+  self.assertIn(revised['blocks'][0]['text'],state['sections']['investor_note'])
+  self.assertEqual(state['calls']['Investor Meeting Note']['result'],output())
+  n.generate(SOURCE,state,ask,lambda s:None);self.assertEqual(ask.call_count,3)
+ def test_uncertain_revision_never_repeats_draft_or_revision(self):
+  state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT)}
+  ask=Mock(side_effect=[json.dumps(output()),TimeoutError()])
+  with self.assertRaises(TimeoutError):n.generate(SOURCE,state,ask,lambda s:None)
+  with self.assertRaisesRegex(ValueError,'uncertain'):n.generate(SOURCE,state,ask,lambda s:None)
+  self.assertEqual(ask.call_count,2)
+ def test_concise_limits_and_quotes_flagged_without_truncating(self):
+  r=output();r['blocks'][0]['text']=' '.join(['word']*56)+' "ordinary filler" “quite well” \'very good\' "really well"'
+  note,_,issues=n.render_note(r,SOURCE,CONTEXT,concise=True)
+  self.assertIn(r['blocks'][0]['text'],note)
+  self.assertTrue(any('55 words' in x for x in issues))
+  self.assertTrue(any('three short quotations' in x for x in issues))
+ def test_no_issue_audit_is_not_a_verified_defect(self):
+  f={'kind':'unsupported','outputQuote':'Costs are falling','origin':'meeting','evidenceQuote':'savings will be reinvested','detail':'Attribution appears correct. No change needed.'}
+  valid,invalid=n.validate_audit({'findings':[f]},'Costs are falling.',SOURCE,CONTEXT)
+  self.assertEqual(valid,[]);self.assertEqual(invalid,[f])
  def test_export_only_note(self):
   row={'output_mode':n.MODE,'state':{'sections':{'investor_note':'Approved context note'}}}
   self.assertIn('Investor Meeting Note',summary_lab.export_row(row)['summary'])
