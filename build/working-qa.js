@@ -8,7 +8,8 @@ export function WorkingQA({
   renderHtml,
   expanded,
   onExpandedChange,
-  onEmail
+  onEmail,
+  onEmailOptions
 }) {
   var [locallyExpanded, setLocallyExpanded] = useState(true);
   var isExpanded = expanded ?? locallyExpanded;
@@ -141,6 +142,7 @@ export function WorkingQA({
     busy: busy,
     onCopy: () => act('copy'),
     onEmail: onEmail ? () => act('email') : undefined,
+    onOptions: onEmailOptions ? () => onEmailOptions(text) : undefined,
     onSave: () => act('save')
   })), /*#__PURE__*/React.createElement("div", {
     className: "p-4"

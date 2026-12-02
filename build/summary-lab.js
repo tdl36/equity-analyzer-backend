@@ -190,6 +190,7 @@ export function SummaryLab({
   }, [id, api]);
   useEffect(() => {
     setFeedback(row?.feedback || '');
+    setEmailOptions(null);
     setSharing(false);
     setEdits({});
     setComposerOpen(false);
@@ -544,9 +545,9 @@ export function SummaryLab({
       setSending(false);
     }
   }
-  function emailCredentials() {
+  function emailCredentials(recipient) {
     var creds = JSON.parse(localStorage.getItem('emailCredentials') || '{}');
-    if (!creds.email) throw Error('Set your recipient email and Gmail credentials in Settings first.');
+    if (!recipient && !creds.email) throw Error('Set your recipient email and Gmail credentials in Settings first.');
     return creds;
   }
   function sectionText(key) {
@@ -559,7 +560,7 @@ export function SummaryLab({
     var text = override?.text ?? sectionText(key);
     var label = override?.label ?? sectionLabel(key);
     if (!text.trim()) throw Error('That section has not finished generating.');
-    var creds = emailCredentials();
+    var creds = emailCredentials(to);
     var response = await fetch(`${api}/api/email-summary-section`, {
       method: 'POST',
       headers: {
@@ -595,18 +596,44 @@ export function SummaryLab({
       setBusyKey('');
     }
   }
+  var emailRecipientRef = useRef(null);
+  useEffect(() => {
+    if (emailOptions) {
+      emailRecipientRef.current?.scrollIntoView({
+        block: 'center'
+      });
+      emailRecipientRef.current?.focus();
+    }
+  }, [emailOptions?.key]);
+  function openSectionEmailOptions(key, override) {
+    setError('');
+    var to = '';
+    try {
+      to = JSON.parse(localStorage.getItem('emailCredentials') || '{}').email || '';
+    } catch {}
+    var label = override?.label ?? sectionLabel(key);
+    setEmailOptions({
+      key,
+      label,
+      override,
+      to,
+      subject: `${label}: ${row.title}`
+    });
+  }
   async function sendSectionWithOptions() {
     var {
       key,
       to,
-      subject
+      subject,
+      label,
+      override
     } = emailOptions;
     setBusyKey(key + ':email');
     setError('');
     try {
-      await sendSection(key, to.trim(), subject.trim());
+      await sendSection(key, to.trim(), subject.trim(), override);
       setEmailOptions(null);
-      setNotice(`${sectionLabel(key)} emailed to ${to.trim()}.`);
+      setNotice(`${label} emailed to ${to.trim()}.`);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -1072,9 +1099,10 @@ export function SummaryLab({
     style: {
       marginBottom: 12
     }
-  }, "Email ", sectionLabel(emailOptions.key)), /*#__PURE__*/React.createElement("label", {
+  }, "Email ", emailOptions.label), /*#__PURE__*/React.createElement("label", {
     htmlFor: "lab-email-to"
   }, "Recipient"), /*#__PURE__*/React.createElement("input", {
+    ref: emailRecipientRef,
     id: "lab-email-to",
     type: "email",
     value: emailOptions.to,
@@ -1094,7 +1122,7 @@ export function SummaryLab({
     })
   }), /*#__PURE__*/React.createElement("p", {
     className: "muted"
-  }, "This sends only ", sectionLabel(emailOptions.key), ". Source markers stay in the emailed copy."), /*#__PURE__*/React.createElement("div", {
+  }, "This sends only ", emailOptions.label, ". ", showSrc ? 'Source markers are included.' : 'Source markers are hidden in the emailed copy.'), /*#__PURE__*/React.createElement("div", {
     className: "controls"
   }, /*#__PURE__*/React.createElement("button", {
     className: "primary",
@@ -1102,6 +1130,7 @@ export function SummaryLab({
     onClick: sendSectionWithOptions
   }, busyKey ? 'Sending…' : 'Send'), /*#__PURE__*/React.createElement("button", {
     className: "quiet",
+    disabled: !!busyKey,
     onClick: () => setEmailOptions(null)
   }, "Cancel"))), /*#__PURE__*/React.createElement("div", {
     className: "controls"
@@ -1155,22 +1184,11 @@ export function SummaryLab({
       busy: !!busyKey || sending,
       onCopy: () => copy(false, key),
       onEmail: () => quickEmailSection(key),
+      onOptions: () => openSectionEmailOptions(key),
       onSave: () => saveSection(key)
     })), /*#__PURE__*/React.createElement("div", {
       className: "section-body"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "controls section-actions"
-    }, /*#__PURE__*/React.createElement("button", {
-      disabled: !value || !!busyKey,
-      onClick: () => {
-        setError('');
-        setEmailOptions({
-          key,
-          to: JSON.parse(localStorage.getItem('emailCredentials') || '{}').email || '',
-          subject: `${label}: ${row.title}`
-        });
-      }
-    }, "Email w/ options")), row.status !== 'complete' && value && /*#__PURE__*/React.createElement("p", {
+    }, row.status !== 'complete' && value && /*#__PURE__*/React.createElement("p", {
       className: "muted"
     }, "Draft in progress. Source checks may still revise this section."), sharing ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
       htmlFor: `lab-edit-${key}`
@@ -1204,6 +1222,10 @@ export function SummaryLab({
     key: row.id,
     api: api,
     kind: "lab",
+    onEmailOptions: text => openSectionEmailOptions('working_qa', {
+      text,
+      label: 'Q&A Working Notes'
+    }),
     onEmail: text => sendSection('working_qa', null, null, {
       text,
       label: 'Q&A Working Notes'

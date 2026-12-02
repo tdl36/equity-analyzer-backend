@@ -1,5 +1,19 @@
 # Charlie AI engineering handoff
 
+## December 2 — T403 Header Email with Options
+
+Added Email with Options beside quick Email in every Summary Lab output header,
+including Q&A. Opens recipient/subject editing with focus and scroll to recipient,
+without expanding the section or sending anything. Q&A options retain its own text
+and label. Switching experiments clears the options. Custom recipients work without
+a saved default recipient; existing sending configuration is reused. Removed duplicate
+body action. Source-marker description now reflects the current sharing setting.
+
+Validation: 307 frontend tests and build passed. Synthetic browser intercepted sends
+verified custom recipient/subject, correct regular and Q&A content, collapsed state,
+Cancel, recipient focus and 390px layout. No real emails or paid calls. Deployment
+verification pending; unrelated dirty files preserved.
+
 ## December 2 — T402 Summary Lab header actions
 
 Copy, quick Email and Save to iCloud now live in each output header, including the

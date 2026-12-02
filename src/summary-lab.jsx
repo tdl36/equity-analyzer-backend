@@ -47,7 +47,7 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
  async function refreshLists(){const [a,b]=await Promise.all([req('/sources'),req(archivedView?'?archived=1':'')]);setSources(a.sources);setLabModels(a.models||[]);setDefaultModelId(a.defaultModel||'');setRuns(b.experiments);}
  useEffect(()=>{let active=true;async function load(){try{const [a,b]=await Promise.all([req('/sources'),req(archivedView?'?archived=1':'')]);if(active){setSources(a.sources);setLabModels(a.models||[]);setDefaultModelId(a.defaultModel||'');setRuns(b.experiments);}}catch(e){if(active)setError(e.message);}}load();const t=setInterval(load,12000);return()=>{active=false;clearInterval(t);};},[api,archivedView]);
  useEffect(()=>{if(!id){setRow(null);return;}let active=true;setRow(null);async function load(){try{const d=await req('/'+id);if(active)setRow(d);}catch(e){if(active)setError(e.message);}}load();const t=setInterval(load,6000);return()=>{active=false;clearInterval(t);};},[id,api]);
- useEffect(()=>{setFeedback(row?.feedback||'');setSharing(false);setEdits({});setComposerOpen(false);},[row?.id]);
+ useEffect(()=>{setFeedback(row?.feedback||'');setEmailOptions(null);setSharing(false);setEdits({});setComposerOpen(false);},[row?.id]);
 
  // sourceJobId is set only when a completed transcription triggers this run.
  // The pending job lives in localStorage, so every tab and every reload
@@ -158,9 +158,9 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
   const creds=JSON.parse(localStorage.getItem('emailCredentials')||'{}');if(!creds.email)throw Error('Set your recipient email and Gmail credentials in Settings first.');
   const response=await fetch(`${api}/api/email-summary-section`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:creds.email,subject:`Summary Lab: ${row.title}`,title:row.title,section:'summary_lab',content:emailDocument(row.title,visibleSections.map(([k,l])=>[l,edits[k]||'']),renderHtml,markerMode),smtpConfig:{use_gmail:creds.useGmail,gmail_user:creds.gmailUser,gmail_app_password:creds.gmailPassword,from_email:creds.gmailUser}})});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Email delivery could not be confirmed. Check your inbox before retrying.');setNotice(`${visibleSections.length===1?'The section':`All ${visibleSections.length} sections`} emailed to ${creds.email}.`);
  }catch(e){setError(e.message);}finally{setSending(false);}}
- function emailCredentials(){
+ function emailCredentials(recipient){
   const creds=JSON.parse(localStorage.getItem('emailCredentials')||'{}');
-  if(!creds.email) throw Error('Set your recipient email and Gmail credentials in Settings first.');
+  if(!recipient&&!creds.email) throw Error('Set your recipient email and Gmail credentials in Settings first.');
   return creds;
  }
  function sectionText(key){return (sharing?edits[key]:state.sections?.[key])||'';}
@@ -169,7 +169,7 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
   const text=override?.text??sectionText(key);
   const label=override?.label??sectionLabel(key);
   if(!text.trim()) throw Error('That section has not finished generating.');
-  const creds=emailCredentials();
+  const creds=emailCredentials(to);
   const response=await fetch(`${api}/api/email-summary-section`,{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({email:to||creds.email,subject:subject||`${label}: ${row.title}`,title:row.title,section:'summary_lab',
     content:emailDocument(row.title,[[label,text]],renderHtml,markerMode),
@@ -182,10 +182,18 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
   try{ await sendSection(key); setNotice(`${sectionLabel(key)} emailed.`); }
   catch(e){ setError(e.message); } finally{ setBusyKey(''); }
  }
+ const emailRecipientRef=useRef(null);
+ useEffect(()=>{if(emailOptions){emailRecipientRef.current?.scrollIntoView({block:'center'});emailRecipientRef.current?.focus();}},[emailOptions?.key]);
+ function openSectionEmailOptions(key,override){
+  setError('');
+  let to='';try{to=JSON.parse(localStorage.getItem('emailCredentials')||'{}').email||'';}catch{}
+  const label=override?.label??sectionLabel(key);
+  setEmailOptions({key,label,override,to,subject:`${label}: ${row.title}`});
+ }
  async function sendSectionWithOptions(){
-  const {key,to,subject}=emailOptions;
+  const {key,to,subject,label,override}=emailOptions;
   setBusyKey(key+':email'); setError('');
-  try{ await sendSection(key,to.trim(),subject.trim()); setEmailOptions(null); setNotice(`${sectionLabel(key)} emailed to ${to.trim()}.`); }
+  try{ await sendSection(key,to.trim(),subject.trim(),override); setEmailOptions(null); setNotice(`${label} emailed to ${to.trim()}.`); }
   catch(e){ setError(e.message); } finally{ setBusyKey(''); }
  }
  async function saveSection(key){
@@ -300,23 +308,21 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
  {row.cancel_requested&&row.status!=='cancelled'&&<p className="muted" role="status">Stopping at the next checkpoint…</p>}
  <div className="controls"><button disabled={!Object.keys(row.baseline||{}).length} aria-pressed={compare} onClick={()=>setCompare(!compare)}>Compare with original</button><button disabled={row.status!=='complete'} onClick={()=>copy(true)}>Copy all</button><button disabled={row.status!=='complete'||sending} onClick={openEmail}>Email all sections</button><button onClick={download}>Download experiment</button></div>
  {emailOptions&&<div className="panel email-options" role="dialog" aria-label="Email options">
-  <h2 style={{marginBottom:12}}>Email {sectionLabel(emailOptions.key)}</h2>
+  <h2 style={{marginBottom:12}}>Email {emailOptions.label}</h2>
   <label htmlFor="lab-email-to">Recipient</label>
-  <input id="lab-email-to" type="email" value={emailOptions.to} onChange={e=>setEmailOptions({...emailOptions,to:e.target.value})} placeholder="name@example.com"/>
+  <input ref={emailRecipientRef} id="lab-email-to" type="email" value={emailOptions.to} onChange={e=>setEmailOptions({...emailOptions,to:e.target.value})} placeholder="name@example.com"/>
   <label htmlFor="lab-email-subject">Subject</label>
   <input id="lab-email-subject" value={emailOptions.subject} onChange={e=>setEmailOptions({...emailOptions,subject:e.target.value})}/>
-  <p className="muted">This sends only {sectionLabel(emailOptions.key)}. Source markers stay in the emailed copy.</p>
+  <p className="muted">This sends only {emailOptions.label}. {showSrc?'Source markers are included.':'Source markers are hidden in the emailed copy.'}</p>
   <div className="controls">
    <button className="primary" disabled={!emailOptions.to.trim()||!!busyKey} onClick={sendSectionWithOptions}>{busyKey?'Sending…':'Send'}</button>
-   <button className="quiet" onClick={()=>setEmailOptions(null)}>Cancel</button>
+   <button className="quiet" disabled={!!busyKey} onClick={()=>setEmailOptions(null)}>Cancel</button>
   </div>
  </div>}
  <div className="controls"><button onClick={()=>setExpanded(Object.fromEntries([...visibleSections.map(([key])=>[key,true]),['qaBranch',true]]))}>Expand all</button><button onClick={()=>setExpanded(Object.fromEntries([...visibleSections.map(([key])=>[key,false]),['qaBranch',false]]))}>Collapse all</button><button aria-pressed={showSrc} onClick={toggleSrc}>{showSrc?'Hide source markers':'Show source markers'}</button></div>{notice&&<p role="status">{notice}</p>}
  {sharing&&<section className="status"><strong>Email preview · {visibleSections.length===1?'Korean interpretation':`all ${visibleSections.length} sections`}</strong><p>Review any section below before sending. Edits affect this email only; audit notes and the full transcript are excluded.</p><div className="controls"><button className="primary" disabled={sending} onClick={sendEmail}>{sending?'Sending…':'Send all sections to myself'}</button><button disabled={sending} onClick={()=>{setSharing(false);setNotice('');}}>Close email preview</button></div></section>}
- {visibleSections.map(([key,label,baseline])=>{const value=(sharing?edits[key]:state.sections?.[key])||'';return <details key={key} className={`lab-section ${key==='notes'?'working-notes':''}`} style={{'--section-color':SECTION_STYLE[key]?.[1]||'148 163 184'}} open={!!expanded[key]} onToggle={e=>{if(e.target!==e.currentTarget)return;const open=e.currentTarget.open;setExpanded(current=>({...current,[key]:open}));}}><SectionHeading section={key} label={label} status={value?(row.status==='complete'?'Ready':'Draft'):'Waiting'}><SummaryHeaderActions label={label} disabled={!value} busy={!!busyKey||sending} onCopy={()=>copy(false,key)} onEmail={()=>quickEmailSection(key)} onSave={()=>saveSection(key)}/></SectionHeading><div className="section-body"><div className="controls section-actions">
- <button disabled={!value||!!busyKey} onClick={()=>{setError('');setEmailOptions({key,to:(JSON.parse(localStorage.getItem('emailCredentials')||'{}').email)||'',subject:`${label}: ${row.title}`});}}>Email w/ options</button>
-</div>{row.status!=='complete'&&value&&<p className="muted">Draft in progress. Source checks may still revise this section.</p>}{sharing?<><label htmlFor={`lab-edit-${key}`}>Edit for this email</label><textarea className="email-editor" id={`lab-edit-${key}`} value={value} onChange={e=>setEdits({...edits,[key]:e.target.value})}/><div className="reader" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(value||'This section is not available.',renderHtml))}}/></>:<div className={compare?'pair':''}>{compare&&<article><h3>Original · frozen at experiment start</h3><div className="original" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(row.baseline?.[baseline]||'No original section saved.',renderHtml))}}/></article>}<article>{compare&&<h3>Improved</h3>}<div className="reader" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(value||'This section will appear after source review and generation.',renderHtml))}}/></article></div>}</div></details>;})}
- {row.output_mode!=='working_qa'&&<WorkingQA key={row.id} api={api} kind="lab" onEmail={text=>sendSection('working_qa',null,null,{text,label:'Q&A Working Notes'})} parentId={row.id} renderHtml={renderHtml} expanded={expanded.qaBranch??true} onExpandedChange={open=>setExpanded(current=>({...current,qaBranch:open}))}/>}
+ {visibleSections.map(([key,label,baseline])=>{const value=(sharing?edits[key]:state.sections?.[key])||'';return <details key={key} className={`lab-section ${key==='notes'?'working-notes':''}`} style={{'--section-color':SECTION_STYLE[key]?.[1]||'148 163 184'}} open={!!expanded[key]} onToggle={e=>{if(e.target!==e.currentTarget)return;const open=e.currentTarget.open;setExpanded(current=>({...current,[key]:open}));}}><SectionHeading section={key} label={label} status={value?(row.status==='complete'?'Ready':'Draft'):'Waiting'}><SummaryHeaderActions label={label} disabled={!value} busy={!!busyKey||sending} onCopy={()=>copy(false,key)} onEmail={()=>quickEmailSection(key)} onOptions={()=>openSectionEmailOptions(key)} onSave={()=>saveSection(key)}/></SectionHeading><div className="section-body">{row.status!=='complete'&&value&&<p className="muted">Draft in progress. Source checks may still revise this section.</p>}{sharing?<><label htmlFor={`lab-edit-${key}`}>Edit for this email</label><textarea className="email-editor" id={`lab-edit-${key}`} value={value} onChange={e=>setEdits({...edits,[key]:e.target.value})}/><div className="reader" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(value||'This section is not available.',renderHtml))}}/></>:<div className={compare?'pair':''}>{compare&&<article><h3>Original · frozen at experiment start</h3><div className="original" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(row.baseline?.[baseline]||'No original section saved.',renderHtml))}}/></article>}<article>{compare&&<h3>Improved</h3>}<div className="reader" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(value||'This section will appear after source review and generation.',renderHtml))}}/></article></div>}</div></details>;})}
+ {row.output_mode!=='working_qa'&&<WorkingQA key={row.id} api={api} kind="lab" onEmailOptions={text=>openSectionEmailOptions('working_qa',{text,label:'Q&A Working Notes'})} onEmail={text=>sendSection('working_qa',null,null,{text,label:'Q&A Working Notes'})} parentId={row.id} renderHtml={renderHtml} expanded={expanded.qaBranch??true} onExpandedChange={open=>setExpanded(current=>({...current,qaBranch:open}))}/>}
  <details className="audit"><summary>Private review appendix · unresolved issues and limitations</summary><p className="muted">Kept separate from copied, emailed and exported notes. Review uncertain dates, figures, source corrections and publication restrictions here.</p>{Object.entries(state.editorialFlags||{}).filter(([,flags])=>flags.length).map(([key,flags])=><div key={key}><strong>{sectionLabel(key)} · editorial review needed</strong><ul>{flags.map((flag,i)=><li key={i}>{flag}</li>)}</ul></div>)}<pre>{state.finalReview||'Final cross-section review has not finished.'}</pre><p className="muted">Model review is not independent factual verification. Exact supporting passages are checked against saved source text.</p>{state.hierarchicalSynthesis&&<p>Long-source synthesis used consolidated records; complete part records remain below.</p>}</details>
  <details className="audit"><summary>Source record and supporting passages · {Object.keys(state.parts||{}).length} parts</summary>{Object.values(state.parts||{}).map(p=><details className="audit" key={p.id}><summary>{p.id} · characters {p.start}–{p.end}</summary><pre>{p.record}</pre><h4>Exact original passages</h4>{p.passages.map((v,i)=><blockquote key={i} className="reader">{v}</blockquote>)}<h4>Ambiguities / proposed corrections</h4><pre>{JSON.stringify(p.issues,null,2)}</pre></details>)}<details className="audit"><summary>Immutable original source</summary><pre>{row.source}</pre></details></details>
  <label htmlFor="lab-feedback">Your evaluation</label><textarea id="lab-feedback" rows={4} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder="What improved? What was lost, overstated, or harder to read?"/><button style={{marginTop:10}} onClick={async()=>{try{await req('/'+id+'/feedback',{feedback});setNotice('Evaluation saved.');}catch(e){setError(e.message);}}}>Save evaluation</button>

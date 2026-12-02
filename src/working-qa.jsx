@@ -2,7 +2,7 @@ import {SummaryHeaderActions} from './summary-header-actions';
 import React,{useEffect,useState} from 'react';
 import {documentHtml} from './summary-lab-format.mjs';
 
-export function WorkingQA({api,kind,parentId,renderHtml,expanded,onExpandedChange,onEmail}){
+export function WorkingQA({api,kind,parentId,renderHtml,expanded,onExpandedChange,onEmail,onEmailOptions}){
  const [locallyExpanded,setLocallyExpanded]=useState(true);
  const isExpanded=expanded ?? locallyExpanded;
  function handleToggle(event){
@@ -35,7 +35,7 @@ export function WorkingQA({api,kind,parentId,renderHtml,expanded,onExpandedChang
    <span className="text-lg flex-shrink-0" aria-hidden="true">📝</span>
    <h3 className="font-semibold text-sky-400">Q&amp;A Working Notes</h3>
    <svg className="working-qa-chevron w-5 h-5 text-slate-400 transition-transform flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-  {kind==='lab'&&<SummaryHeaderActions label="Q&A Working Notes" disabled={!done} busy={busy} onCopy={()=>act('copy')} onEmail={onEmail?()=>act('email'):undefined} onSave={()=>act('save')}/>}
+  {kind==='lab'&&<SummaryHeaderActions label="Q&A Working Notes" disabled={!done} busy={busy} onCopy={()=>act('copy')} onEmail={onEmail?()=>act('email'):undefined} onOptions={onEmailOptions?()=>onEmailOptions(text):undefined} onSave={()=>act('save')}/>}
   </summary>
   <div className="p-4">
   <p style={{fontSize:13,opacity:.8,margin:'10px 0'}}>Short questions and compact answer bullets, alongside your complete notes. New summaries generate this section automatically.</p>
