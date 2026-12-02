@@ -45,10 +45,10 @@ def normalize_context(body):
 
 
 def context_items(context):
-    items = [dict(id='C1', label='Investor estimates and sensitivities', text=context['estimates']),
-             dict(id='C2', label='Investor conclusion', text=context['conclusion'])]
+    items = [dict(id='C1', label='Investor estimates and sensitivities', asOf=context['asOf'], text=context['estimates']),
+             dict(id='C2', label='Investor conclusion', asOf=context['asOf'], text=context['conclusion'])]
     if context.get('thesis'):
-        items.append(dict(id='C3',label='Investor-confirmed saved thesis snapshot',text=json.dumps(context['thesis'],ensure_ascii=False)))
+        items.append(dict(id='C3',label='Investor-confirmed saved thesis snapshot',asOf=context.get('thesisUpdatedAt'),text=json.dumps(context['thesis'],ensure_ascii=False)))
     return items
 
 
