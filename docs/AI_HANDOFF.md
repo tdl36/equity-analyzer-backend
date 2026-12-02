@@ -1,5 +1,15 @@
 # Charlie AI engineering handoff
 
+## December 2 — T401 Summary Lab section headers
+
+Summary Lab output sections now use tinted header bars, section icons, UI-font titles,
+and rotating chevrons matching Summaries. Ready/Draft/Waiting remains visible; long
+labels wrap on narrow screens. Q&A branch participates in Expand all / Collapse all.
+Nested disclosure events cannot change a parent output section. No saved output or
+generation changes. 307 frontend tests and production build passed. No active paid
+jobs observed (four running Lab rows have stale timestamps). Deployment verification
+pending; use an existing completed experiment to verify without generation.
+
 ## December 2 — T400 Summary presentation fixes
 
 Q&A Working Notes now matches the tinted Summary section header with icon, chevron,

@@ -4,6 +4,41 @@ import { documentHtml, sourceMarkers, emailDocument, labFanoutPlan, labProgressS
 var ENGLISH_SECTIONS = [['brief', 'Executive Brief', 'brief'], ['bullet_brief', 'Executive Brief · Bullets', 'bullet_brief'], ['takeaways', 'Key Takeaways', 'summary'], ['meeting', 'Meeting Summary', 'meeting_summary'], ['notes', 'Meeting Notes', 'meeting_notes'], ['questions', 'Follow-up Questions', 'questions'], ['assessment', 'Overall Assessment', 'assessment']];
 var KOREAN_SECTION = ['korean', 'Korean Interpretation · 한국어 핵심 정리', 'korean_takeaways'];
 var sectionsForMode = mode => mode === 'working_qa' ? [['working_qa', 'Q&A · Working Notes', 'working_qa']] : mode === 'korean_only' ? [KOREAN_SECTION, ['notes', 'Meeting Notes · 미팅 노트', 'meeting_notes']] : mode === 'korean_bilingual' ? [...ENGLISH_SECTIONS, KOREAN_SECTION] : ENGLISH_SECTIONS;
+var SECTION_STYLE = {
+  brief: ['⚡', '34 211 238'],
+  bullet_brief: ['⚡', '34 211 238'],
+  takeaways: ['📋', '251 191 36'],
+  meeting: ['📝', '56 189 248'],
+  notes: ['📝', '56 189 248'],
+  working_qa: ['📝', '56 189 248'],
+  questions: ['❓', '251 191 36'],
+  assessment: ['🔍', '251 113 133'],
+  korean: ['🌐', '192 132 252']
+};
+function SectionHeading({
+  section,
+  label,
+  status
+}) {
+  var [icon] = SECTION_STYLE[section] || ['📄'];
+  return /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
+    className: "lab-heading-title"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "lab-heading-icon",
+    "aria-hidden": "true"
+  }, icon), /*#__PURE__*/React.createElement("h3", null, label), /*#__PURE__*/React.createElement("svg", {
+    className: "chevron",
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "2",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "m6 9 6 6 6-6"
+  }))), /*#__PURE__*/React.createElement("span", {
+    className: "muted lab-heading-status"
+  }, status));
+}
 var INTAKES = [['saved', 'Saved Summary'], ['document', 'Document'], ['audio', 'Audio'], ['youtube', 'YouTube'], ['paste', 'Paste text']];
 var PENDING_KEY = 'charlie_summary_lab_pending_intake';
 var statusOf = r => r.status === 'complete' ? ['Ready to review', 'ok'] : r.status === 'cancelled' ? ['Stopped', 'off'] : r.status === 'failed' ? ['Failed', 'bad'] : r.status === 'queued' ? ['Queued', 'live'] : ['Running', 'live'];
@@ -470,7 +505,7 @@ export function SummaryLab({
     });
     setSharing(true);
     setCompare(false);
-    setExpanded(Object.fromEntries(visibleSections.map(([key]) => [key, true])));
+    setExpanded(Object.fromEntries([...visibleSections.map(([key]) => [key, true]), ['qaBranch', true]]));
     setNotice('Review and edit each section before sending. Edits affect this email only.');
   }
   async function sendEmail() {
@@ -678,7 +713,7 @@ export function SummaryLab({
 .summary-lab .chip.off{color:var(--muted,#9b9384)}
 .summary-lab .chip.bad{color:var(--neg,#c4776b)}.summary-lab .reader{font-family:Calibri,Carlito,Arial,sans-serif;font-size:11pt;line-height:1.55;overflow-wrap:anywhere;max-width:94ch;background:var(--lab-paper);color:var(--lab-paper-ink);padding:28px;border:1px solid var(--lab-paper-line);border-radius:4px;margin-left:auto;margin-right:auto}
 .summary-lab sup.src{display:none}
-.summary-lab.show-src sup.src{display:inline;font-size:9px;font-weight:700;letter-spacing:.04em;color:var(--lab-paper-faint);margin-left:1px;vertical-align:super;line-height:0}.summary-lab .working-notes .reader,.summary-lab .working-notes .reader *{color:#000;font-family:Calibri,Carlito,Arial,sans-serif}.summary-lab .reader h1,.summary-lab .reader h2,.summary-lab .reader h3,.summary-lab .reader h4{font:700 11pt/1.5 Calibri,Carlito,Arial,sans-serif;margin:20px 0 8px}.summary-lab .reader p{margin:0 0 12px;line-height:1.55}.summary-lab .reader ul,.summary-lab .reader ol{padding-left:23px;margin:10px 0 16px}.summary-lab .reader li{margin:6px 0}.summary-lab .reader blockquote{border-left:3px solid var(--lab-paper-faint);padding-left:14px;margin:14px 0}.summary-lab .reader table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}.summary-lab .reader th,.summary-lab .reader td{border:1px solid var(--lab-paper-line);padding:7px 9px;text-align:left}.summary-lab .email-editor{font:11pt/1.5 Calibri,Carlito,Arial,sans-serif;min-height:220px}.summary-lab .pair{display:grid;gap:24px;grid-template-columns:repeat(2,minmax(0,1fr))}.summary-lab .status{padding:14px;border-left:3px solid var(--lab-accent);background:color-mix(in srgb,var(--lab-accent) 9%,transparent);margin:16px 0;overflow-wrap:anywhere}.summary-lab details.lab-section{border:1px solid var(--lab-border);border-radius:10px;margin:12px 0;padding:0;overflow:hidden}.summary-lab details.lab-section>summary{list-style:none;cursor:pointer;padding:16px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;background:rgba(127,115,89,.04)}.summary-lab details.lab-section>summary::-webkit-details-marker{display:none}.summary-lab .section-body{padding:18px}.summary-lab .chevron{display:inline-block;transition:transform .18s ease}.summary-lab details[open] .chevron{transform:rotate(90deg)}.summary-lab details.audit{border-top:1px solid var(--lab-border);padding:16px 0;margin-top:16px}.summary-lab pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7}.summary-lab .original{overflow-wrap:anywhere;line-height:1.8}.summary-lab .original table{display:block;overflow:auto;max-width:100%}@media(max-width:900px){.summary-lab{padding:18px 18px 112px}.summary-lab .layout,.summary-lab .pair{grid-template-columns:1fr}.summary-lab .layout.idle{max-width:none}.summary-lab .layout.idle .intake-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-lab .layout.idle .field-pair{grid-template-columns:1fr}.summary-lab h1{font-size:30px}.summary-lab .panel{padding:18px}.summary-lab .reader{padding:20px}.summary-lab .intake-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.summary-lab{padding:10px 8px 112px}.summary-lab .panel{padding:14px 10px}.summary-lab .reader{padding:16px 12px}.summary-lab .section-body{padding:12px 8px}.summary-lab details.lab-section>summary{padding:12px 12px}.summary-lab h1{font-size:26px}.summary-lab .status{padding:12px 10px}.summary-lab details.audit{padding:12px 0}.summary-lab .controls.section-actions{justify-content:stretch}.summary-lab .controls.section-actions button{flex:1 1 auto}}`), /*#__PURE__*/React.createElement("div", {
+.summary-lab.show-src sup.src{display:inline;font-size:9px;font-weight:700;letter-spacing:.04em;color:var(--lab-paper-faint);margin-left:1px;vertical-align:super;line-height:0}.summary-lab .working-notes .reader,.summary-lab .working-notes .reader *{color:#000;font-family:Calibri,Carlito,Arial,sans-serif}.summary-lab .reader h1,.summary-lab .reader h2,.summary-lab .reader h3,.summary-lab .reader h4{font:700 11pt/1.5 Calibri,Carlito,Arial,sans-serif;margin:20px 0 8px}.summary-lab .reader p{margin:0 0 12px;line-height:1.55}.summary-lab .reader ul,.summary-lab .reader ol{padding-left:23px;margin:10px 0 16px}.summary-lab .reader li{margin:6px 0}.summary-lab .reader blockquote{border-left:3px solid var(--lab-paper-faint);padding-left:14px;margin:14px 0}.summary-lab .reader table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}.summary-lab .reader th,.summary-lab .reader td{border:1px solid var(--lab-paper-line);padding:7px 9px;text-align:left}.summary-lab .email-editor{font:11pt/1.5 Calibri,Carlito,Arial,sans-serif;min-height:220px}.summary-lab .pair{display:grid;gap:24px;grid-template-columns:repeat(2,minmax(0,1fr))}.summary-lab .status{padding:14px;border-left:3px solid var(--lab-accent);background:color-mix(in srgb,var(--lab-accent) 9%,transparent);margin:16px 0;overflow-wrap:anywhere}.summary-lab details.lab-section{border:1px solid var(--lab-border);border-radius:12px;margin:16px 0;padding:0;overflow:hidden}.summary-lab details.lab-section>summary{list-style:none;cursor:pointer;padding:12px 16px;min-height:56px;display:flex;justify-content:space-between;align-items:center;gap:12px;background:rgb(var(--section-color)/.15);border-bottom:1px solid rgb(var(--section-color)/.2)}.summary-lab details.lab-section>summary::-webkit-details-marker{display:none}.summary-lab .section-body{padding:18px}.summary-lab .lab-heading-title{display:flex;align-items:center;gap:8px;min-width:0}.summary-lab .lab-heading-title h3{font:600 16px/1.4 var(--font-ui,Arial,sans-serif);color:rgb(var(--section-color));margin:0;overflow-wrap:anywhere}.summary-lab .lab-heading-icon{font-size:18px;flex-shrink:0}.summary-lab .lab-heading-status{flex-shrink:0;font-family:var(--font-ui,Arial,sans-serif)}.summary-lab .chevron{width:20px;height:20px;flex-shrink:0;color:var(--muted,#94a3b8);transition:transform .18s ease}.summary-lab details.lab-section[open]>summary .chevron{transform:rotate(180deg)}.summary-lab details.lab-section>summary:focus-visible{outline:2px solid var(--lab-accent);outline-offset:-3px}.summary-lab details.lab-section>summary:hover{filter:brightness(1.1)}.summary-lab details.audit{border-top:1px solid var(--lab-border);padding:16px 0;margin-top:16px}.summary-lab pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7}.summary-lab .original{overflow-wrap:anywhere;line-height:1.8}.summary-lab .original table{display:block;overflow:auto;max-width:100%}@media(max-width:900px){.summary-lab{padding:18px 18px 112px}.summary-lab .layout,.summary-lab .pair{grid-template-columns:1fr}.summary-lab .layout.idle{max-width:none}.summary-lab .layout.idle .intake-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-lab .layout.idle .field-pair{grid-template-columns:1fr}.summary-lab h1{font-size:30px}.summary-lab .panel{padding:18px}.summary-lab .reader{padding:20px}.summary-lab .intake-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.summary-lab{padding:10px 8px 112px}.summary-lab .panel{padding:14px 10px}.summary-lab .reader{padding:16px 12px}.summary-lab .section-body{padding:12px 8px}.summary-lab details.lab-section>summary{padding:12px 12px}.summary-lab h1{font-size:26px}.summary-lab .status{padding:12px 10px}.summary-lab details.audit{padding:12px 0}.summary-lab .controls.section-actions{justify-content:stretch}.summary-lab .controls.section-actions button{flex:1 1 auto}}`), /*#__PURE__*/React.createElement("div", {
     className: "eyebrow"
   }, "Charlie / Research experiments"), /*#__PURE__*/React.createElement("h1", null, "Summary Lab"), /*#__PURE__*/React.createElement("p", null, "Read thoroughly. Preserve what was said. Separate what it means."), /*#__PURE__*/React.createElement("p", {
     className: "muted"
@@ -1068,9 +1103,9 @@ export function SummaryLab({
   }, "Cancel"))), /*#__PURE__*/React.createElement("div", {
     className: "controls"
   }, /*#__PURE__*/React.createElement("button", {
-    onClick: () => setExpanded(Object.fromEntries(visibleSections.map(([key]) => [key, true])))
+    onClick: () => setExpanded(Object.fromEntries([...visibleSections.map(([key]) => [key, true]), ['qaBranch', true]]))
   }, "Expand all"), /*#__PURE__*/React.createElement("button", {
-    onClick: () => setExpanded(Object.fromEntries(visibleSections.map(([key]) => [key, false])))
+    onClick: () => setExpanded(Object.fromEntries([...visibleSections.map(([key]) => [key, false]), ['qaBranch', false]]))
   }, "Collapse all"), /*#__PURE__*/React.createElement("button", {
     "aria-pressed": showSrc,
     onClick: toggleSrc
@@ -1095,20 +1130,23 @@ export function SummaryLab({
     return /*#__PURE__*/React.createElement("details", {
       key: key,
       className: `lab-section ${key === 'notes' ? 'working-notes' : ''}`,
+      style: {
+        '--section-color': SECTION_STYLE[key]?.[1] || '148 163 184'
+      },
       open: !!expanded[key],
       onToggle: e => {
+        if (e.target !== e.currentTarget) return;
         var open = e.currentTarget.open;
         setExpanded(current => ({
           ...current,
           [key]: open
         }));
       }
-    }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", {
-      className: "chevron",
-      "aria-hidden": "true"
-    }, "\u203A"), " ", /*#__PURE__*/React.createElement("strong", null, label)), /*#__PURE__*/React.createElement("span", {
-      className: "muted"
-    }, value ? 'Ready' : 'Waiting')), /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement(SectionHeading, {
+      section: key,
+      label: label,
+      status: value ? row.status === 'complete' ? 'Ready' : 'Draft' : 'Waiting'
+    }), /*#__PURE__*/React.createElement("div", {
       className: "section-body"
     }, /*#__PURE__*/React.createElement("div", {
       className: "controls section-actions"
@@ -1166,7 +1204,12 @@ export function SummaryLab({
     api: api,
     kind: "lab",
     parentId: row.id,
-    renderHtml: renderHtml
+    renderHtml: renderHtml,
+    expanded: expanded.qaBranch ?? true,
+    onExpandedChange: open => setExpanded(current => ({
+      ...current,
+      qaBranch: open
+    }))
   }), /*#__PURE__*/React.createElement("details", {
     className: "audit"
   }, /*#__PURE__*/React.createElement("summary", null, "Private review appendix \xB7 unresolved issues and limitations"), /*#__PURE__*/React.createElement("p", {
