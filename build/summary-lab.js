@@ -1,3 +1,4 @@
+import { SummaryHeaderActions } from './summary-header-actions';
 import { WorkingQA } from './working-qa';
 import React, { useEffect, useRef, useState } from 'react';
 import { documentHtml, sourceMarkers, emailDocument, labFanoutPlan, labProgressSummary, youtubeLanguagePayload } from './summary-lab-format.mjs';
@@ -18,7 +19,8 @@ var SECTION_STYLE = {
 function SectionHeading({
   section,
   label,
-  status
+  status,
+  children
 }) {
   var [icon] = SECTION_STYLE[section] || ['📄'];
   return /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
@@ -37,7 +39,7 @@ function SectionHeading({
     d: "m6 9 6 6 6-6"
   }))), /*#__PURE__*/React.createElement("span", {
     className: "muted lab-heading-status"
-  }, status));
+  }, status), children);
 }
 var INTAKES = [['saved', 'Saved Summary'], ['document', 'Document'], ['audio', 'Audio'], ['youtube', 'YouTube'], ['paste', 'Paste text']];
 var PENDING_KEY = 'charlie_summary_lab_pending_intake';
@@ -553,8 +555,9 @@ export function SummaryLab({
   function sectionLabel(key) {
     return visibleSections.find(s => s[0] === key)?.[1] || 'Section';
   }
-  async function sendSection(key, to, subject) {
-    var text = sectionText(key);
+  async function sendSection(key, to, subject, override) {
+    var text = override?.text ?? sectionText(key);
+    var label = override?.label ?? sectionLabel(key);
     if (!text.trim()) throw Error('That section has not finished generating.');
     var creds = emailCredentials();
     var response = await fetch(`${api}/api/email-summary-section`, {
@@ -564,10 +567,10 @@ export function SummaryLab({
       },
       body: JSON.stringify({
         email: to || creds.email,
-        subject: subject || `${sectionLabel(key)}: ${row.title}`,
+        subject: subject || `${label}: ${row.title}`,
         title: row.title,
         section: 'summary_lab',
-        content: emailDocument(row.title, [[sectionLabel(key), text]], renderHtml, markerMode),
+        content: emailDocument(row.title, [[label, text]], renderHtml, markerMode),
         smtpConfig: {
           use_gmail: creds.useGmail,
           gmail_user: creds.gmailUser,
@@ -713,7 +716,7 @@ export function SummaryLab({
 .summary-lab .chip.off{color:var(--muted,#9b9384)}
 .summary-lab .chip.bad{color:var(--neg,#c4776b)}.summary-lab .reader{font-family:Calibri,Carlito,Arial,sans-serif;font-size:11pt;line-height:1.55;overflow-wrap:anywhere;max-width:94ch;background:var(--lab-paper);color:var(--lab-paper-ink);padding:28px;border:1px solid var(--lab-paper-line);border-radius:4px;margin-left:auto;margin-right:auto}
 .summary-lab sup.src{display:none}
-.summary-lab.show-src sup.src{display:inline;font-size:9px;font-weight:700;letter-spacing:.04em;color:var(--lab-paper-faint);margin-left:1px;vertical-align:super;line-height:0}.summary-lab .working-notes .reader,.summary-lab .working-notes .reader *{color:#000;font-family:Calibri,Carlito,Arial,sans-serif}.summary-lab .reader h1,.summary-lab .reader h2,.summary-lab .reader h3,.summary-lab .reader h4{font:700 11pt/1.5 Calibri,Carlito,Arial,sans-serif;margin:20px 0 8px}.summary-lab .reader p{margin:0 0 12px;line-height:1.55}.summary-lab .reader ul,.summary-lab .reader ol{padding-left:23px;margin:10px 0 16px}.summary-lab .reader li{margin:6px 0}.summary-lab .reader blockquote{border-left:3px solid var(--lab-paper-faint);padding-left:14px;margin:14px 0}.summary-lab .reader table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}.summary-lab .reader th,.summary-lab .reader td{border:1px solid var(--lab-paper-line);padding:7px 9px;text-align:left}.summary-lab .email-editor{font:11pt/1.5 Calibri,Carlito,Arial,sans-serif;min-height:220px}.summary-lab .pair{display:grid;gap:24px;grid-template-columns:repeat(2,minmax(0,1fr))}.summary-lab .status{padding:14px;border-left:3px solid var(--lab-accent);background:color-mix(in srgb,var(--lab-accent) 9%,transparent);margin:16px 0;overflow-wrap:anywhere}.summary-lab details.lab-section{border:1px solid var(--lab-border);border-radius:12px;margin:16px 0;padding:0;overflow:hidden}.summary-lab details.lab-section>summary{list-style:none;cursor:pointer;padding:12px 16px;min-height:56px;display:flex;justify-content:space-between;align-items:center;gap:12px;background:rgb(var(--section-color)/.15);border-bottom:1px solid rgb(var(--section-color)/.2)}.summary-lab details.lab-section>summary::-webkit-details-marker{display:none}.summary-lab .section-body{padding:18px}.summary-lab .lab-heading-title{display:flex;align-items:center;gap:8px;min-width:0}.summary-lab .lab-heading-title h3{font:600 16px/1.4 var(--font-ui,Arial,sans-serif);color:rgb(var(--section-color));margin:0;overflow-wrap:anywhere}.summary-lab .lab-heading-icon{font-size:18px;flex-shrink:0}.summary-lab .lab-heading-status{flex-shrink:0;font-family:var(--font-ui,Arial,sans-serif)}.summary-lab .chevron{width:20px;height:20px;flex-shrink:0;color:var(--muted,#94a3b8);transition:transform .18s ease}.summary-lab details.lab-section[open]>summary .chevron{transform:rotate(180deg)}.summary-lab details.lab-section>summary:focus-visible{outline:2px solid var(--lab-accent);outline-offset:-3px}.summary-lab details.lab-section>summary:hover{filter:brightness(1.1)}.summary-lab details.audit{border-top:1px solid var(--lab-border);padding:16px 0;margin-top:16px}.summary-lab pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7}.summary-lab .original{overflow-wrap:anywhere;line-height:1.8}.summary-lab .original table{display:block;overflow:auto;max-width:100%}@media(max-width:900px){.summary-lab{padding:18px 18px 112px}.summary-lab .layout,.summary-lab .pair{grid-template-columns:1fr}.summary-lab .layout.idle{max-width:none}.summary-lab .layout.idle .intake-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-lab .layout.idle .field-pair{grid-template-columns:1fr}.summary-lab h1{font-size:30px}.summary-lab .panel{padding:18px}.summary-lab .reader{padding:20px}.summary-lab .intake-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.summary-lab{padding:10px 8px 112px}.summary-lab .panel{padding:14px 10px}.summary-lab .reader{padding:16px 12px}.summary-lab .section-body{padding:12px 8px}.summary-lab details.lab-section>summary{padding:12px 12px}.summary-lab h1{font-size:26px}.summary-lab .status{padding:12px 10px}.summary-lab details.audit{padding:12px 0}.summary-lab .controls.section-actions{justify-content:stretch}.summary-lab .controls.section-actions button{flex:1 1 auto}}`), /*#__PURE__*/React.createElement("div", {
+.summary-lab.show-src sup.src{display:inline;font-size:9px;font-weight:700;letter-spacing:.04em;color:var(--lab-paper-faint);margin-left:1px;vertical-align:super;line-height:0}.summary-lab .working-notes .reader,.summary-lab .working-notes .reader *{color:#000;font-family:Calibri,Carlito,Arial,sans-serif}.summary-lab .reader h1,.summary-lab .reader h2,.summary-lab .reader h3,.summary-lab .reader h4{font:700 11pt/1.5 Calibri,Carlito,Arial,sans-serif;margin:20px 0 8px}.summary-lab .reader p{margin:0 0 12px;line-height:1.55}.summary-lab .reader ul,.summary-lab .reader ol{padding-left:23px;margin:10px 0 16px}.summary-lab .reader li{margin:6px 0}.summary-lab .reader blockquote{border-left:3px solid var(--lab-paper-faint);padding-left:14px;margin:14px 0}.summary-lab .reader table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}.summary-lab .reader th,.summary-lab .reader td{border:1px solid var(--lab-paper-line);padding:7px 9px;text-align:left}.summary-lab .email-editor{font:11pt/1.5 Calibri,Carlito,Arial,sans-serif;min-height:220px}.summary-lab .pair{display:grid;gap:24px;grid-template-columns:repeat(2,minmax(0,1fr))}.summary-lab .status{padding:14px;border-left:3px solid var(--lab-accent);background:color-mix(in srgb,var(--lab-accent) 9%,transparent);margin:16px 0;overflow-wrap:anywhere}.summary-lab details.lab-section{border:1px solid var(--lab-border);border-radius:12px;margin:16px 0;padding:0;overflow:hidden}.summary-lab details.lab-section>summary{list-style:none;cursor:pointer;padding:12px 16px;min-height:56px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:rgb(var(--section-color)/.15);border-bottom:1px solid rgb(var(--section-color)/.2)}.summary-lab details.lab-section>summary::-webkit-details-marker{display:none}.summary-lab .section-body{padding:18px}.summary-lab .lab-heading-title{flex:1 1 200px;display:flex;align-items:center;gap:8px;min-width:0}.summary-lab .lab-heading-title h3{font:600 16px/1.4 var(--font-ui,Arial,sans-serif);color:rgb(var(--section-color));margin:0;overflow-wrap:anywhere}.summary-lab .lab-heading-icon{font-size:18px;flex-shrink:0}.summary-lab .lab-heading-status{flex-shrink:0;font-family:var(--font-ui,Arial,sans-serif)}.summary-lab .chevron{width:20px;height:20px;flex-shrink:0;color:var(--muted,#94a3b8);transition:transform .18s ease}.summary-lab details.lab-section[open]>summary .chevron{transform:rotate(180deg)}.summary-lab details.lab-section>summary:focus-visible{outline:2px solid var(--lab-accent);outline-offset:-3px}.summary-lab details.lab-section>summary:hover{filter:brightness(1.1)}.summary-lab details.audit{border-top:1px solid var(--lab-border);padding:16px 0;margin-top:16px}.summary-lab pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7}.summary-lab .original{overflow-wrap:anywhere;line-height:1.8}.summary-lab .original table{display:block;overflow:auto;max-width:100%}@media(max-width:900px){.summary-lab{padding:18px 18px 112px}.summary-lab .layout,.summary-lab .pair{grid-template-columns:1fr}.summary-lab .layout.idle{max-width:none}.summary-lab .layout.idle .intake-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-lab .layout.idle .field-pair{grid-template-columns:1fr}.summary-lab h1{font-size:30px}.summary-lab .panel{padding:18px}.summary-lab .reader{padding:20px}.summary-lab .intake-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.summary-lab{padding:10px 8px 112px}.summary-lab .panel{padding:14px 10px}.summary-lab .reader{padding:16px 12px}.summary-lab .section-body{padding:12px 8px}.summary-lab details.lab-section>summary{padding:12px 12px}.summary-lab h1{font-size:26px}.summary-lab .status{padding:12px 10px}.summary-lab details.audit{padding:12px 0}.summary-lab .controls.section-actions{justify-content:stretch}.summary-lab .controls.section-actions button{flex:1 1 auto}}`), /*#__PURE__*/React.createElement("div", {
     className: "eyebrow"
   }, "Charlie / Research experiments"), /*#__PURE__*/React.createElement("h1", null, "Summary Lab"), /*#__PURE__*/React.createElement("p", null, "Read thoroughly. Preserve what was said. Separate what it means."), /*#__PURE__*/React.createElement("p", {
     className: "muted"
@@ -1146,17 +1149,18 @@ export function SummaryLab({
       section: key,
       label: label,
       status: value ? row.status === 'complete' ? 'Ready' : 'Draft' : 'Waiting'
-    }), /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement(SummaryHeaderActions, {
+      label: label,
+      disabled: !value,
+      busy: !!busyKey || sending,
+      onCopy: () => copy(false, key),
+      onEmail: () => quickEmailSection(key),
+      onSave: () => saveSection(key)
+    })), /*#__PURE__*/React.createElement("div", {
       className: "section-body"
     }, /*#__PURE__*/React.createElement("div", {
       className: "controls section-actions"
     }, /*#__PURE__*/React.createElement("button", {
-      disabled: !value,
-      onClick: () => copy(false, key)
-    }, "Copy"), /*#__PURE__*/React.createElement("button", {
-      disabled: !value || !!busyKey,
-      onClick: () => quickEmailSection(key)
-    }, busyKey === key + ':email' ? 'Sending…' : 'Email'), /*#__PURE__*/React.createElement("button", {
       disabled: !value || !!busyKey,
       onClick: () => {
         setError('');
@@ -1166,10 +1170,7 @@ export function SummaryLab({
           subject: `${label}: ${row.title}`
         });
       }
-    }, "Email w/ options"), /*#__PURE__*/React.createElement("button", {
-      disabled: !value || !!busyKey,
-      onClick: () => saveSection(key)
-    }, busyKey === key + ':save' ? 'Saving…' : 'Save to iCloud')), row.status !== 'complete' && value && /*#__PURE__*/React.createElement("p", {
+    }, "Email w/ options")), row.status !== 'complete' && value && /*#__PURE__*/React.createElement("p", {
       className: "muted"
     }, "Draft in progress. Source checks may still revise this section."), sharing ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
       htmlFor: `lab-edit-${key}`
@@ -1203,6 +1204,10 @@ export function SummaryLab({
     key: row.id,
     api: api,
     kind: "lab",
+    onEmail: text => sendSection('working_qa', null, null, {
+      text,
+      label: 'Q&A Working Notes'
+    }),
     parentId: row.id,
     renderHtml: renderHtml,
     expanded: expanded.qaBranch ?? true,

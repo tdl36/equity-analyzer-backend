@@ -1,3 +1,4 @@
+import { SummaryHeaderActions } from './summary-header-actions';
 import React, { useEffect, useState } from 'react';
 import { documentHtml } from './summary-lab-format.mjs';
 export function WorkingQA({
@@ -6,7 +7,8 @@ export function WorkingQA({
   parentId,
   renderHtml,
   expanded,
-  onExpandedChange
+  onExpandedChange,
+  onEmail
 }) {
   var [locallyExpanded, setLocallyExpanded] = useState(true);
   var isExpanded = expanded ?? locallyExpanded;
@@ -61,6 +63,11 @@ export function WorkingQA({
     setError('');
     setNotice('');
     try {
+      if (action === 'email') {
+        await onEmail(text);
+        setNotice('Q&A Working Notes emailed.');
+        return;
+      }
       if (action === 'copy') {
         await navigator.clipboard.writeText(new DOMParser().parseFromString(documentHtml(text, renderHtml).replace(/<\/(p|li)>/g, '</$1>\n'), 'text/html').body.textContent || '');
         setNotice('Copied.');
@@ -105,7 +112,7 @@ export function WorkingQA({
       setBusy(false);
     }
   }
-  return /*#__PURE__*/React.createElement("details", {
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("details", {
     className: "working-qa bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden",
     style: {
       margin: '16px 0'
@@ -113,7 +120,7 @@ export function WorkingQA({
     open: isExpanded,
     onToggle: handleToggle
   }, /*#__PURE__*/React.createElement("style", null, `.working-qa > summary{list-style:none}.working-qa > summary::-webkit-details-marker{display:none}.working-qa[open] > summary .working-qa-chevron{transform:rotate(180deg)}.working-qa button{min-height:44px;padding:8px 12px;border:1px solid #777;border-radius:6px;font:inherit;background:transparent;color:inherit;cursor:pointer}.working-qa button:disabled{opacity:.5;cursor:default}.working-qa button:focus-visible,.working-qa summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}`), /*#__PURE__*/React.createElement("summary", {
-    className: "bg-sky-500/15 border-b border-sky-400/20 px-4 py-3 flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
+    className: "bg-sky-500/15 border-b border-sky-400/20 px-4 py-3 flex flex-wrap items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
   }, /*#__PURE__*/React.createElement("span", {
     className: "text-lg flex-shrink-0",
     "aria-hidden": "true"
@@ -128,7 +135,14 @@ export function WorkingQA({
     "aria-hidden": "true"
   }, /*#__PURE__*/React.createElement("path", {
     d: "m6 9 6 6 6-6"
-  }))), /*#__PURE__*/React.createElement("div", {
+  })), kind === 'lab' && /*#__PURE__*/React.createElement(SummaryHeaderActions, {
+    label: "Q&A Working Notes",
+    disabled: !done,
+    busy: busy,
+    onCopy: () => act('copy'),
+    onEmail: onEmail ? () => act('email') : undefined,
+    onSave: () => act('save')
+  })), /*#__PURE__*/React.createElement("div", {
     className: "p-4"
   }, /*#__PURE__*/React.createElement("p", {
     style: {
@@ -166,13 +180,13 @@ export function WorkingQA({
       gap: 12,
       margin: '12px 0'
     }
-  }, /*#__PURE__*/React.createElement("button", {
+  }, kind !== 'lab' && /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: () => act('copy')
   }, "Copy"), /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: download
-  }, "Download Word"), /*#__PURE__*/React.createElement("button", {
+  }, "Download Word"), kind !== 'lab' && /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: () => act('save')
   }, "Save to iCloud")), text && /*#__PURE__*/React.createElement(React.Fragment, null, !done && /*#__PURE__*/React.createElement("p", null, "Draft in progress; source checks may still revise it."), /*#__PURE__*/React.createElement("div", {
@@ -198,9 +212,11 @@ export function WorkingQA({
     }
   }, row.state?.finalReview || 'Review not yet complete.'), (row.state?.editorialFlags?.working_qa || []).map((f, i) => /*#__PURE__*/React.createElement("p", {
     key: i
-  }, f))), notice && /*#__PURE__*/React.createElement("p", {
+  }, f))), kind !== 'lab' && /*#__PURE__*/React.createElement(React.Fragment, null, notice && /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, notice), error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
-  }, error)));
+  }, error)))), kind === 'lab' && (notice || error) && /*#__PURE__*/React.createElement("p", {
+    role: error ? 'alert' : 'status'
+  }, error || notice));
 }

@@ -1,5 +1,20 @@
 # Charlie AI engineering handoff
 
+## December 2 — T402 Summary Lab header actions
+
+Copy, quick Email and Save to iCloud now live in each output header, including the
+separate Q&A branch, and remain accessible while collapsed. Buttons have descriptive
+accessible labels, busy/empty guards and mobile touch targets. Actions do not toggle
+disclosures. Existing email options and Q&A Word download remain in section bodies.
+Q&A email reuses the Lab email path with its own text; save targets its own experiment.
+Q&A feedback stays visible outside the collapsed body. No generation or output edits.
+
+Validation: 307 frontend tests and build passed. Local browser with actual components
+and synthetic intercepted requests verified copy, correct email content, section-bound
+save, Q&A email/save, keyboard activation, collapsed state and mobile layout. No real
+email/save or paid run was triggered. Production had no active transcription/pipeline
+jobs; four Lab running rows remain stale. Deployment verification pending.
+
 ## December 2 — T401 Summary Lab section headers
 
 Summary Lab output sections now use tinted header bars, section icons, UI-font titles,
