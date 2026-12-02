@@ -21,6 +21,8 @@ export function MeetingReaderStyle() {
 .meeting-reader :is(.preview-document,.reader,.original,.summary-content) :is(th,td){border:1px solid #ddd;padding:9px 12px}
 .meeting-reader :is(.preview-document,.reader,.original,.summary-content) th{background:#f4f4f0}
 .meeting-reader .section-body{padding:0!important}
+.meeting-reader :is(.preview-section,.lab-section,.working-qa,.meeting-output-card) :is(input,textarea,select){background:#fff!important;color:#000!important;border:1px solid #b8bcb3}
+.meeting-reader .meeting-output-card pre{background:#fff!important;color:#000!important;white-space:pre-wrap;overflow-wrap:anywhere}
 .meeting-reader .meeting-output-card>div:first-child button{background:transparent!important;border-color:#d7d9d5!important;box-shadow:none!important;min-height:40px}
 .meeting-reader .meeting-output-card>div:first-child button:first-child{text-align:left}
 .meeting-reader .meeting-output-card>div:first-child .text-lg{display:none}
