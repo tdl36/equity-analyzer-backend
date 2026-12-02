@@ -1,5 +1,24 @@
 # Charlie AI engineering handoff
 
+## December 2 — T418 investor-note factual framing and Sonnet follow-up
+
+New v4 requests add material-fact framing with stable original-passage IDs before writing;
+period/scope/status/qualification fields are required. Existing v2/v3 saved requests remain
+frozen. Reviewer calibration and public-language gates added; explicit review-only blocks
+and evidence-quality diagnostics remain private without silently stripping numeric caveats.
+Raw responses, removed sentences, complete Q&A and separate Meeting Assessment preserved.
+
+41 authorized submissions, $7.235720 estimated API tokens, all received; unsuccessful
+experiments included. No ambiguous calls retried. Final Sonnet UNH/CP candidates improve
+several known errors but still need substantive review; defaults unchanged. Do not claim
+all factual issues fixed or count model audit allegations as verified defects. Report:
+`docs/charlie-investor-note-quality-2026-12-02.md`; private comparison at
+`~/.codex/private/charlie-investor-v4-2026-12-02/comparison.html`.
+
+1985 backend, 28 focused note and 307 frontend tests pass; compile/build pass.
+Release prepared; exact hosted verification follows deployment. Next: remaining claim and
+headline scope discrepancies, investor review, then broader quality testing before promotion.
+
 ## December 2 — T417 production verification
 
 Render healthy at exact source revision `acd706c752e0207d7c75b4ff6aeeb94e3ca61585`.

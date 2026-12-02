@@ -7,6 +7,8 @@ import summary_lab
 
 SOURCE='Question: How are costs changing? Answer: Costs are falling, but savings will be reinvested.'
 CONTEXT={'ticker':'TEST','asOf':'2026-10-26','estimates':'My 2027 EPS estimate is $10, with downside from reinvestment.','conclusion':'My view is cautiously positive with policy uncertainty.','thesis':None,'benchmarkNote':'Style example, not evidence.'}
+def framing():
+ return {'facts':[{'id':'F1','claim':'Costs are falling with reinvestment.','period':'unspecified','scope':'costs','status':'realized','qualification':'savings reinvested','passageIds':['S1']}]}
 def output():
  blocks=[]
  for i,g in enumerate(['three_things']*3+['conclusion']+['detail']*3+['debates']):
@@ -68,19 +70,19 @@ class NoteTests(unittest.TestCase):
  def test_revision_is_saved_and_audit_reads_revised_note(self):
   state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT),'parentPreviewId':'original'}
   revised=output();revised['blocks'][0]['text']='Demonstrated cost reduction; savings remain subject to reinvestment.'
-  ask=Mock(side_effect=[json.dumps(output()),json.dumps({'findings':[]}),json.dumps(revised),json.dumps({'findings':[]})])
+  ask=Mock(side_effect=[json.dumps(framing()),json.dumps(output()),json.dumps({'findings':[]}),json.dumps(revised),json.dumps({'findings':[]})])
   n.generate(SOURCE,state,ask,lambda s:None)
-  self.assertEqual(ask.call_count,4)
-  self.assertIn(revised['blocks'][0]['text'],ask.call_args_list[3].args[1])
+  self.assertEqual(ask.call_count,5)
+  self.assertIn(revised['blocks'][0]['text'],ask.call_args_list[4].args[1])
   self.assertIn(revised['blocks'][0]['text'],state['sections']['investor_note'])
   self.assertEqual(state['calls']['Investor Meeting Note']['result'],output())
-  n.generate(SOURCE,state,ask,lambda s:None);self.assertEqual(ask.call_count,4)
+  n.generate(SOURCE,state,ask,lambda s:None);self.assertEqual(ask.call_count,5)
  def test_uncertain_revision_never_repeats_draft_or_revision(self):
   state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT)}
-  ask=Mock(side_effect=[json.dumps(output()),json.dumps({'findings':[]}),TimeoutError()])
+  ask=Mock(side_effect=[json.dumps(framing()),json.dumps(output()),json.dumps({'findings':[]}),TimeoutError()])
   with self.assertRaises(TimeoutError):n.generate(SOURCE,state,ask,lambda s:None)
   with self.assertRaisesRegex(ValueError,'uncertain'):n.generate(SOURCE,state,ask,lambda s:None)
-  self.assertEqual(ask.call_count,3)
+  self.assertEqual(ask.call_count,4)
  def test_concise_limits_and_quotes_flagged_without_truncating(self):
   r=output();r['blocks'][0]['text']=' '.join(['word']*56)+' "ordinary filler" “quite well” \'very good\' "really well"'
   note,_,issues=n.render_note(r,SOURCE,CONTEXT,concise=True)
@@ -88,7 +90,7 @@ class NoteTests(unittest.TestCase):
   self.assertTrue(any('55 words' in x for x in issues))
   self.assertTrue(any('three short quotations' in x for x in issues))
  def test_no_issue_audit_is_not_a_verified_defect(self):
-  f={'kind':'unsupported','outputQuote':'Costs are falling','origin':'meeting','evidenceQuote':'savings will be reinvested','detail':'Attribution appears correct. No change needed.'}
+  f={'kind':'unsupported','outputQuote':'Costs are falling','origin':'meeting','evidenceQuote':'savings will be reinvested','detail':'Minor style preference. No real issue here.'}
   valid,invalid=n.validate_audit({'findings':[f]},'Costs are falling.',SOURCE,CONTEXT)
   self.assertEqual(valid,[]);self.assertEqual(invalid,[f])
  def test_only_matching_complete_checkpoints_are_reused(self):
@@ -104,12 +106,80 @@ class NoteTests(unittest.TestCase):
   self.assertIsNone(n.reusable_checkpoints(prior,'src',CONTEXT))
  def test_carried_v2_calls_only_submit_correction_and_final_review(self):
   calls={k:{'status':'received','result':v} for k,v in [('Investor Meeting Note',output()),('Investor note factual and editorial revision',output()),('Investor note evidence review',{'findings':[]})]}
-  state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT),'calls':calls}
+  state={'generationRecipe':n.AUDIT_RECIPE,'investorContext':copy.deepcopy(CONTEXT),'calls':calls}
   ask=Mock(side_effect=[json.dumps(output()),json.dumps({'findings':[]})])
   n.generate(SOURCE,state,ask,lambda s:None)
   self.assertEqual(ask.call_count,2)
   n.generate(SOURCE,state,ask,lambda s:None)
   self.assertEqual(ask.call_count,2)
+ def test_new_recipe_flags_private_wording_without_rewriting_saved_text(self):
+  r=output();r['blocks'][0]['text']='My approved view is positive. This is my proposed interpretation.'
+  note,_,issues=n.render_note(r,SOURCE,CONTEXT,concise=True,strict_editorial=True)
+  self.assertIn(r['blocks'][0]['text'],note)
+  self.assertEqual(len([i for i in issues if 'private review language' in i]),2)
+  self.assertEqual(n.public_wording_issues('The CFO expects lower costs, with pilot savings reinvested.'),[])
+  self.assertTrue(n.public_wording_issues('The answer was "yes" and margins "could" rise.'))
+ def test_new_policy_does_not_migrate_old_prompt_or_reuse_old_draft(self):
+  captured=[]
+  def ask(system,prompt,tokens):
+   captured.append(prompt)
+   if 'Before writing, extract' in prompt:return json.dumps(framing())
+   return json.dumps({'findings':[]}) if 'Return {"findings"' in prompt else json.dumps(output())
+  for recipe in (n.AUDIT_RECIPE,n.RECIPE):
+   captured.clear();state={'generationRecipe':recipe,'investorContext':copy.deepcopy(CONTEXT),'sections':{'qa':'complete original Q&A','assessment':'original assessment'}}
+   n.generate(SOURCE,state,ask,lambda s:None)
+   self.assertEqual(len(captured),5 if recipe==n.RECIPE else 4)
+   self.assertEqual(all(n.FIDELITY_CONTRACT in p for p in captured),recipe==n.RECIPE)
+   self.assertNotIn(n.AUDIT_CALIBRATION,captured[0])
+   self.assertEqual(all(n.AUDIT_CALIBRATION in p for p in captured[2:] if recipe==n.RECIPE),True)
+   if recipe!=n.RECIPE:self.assertFalse(any(n.AUDIT_CALIBRATION in p for p in captured))
+   self.assertEqual(state['sections']['qa'],'complete original Q&A');self.assertEqual(state['sections']['assessment'],'original assessment')
+  self.assertIsNone(n.reusable_checkpoints({},'src',CONTEXT,target_recipe=n.RECIPE))
+ def test_public_diagnostics_cover_missing_context_and_recording_language(self):
+  for text in ['No approved investor stance or estimates were supplied.','His phrasing was ambiguous.','This was inferred from the recording.','The transcript says it improved.']:
+   self.assertTrue(n.public_wording_issues(text),text)
+
+ def test_framing_requires_exact_evidence_and_does_not_claim_semantic_verification(self):
+  value=framing();facts=n.validate_framing(value,SOURCE)
+  self.assertEqual(facts[0]['passages'][0]['text'],SOURCE);self.assertNotIn('passages',value['facts'][0])
+  value['facts'][0]['passageIds']=['invented']
+  with self.assertRaisesRegex(ValueError,'unknown source passage'):n.validate_framing(value,SOURCE)
+ def test_bad_framing_stops_before_drafting_and_preserves_companions(self):
+  value=framing();value['facts'][0]['period']=''
+  state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT),'sections':{'qa':'all answers','assessment':'separate'}}
+  ask=Mock(return_value=json.dumps(value))
+  with self.assertRaisesRegex(ValueError,'period'):n.generate(SOURCE,state,ask,lambda _:None)
+  self.assertEqual(ask.call_count,1);self.assertEqual(state['sections'],{'qa':'all answers','assessment':'separate'})
+
+ def test_source_passage_index_is_lossless_and_stable(self):
+  source=('Line with $1.5B and a conditional pilot.\n'*100)+'Last period.'
+  rows=n.evidence_passages(source)
+  self.assertEqual(''.join(r['text'] for r in rows),source)
+  self.assertEqual(rows,n.evidence_passages(source))
+  for r in rows:self.assertEqual(source[r['start']:r['end']],r['text'])
+
+ def test_explicit_private_review_block_never_leaks_into_shared_note(self):
+  value=output();private={'group':'private_review','text':'Unclear currency in source; verify before sharing.'};value['blocks'].append(private)
+  note,ledger,issues=n.render_note(value,SOURCE,CONTEXT,strict_editorial=True)
+  self.assertNotIn(private['text'],note);self.assertEqual(len(ledger),8)
+  self.assertTrue(any(private['text'] in i for i in issues));self.assertEqual(value['blocks'][-1],private)
+  with self.assertRaisesRegex(ValueError,'Invalid note group'):n.render_note(value,SOURCE,CONTEXT)
+
+ def test_diagnostic_separation_never_removes_only_the_numeric_caveat(self):
+  text='- **Tax:** A policy change could help cash flow. Its size was loosely described and no period was given.\n- **Scale:** Savings of $100M with no period stated.\n- **Risk:** Policy outcomes remain uncertain.'
+  public,private=n.separate_review_diagnostics(text)
+  self.assertIn('could help cash flow',public);self.assertIn('Policy outcomes remain uncertain',public)
+  self.assertNotIn('$100M',public);self.assertTrue(any('$100M' in p for p in private))
+  self.assertNotIn('loosely described',public)
+ def test_diagnostic_only_block_is_not_silently_deleted(self):
+  text='- **Scale:** $100M, with no period stated.'
+  self.assertEqual(n.separate_review_diagnostics(text),(text,[]))
+
+ def test_explicit_no_defect_audit_stays_private_not_a_confirmed_problem(self):
+  finding={'kind':'unsupported','outputQuote':'Costs are falling','origin':'meeting','evidenceQuote':'savings will be reinvested','detail':'Attribution handled well. No defect; recorded only for context.'}
+  bound,unbound=n.validate_audit({'findings':[finding]},'Costs are falling.',SOURCE,CONTEXT)
+  self.assertEqual(bound,[]);self.assertEqual(unbound,[finding])
+
  def test_export_only_note(self):
   row={'output_mode':n.MODE,'state':{'sections':{'investor_note':'Approved context note'}}}
   self.assertIn('Investor Meeting Note',summary_lab.export_row(row)['summary'])
