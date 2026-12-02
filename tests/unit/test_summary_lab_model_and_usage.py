@@ -16,6 +16,10 @@ OFFERED = [
 
 class Harness(unittest.TestCase):
     def setUp(self):
+        # Route assertions inspect the saved intent; do not launch a worker
+        # against this cursor stub or leave daemon errors at interpreter exit.
+        thread_patch = patch('summary_lab.threading.Thread')
+        thread_patch.start(); self.addCleanup(thread_patch.stop)
         credential_patch = patch('provider_credentials.get', return_value='synthetic-shared-key')
         credential_patch.start(); self.addCleanup(credential_patch.stop)
         self.inserted = []
