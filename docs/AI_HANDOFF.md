@@ -1,5 +1,40 @@
 # Charlie AI engineering handoff
 
+## December 2 — CP live trial failed; T405 response preservation fix
+
+CP preview 8207cfb2-63d3-50f4-b8d5-f168eed3805d failed in Source inventory with
+OperationalError. Durable intent exists but no response was saved. Outcome/spend
+is uncertain: DO NOT retry this paid call. No CP output quality was validated.
+UNH has not yet been submitted. Existing summaries remain untouched.
+
+Found two database failure paths that could discard an in-flight/received model
+response: progress checkpoint and usage recording. Preview now retries only identical
+idempotent checkpoint writes (three bounded attempts); heartbeat DB errors do not
+abort the stream; ambiguous usage writes are not retried, receipts are retained for
+reconciliation with the response. Core submission/final checkpoints remain mandatory.
+No provider retry added. Exact cause within the old run is not recoverable from its
+saved generic error; these protections are synthetic-tested, not proven by that run.
+
+Validation: 23 focused tests, 87 Summary Lab tests, compile and required build.
+Next: verify T405 deployment, then submit authorized UNH pilot once. Do not claim
+complete CP/UNH validation, switch defaults or silently regenerate the failed CP call.
+
+## December 2 — T404 deployment verified; live validation underway
+
+Render health reports ef7733a4160be6d6df936fd73ba8e67e76b121d8, database OK.
+Cloudflare b168cb86-96d8-49e0-a3eb-6c7902c66173; hosted app/service-worker
+bytes match local artifacts. Final backend suite: 1,927 passing; Summary Lab worker
+suite: 87 passing; frontend suite: 307 passing. Live CP preview and collapse controls
+verified in Charlie. No real email or iCloud export test.
+
+Authorized unedited CP run submitted once: 8207cfb2-63d3-50f4-b8d5-f168eed3805d,
+summary 03bd779e-1375-4bbf-8bf6-de5e85bfd43b, claude-opus-4-6. Source inventory
+in progress. Private snapshots in cp-consolidation-pilot/live-cp.json. Next: inspect
+CP inventory and finished views against original, then UNH CFO Lunch summary
+3cbe2790-4992-4792-a41a-d22177bb5a84. No default switch or acceptance. GET status
+before any action; never resubmit ambiguous paid calls. These are quality trials,
+not evidence of investor acceptance or complete unattended reliability.
+
 ## December 2 — T404 consolidated meeting preview
 
 Added Summaries → saved meeting → Consolidated Notes — Preview alongside Existing

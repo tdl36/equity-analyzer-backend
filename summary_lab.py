@@ -153,7 +153,7 @@ def provider_failure(exc):
     return transient, reason, {'type': safe_kind, 'httpStatus': status if isinstance(status, int) else None}
 
 
-def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_factory=None, sleep=None, on_usage=None):
+def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_factory=None, sleep=None, on_usage=None, preserve_response=False):
     import anthropic
     import time
     client_factory = client_factory or anthropic.Anthropic
@@ -168,7 +168,14 @@ def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_fa
                 with client.messages.stream(model=model,**model_registry.request_options(model),max_tokens=tokens,system=system,messages=[{'role':'user','content':prompt}]) as stream:
                     for event in stream:
                         if time.monotonic()-last > 15:
-                            save(state); last=time.monotonic()
+                            try:
+                                save(state)
+                            except (consolidated_notes.OperationalError, consolidated_notes.InterfaceError):
+                                if not preserve_response: raise
+                                # The submission intent is already durable. A stale DB
+                                # connection must not discard a response still streaming.
+                                state['checkpointWarning'] = 'Database heartbeat unavailable; retaining the current response without resubmission.'
+                            last=time.monotonic()
                     result = stream.get_final_message()
             # Record before judging the response. A call that overran its limit
             # or came back incomplete still burned every token it used, and
@@ -176,10 +183,15 @@ def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_fa
             # exactly when a run is misbehaving and the number matters most.
             if on_usage:
                 usage = getattr(result, 'usage', None)
-                on_usage({'provider': 'anthropic',
-                          'model': getattr(result, 'model', model),
-                          'usage': model_registry.usage_dict(usage)},
-                         attempt + 1)
+                usage_record = {'provider': 'anthropic', 'model': getattr(result, 'model', model),
+                                'usage': model_registry.usage_dict(usage)}
+                try:
+                    on_usage(usage_record, attempt + 1)
+                except (consolidated_notes.OperationalError, consolidated_notes.InterfaceError):
+                    if not preserve_response: raise
+                    # An ambiguous ledger write is not retried. Preserve the receipt
+                    # with the response for later reconciliation instead.
+                    state.setdefault('usageReconciliation', []).append(usage_record)
             if result.stop_reason == 'max_tokens':
                 raise ValueError(
                     f'The model reached its {tokens:,}-token limit for this step before finishing. '
@@ -521,7 +533,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     state['conciseBrief'] = True
                 if row['version'] in (VERSION, PREVIOUS_VERSION):
                     state['editorialPolicy'] = editorial.POLICY
-                def save(value):
+                def write_checkpoint(value):
                     # Checkpointing is also the cancellation point: writing
                     # status='running' unconditionally would paper over a stop
                     # request between stages.
@@ -534,6 +546,10 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                             WHERE id=%s RETURNING cancel_requested""", (json.dumps(value), jid))
                         stopped = cur.fetchone()
                     if stopped and stopped['cancel_requested']: raise Cancelled()
+                def save(value):
+                    if row.get('output_mode') == consolidated_notes.VERSION:
+                        return consolidated_notes.persist_checkpoint(write_checkpoint, value)
+                    return write_checkpoint(value)
                 def usage_for(step):
                     # Every Lab call is paid and none of them were ever recorded,
                     # so no experiment had a cost. The step label turns the ledger
@@ -551,6 +567,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                         raise ProviderFailure('Provider response interrupted. Saved intent prevents automatic resubmission; inspect this run before any further spending.')
                     return ask_with_recovery(key, row['model'], system, prompt, tokens, state, save,
                                              sleep=no_retry if row.get('output_mode') == consolidated_notes.VERSION else None,
+                                             preserve_response=row.get('output_mode') == consolidated_notes.VERSION,
                                              on_usage=usage_for('generate'))
                 # Freeze checker at first use; resumed checkpoints retain their model.
                 if 'checkModel' not in state:
