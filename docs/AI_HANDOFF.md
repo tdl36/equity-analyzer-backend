@@ -1,5 +1,28 @@
 # Charlie AI engineering handoff
 
+## December 2 — T404 consolidated meeting preview
+
+Added Summaries → saved meeting → Consolidated Notes — Preview alongside Existing
+Outputs. All twelve views are generated together; complete concise/detailed/working
+Q&A share exact inventory IDs. Meeting Assessment remains a distinct private debrief;
+source issues/corrections are separately private. Header copy/email/options/iCloud
+work without expansion. Existing summaries, Summary Lab and folder defaults unchanged.
+
+Reuses Summary Lab worker/storage with frozen source and baseline. Seven checkpointed
+stages: inventory, coverage review, three writing packets, complete Q&A, final source
+and baseline audit. Exact anchors, retained questions, missing views/Q&A, numerical
+novelty, broker/process language and unrepresented facts are checked. Findings remain
+visible as needs_review; automated audit is not independent verification. No ambiguous
+paid retry or preview auto-recovery. Same source/version submission is idempotent.
+
+Validation: 19 focused synthetic tests; broader safe suite and frontend build/tests.
+Synthetic browser verified existing default, explicit generation, all twelve disclosures,
+header recipient options while collapsed, private sharing confirmation and 390px layout.
+No real emails. Release verification and unedited CP/UNH quality results are pending.
+Next: verify exact deployment, then one authorized CP and UNH run; compare original
+questions/facts/qualifications/nonanswers before switching any default. Preserve prior
+pilot as edited comparison only, not proof of unattended quality.
+
 ## December 2 — T403 Header Email with Options
 
 Added Email with Options beside quick Email in every Summary Lab output header,

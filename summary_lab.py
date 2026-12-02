@@ -13,6 +13,7 @@ from flask import Blueprint, jsonify, request
 import research_doctrine
 import meeting_notes
 import working_qa
+import consolidated_notes
 import shareable_notes
 from summary_comparison import split_text
 
@@ -396,6 +397,15 @@ LAB_EXPORT_COLUMNS = {'bullet_brief': 'bullet_brief', 'working_qa': 'working_qa'
 def export_row(row, section='all'):
     """Project a finished experiment into the existing Word exporter schema."""
     from html import escape
+    if row.get('output_mode') == consolidated_notes.VERSION:
+        values = (row.get('state') or {}).get('sections') or {}
+        wanted = [k for k in consolidated_notes.LABELS if k not in consolidated_notes.PRIVATE] if section == 'all' else [section]
+        if any(k not in consolidated_notes.LABELS or not values.get(k) for k in wanted):
+            raise ValueError('The requested consolidated section is not available.')
+        import markdown
+        content = ''.join('<h2>'+escape(consolidated_notes.LABELS[k])+'</h2>'+markdown.markdown(escape(values[k]),extensions=['sane_lists','tables']) for k in wanted)
+        return {'title':row.get('title') or 'Consolidated Notes', 'created_at':None,
+                'summary':content,'raw_notes':'','source_type':'consolidated-preview'}
     if section != 'all' and section not in LAB_EXPORT_COLUMNS:
         raise ValueError('Unsupported Summary Lab section.')
     state = row.get('state') or {}
@@ -494,7 +504,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                 with get_db() as (_, cur):
                     cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s', (jid,))
                     row = cur.fetchone()
-                if not row or row['status'] == 'complete': return
+                if not row or row['status'] in ('complete','needs_review'): return
                 # Dispatching the committed audio intent is not permission to
                 # retry a failed/cancelled experiment or reopen an archive.
                 if prepared_only and (row['status'] != 'queued' or row.get('archived_at')):
@@ -535,7 +545,12 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                                                  'title': row.get('title', '')[:120]})
                     return record
                 def ask(system, prompt, tokens):
+                    def no_retry(_):
+                        state['progress'] = 'Provider interruption: stopped without resubmitting'
+                        save(state)
+                        raise ProviderFailure('Provider response interrupted. Saved intent prevents automatic resubmission; inspect this run before any further spending.')
                     return ask_with_recovery(key, row['model'], system, prompt, tokens, state, save,
+                                             sleep=no_retry if row.get('output_mode') == consolidated_notes.VERSION else None,
                                              on_usage=usage_for('generate'))
                 # Freeze checker at first use; resumed checkpoints retain their model.
                 if 'checkModel' not in state:
@@ -546,9 +561,13 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     return ask_with_recovery(key, state['checkModel'], system, prompt, tokens, state, save,
                                              on_usage=usage_for('check'))
                 docs=load_documents(row.get('document_ids') or [])
-                generate(row['source'], state, ask, save, row['focus'], check=check, documents=docs or None)
+                if row.get('output_mode') == consolidated_notes.VERSION:
+                    consolidated_notes.generate(row['source'], state, ask, save, row.get('baseline'))
+                else:
+                    generate(row['source'], state, ask, save, row['focus'], check=check, documents=docs or None)
                 with get_db(commit=True) as (_, cur):
-                    cur.execute("UPDATE summary_lab_experiments SET state=%s::jsonb,status='complete',updated_at=NOW() WHERE id=%s", (json.dumps(state),jid))
+                    status = 'needs_review' if state.get('reviewStatus') == 'needs_review' else 'complete'
+                    cur.execute("UPDATE summary_lab_experiments SET state=%s::jsonb,status=%s,updated_at=NOW() WHERE id=%s", (json.dumps(state),status,jid))
                     if row.get('automatic'):
                         cur.execute("INSERT INTO agent_alerts (id,alert_type,ticker,title,detail,status,created_at) VALUES (%s,'summary_lab_ready','',%s,%s,'new',NOW())",
                             (str(uuid.uuid4()), 'Summary Lab ready: '+row['title'], json.dumps({'summaryId': row.get('summary_id'), 'summaryLabId': jid, 'outputMode': row.get('output_mode') or 'english'})))
@@ -558,6 +577,9 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                         ('Stopped at your request. Completed stages are saved; resume to continue.', jid))
             except Exception as exc:
                 message = str(exc) if isinstance(exc,(ValueError,ProviderFailure)) else 'Generation interrupted ('+type(exc).__name__+'). Retry resumes saved checkpoints.'
+                if row.get('output_mode') == consolidated_notes.VERSION:
+                    message += ' This preview will not resubmit model calls. Saved responses remain available for diagnosis.'
+                    message = message.replace('Retry resumes saved checkpoints.', 'Review the saved checkpoints before any further generation.')
                 with get_db(commit=True) as (_,cur):
                     cur.execute("UPDATE summary_lab_experiments SET status='failed',error=%s,updated_at=NOW() WHERE id=%s", (message,jid))
                     if locals().get('row') and row.get('automatic'):
@@ -687,6 +709,41 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         result, status = working_qa_result(kind, parent_id, create=request.method=='POST')
         return jsonify(result), status
 
+    @bp.route('/api/summary-lab/consolidated/<summary_id>', methods=['GET','POST'])
+    def consolidated_preview(summary_id):
+        ensure()
+        create = request.method == 'POST'
+        with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT title,raw_notes,brief,summary,questions,assessment,meeting_summary,meeting_notes FROM meeting_summaries WHERE id=%s',(summary_id,))
+            parent=cur.fetchone()
+            if not parent: return jsonify(error='Saved meeting not found.'),404
+            source=parent.get('raw_notes') or ''
+            if not source.strip(): return jsonify(error='This meeting has no saved original text.'),409
+            jid,digest=consolidated_notes.identity(summary_id,source)
+            cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('consolidated:'+jid,))
+            cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s',(jid,))
+            existing=cur.fetchone()
+            if existing or not create: return jsonify(experiment=dict(existing) if existing else None)
+            if len(source)>180000: return jsonify(error='Source exceeds this preview limit; nothing was truncated or submitted.'),400
+            key=provider_credentials.get('anthropic')
+            if not isinstance(key,str) or not key.strip(): return jsonify(error='Add a research API key in Settings.'),400
+            baseline=dict(parent);baseline.pop('raw_notes',None)
+            cur.execute("SELECT output_mode,state FROM summary_lab_experiments WHERE summary_id=%s AND source_hash=%s AND status='complete' AND output_mode IN ('english','working_qa') ORDER BY created_at DESC",(summary_id,digest))
+            prior={}
+            for row in cur.fetchall():
+                mode=row['output_mode']
+                if mode not in prior: prior[mode]=(row.get('state') or {}).get('sections',{})
+            baseline['saved_lab_outputs']=prior
+            if len(json.dumps(baseline))+len(source)>550000:
+                return jsonify(error='Saved comparison material exceeds this preview limit. No source was truncated or model called.'),400
+            state={'outputMode':consolidated_notes.VERSION,'sourceHash':digest,'sections':{},'issues':[]}
+            cur.execute("""INSERT INTO summary_lab_experiments
+                (id,title,source,source_hash,baseline,focus,version,model,state,summary_id,output_mode)
+                VALUES (%s,%s,%s,%s,%s::jsonb,'',%s,%s,%s::jsonb,%s,%s)""",
+                (jid,parent['title'],source,digest,json.dumps(baseline),VERSION,MODEL,json.dumps(state),summary_id,consolidated_notes.VERSION))
+        threading.Thread(target=run,args=(jid,key,False,True),daemon=True,name='consolidated-'+jid[:8]).start()
+        return jsonify(experiment={'id':jid,'status':'queued','state':state,'model':MODEL}),202
+
     @bp.get('/api/summary-lab/sources')
     def sources():
         with get_db() as (_,cur):
@@ -701,7 +758,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             archived = request.args.get('archived') == '1'
             cur.execute('SELECT id,title,status,error,version,model,summary_id,output_mode,automatic,archived_at,created_at,updated_at'
                         ' FROM summary_lab_experiments WHERE archived_at IS ' + ('NOT NULL' if archived else 'NULL') +
-                        ' ORDER BY created_at DESC')
+                        " AND output_mode IS DISTINCT FROM %s ORDER BY created_at DESC", (consolidated_notes.VERSION,))
             return jsonify(experiments=[dict(r) for r in cur.fetchall()], archived=archived)
 
     @bp.get('/api/summary-lab/<jid>')
@@ -931,9 +988,9 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             projected=export_row(dict(row),section)
         except ValueError as exc:
             return jsonify(error=str(exc)),409
-        columns=None if section=='all' else [section]
+        columns=['takeaways'] if row.get('output_mode') == consolidated_notes.VERSION else (None if section=='all' else [section])
         data=render_docx(projected,sections=columns)
-        label=LAB_EXPORT_LABELS.get(section,section.title())
+        label=consolidated_notes.LABELS.get(section,LAB_EXPORT_LABELS.get(section,section.title()))
         name=safe_filename(projected['title'],60)
         filename=f'{name} - {label}.docx' if section!='all' else f'{name} - Summary Lab.docx'
         task=str(uuid.uuid4())
@@ -977,6 +1034,10 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         ensure(); body=request.get_json(silent=True) or {}; key=provider_credentials.get('anthropic')
         if not isinstance(key,str) or not key.strip(): return jsonify(error='Add a research API key in Settings.'),400
         with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT output_mode FROM summary_lab_experiments WHERE id=%s',(jid,))
+            existing=cur.fetchone()
+            if existing and existing.get('output_mode') == consolidated_notes.VERSION:
+                return jsonify(error='Consolidated preview does not automatically repeat paid calls. Inspect saved stage outcomes before creating another version.'),409
             cur.execute('UPDATE summary_lab_experiments SET cancel_requested=FALSE WHERE id=%s RETURNING id',(jid,))
             if not cur.fetchone(): return jsonify(error='Experiment not found.'),404
         threading.Thread(target=run,args=(jid,key),daemon=True).start()

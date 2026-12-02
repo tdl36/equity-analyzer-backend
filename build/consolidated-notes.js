@@ -1,0 +1,307 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { SummaryHeaderActions } from './summary-header-actions';
+import { documentHtml, emailDocument } from './summary-lab-format.mjs';
+var views = [['quick_take', 'Quick Take'], ['expanded_brief', 'Expanded Brief'], ['investor_takeaways', 'Investor Takeaways'], ['meeting_notes', 'Meeting Notes'], ['narrative', 'Narrative Summary'], ['qa_concise', 'Concise Q&A'], ['qa_detailed', 'Detailed Q&A'], ['qa_working', 'Q&A Working Notes'], ['followup_questions', 'Follow-up Questions'], ['meeting_assessment', 'Meeting Assessment'], ['private_review', 'Unresolved Source Issues'], ['corrections_log', 'Corrections Log']];
+var privateKeys = new Set(['meeting_assessment', 'private_review', 'corrections_log']);
+export function ConsolidatedNotes({
+  summary,
+  api,
+  renderHtml,
+  children
+}) {
+  var [view, setView] = useState('existing'),
+    [row, setRow] = useState(null),
+    [loaded, setLoaded] = useState(false),
+    [error, setError] = useState(''),
+    [notice, setNotice] = useState(''),
+    [busy, setBusy] = useState(false),
+    [open, setOpen] = useState({}),
+    [email, setEmail] = useState(null),
+    [feedback, setFeedback] = useState('');
+  var epoch = useRef(0),
+    recipientRef = useRef(null);
+  var base = `${api}/api/summary-lab`,
+    path = `${base}/consolidated/${encodeURIComponent(summary.id)}`;
+  useEffect(() => {
+    var alive = true,
+      timer;
+    epoch.current++;
+    setView('existing');
+    setRow(null);
+    setLoaded(false);
+    setError('');
+    setNotice('');
+    setEmail(null);
+    setOpen({});
+    setFeedback('');
+    setBusy(false);
+    async function load() {
+      try {
+        var r = await fetch(path, {
+            signal: AbortSignal.timeout(20000)
+          }),
+          d = await r.json();
+        if (!r.ok) throw Error(d.error || 'Preview unavailable. Existing outputs remain available.');
+        if (alive) {
+          setRow(d.experiment);
+          setLoaded(true);
+          setError('');
+        }
+      } catch (e) {
+        if (alive) setError(e.message);
+      } finally {
+        if (alive) timer = setTimeout(load, 12000);
+      }
+    }
+    load();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [path]);
+  useEffect(() => {
+    setFeedback(row?.feedback || '');
+  }, [row?.id]);
+  useEffect(() => {
+    if (email) {
+      recipientRef.current?.focus();
+      recipientRef.current?.scrollIntoView({
+        block: 'nearest',
+        behavior: 'smooth'
+      });
+    }
+  }, [email?.key]);
+  var state = row?.state || {},
+    active = row && ['queued', 'running'].includes(row.status),
+    finished = row && ['complete', 'needs_review'].includes(row.status),
+    issues = state.issues || [];
+  var stale = active && row.updated_at && Date.now() - Date.parse(row.updated_at) > 15 * 60 * 1000;
+  async function requestAction(url, body, success) {
+    var token = epoch.current;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      var r = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(60000)
+      });
+      var d = await r.json();
+      if (!r.ok) throw Error(d.error || 'Request failed.');
+      if (token === epoch.current) {
+        if (d.experiment) setRow(d.experiment);
+        setNotice(success);
+      }
+    } catch (e) {
+      if (token === epoch.current) setError(e.message + ' No automatic resubmission was made.');
+    } finally {
+      if (token === epoch.current) setBusy(false);
+    }
+  }
+  function credentials() {
+    try {
+      return JSON.parse(localStorage.getItem('emailCredentials') || 'null');
+    } catch {
+      return null;
+    }
+  }
+  function options(key) {
+    var c = credentials();
+    setEmail({
+      key,
+      to: c?.email || '',
+      subject: `${summary.title} — ${views.find(v => v[0] === key)[1]}`,
+      privateConfirmed: false
+    });
+  }
+  async function send(key, opts) {
+    var c = credentials();
+    if (!c) {
+      setError('Configure email in Settings first.');
+      return;
+    }
+    if (privateKeys.has(key) && !opts?.privateConfirmed) {
+      options(key);
+      return;
+    }
+    var to = opts?.to || c.email;
+    if (!to) {
+      options(key);
+      return;
+    }
+    var label = views.find(v => v[0] === key)[1];
+    await requestAction(`${api}/api/email-summary-section`, {
+      email: to,
+      subject: opts?.subject || `${summary.title} — ${label}`,
+      section: 'consolidated',
+      title: summary.title,
+      topic: summary.topic || 'Meeting',
+      content: emailDocument(summary.title, [[label, state.sections[key]]], renderHtml),
+      smtpConfig: {
+        use_gmail: c.useGmail,
+        gmail_user: c.gmailUser,
+        gmail_app_password: c.gmailPassword,
+        from_email: c.gmailUser
+      }
+    }, 'Email request completed.');
+  }
+  async function copy(key) {
+    try {
+      var html = emailDocument(summary.title, [[views.find(v => v[0] === key)[1], state.sections[key]]], renderHtml);
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.querySelectorAll('p,li,h1,h2,h3').forEach(el => el.append('\n'));
+      if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([html], {
+          type: 'text/html'
+        }),
+        'text/plain': new Blob([doc.body.textContent || ''], {
+          type: 'text/plain'
+        })
+      })]);else await navigator.clipboard.writeText(doc.body.textContent || '');
+      setNotice('Copied.');
+    } catch (e) {
+      setError('Copy failed: ' + e.message);
+    }
+  }
+  return /*#__PURE__*/React.createElement("div", {
+    className: "consolidated-preview"
+  }, /*#__PURE__*/React.createElement("style", null, `.consolidated-preview .preview-bar{display:flex;flex-wrap:wrap;gap:8px;padding:16px 0}.consolidated-preview button,.consolidated-preview input,.consolidated-preview textarea{font:inherit}.consolidated-preview button{min-height:40px;padding:8px 12px;border:1px solid #777;border-radius:7px}.consolidated-preview button[aria-pressed=true]{background:#ede9db;color:#111;border-color:#b8ad8b}.consolidated-preview button:disabled{opacity:.5}.consolidated-preview button:focus-visible,.consolidated-preview summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}.consolidated-preview .preview-section{border:1px solid #777;border-radius:10px;overflow:hidden;margin:14px 0}.consolidated-preview .preview-section>summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(148,163,184,.12);padding:12px 16px;cursor:pointer;list-style:none}.consolidated-preview .preview-section>summary::-webkit-details-marker{display:none}.consolidated-preview .preview-chevron{transition:transform .15s}.consolidated-preview .preview-section[open]>summary .preview-chevron{transform:rotate(90deg)}.consolidated-preview .preview-document{background:#fff;color:#000;font:16px/1.6 Calibri,Carlito,sans-serif;padding:24px;overflow-wrap:anywhere}.preview-document *{color:#000;font-family:Calibri,Carlito,sans-serif}.preview-document h1,.preview-document h2,.preview-document h3{font-weight:700;margin:18px 0 8px}.preview-document p{margin:0 0 12px}.preview-document ul,.preview-document ol{padding-left:24px;margin:10px 0}.preview-document table{display:block;max-width:100%;overflow:auto}.consolidated-preview .preview-email{padding:16px;border:1px solid #777;margin:12px 0;display:grid;gap:12px}.preview-email input,.consolidated-preview textarea{background:#fff;color:#000;width:100%;padding:10px;border:1px solid #777}.preview-email input[type=checkbox]{width:auto}.consolidated-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:600px){.consolidated-preview .preview-document{padding:16px}.consolidated-preview button{min-height:44px}}`), /*#__PURE__*/React.createElement("div", {
+    className: "preview-bar",
+    role: "group",
+    "aria-label": "Meeting output version"
+  }, /*#__PURE__*/React.createElement("button", {
+    "aria-pressed": view === 'existing',
+    onClick: () => setView('existing')
+  }, "Existing Outputs"), /*#__PURE__*/React.createElement("button", {
+    "aria-pressed": view === 'preview',
+    onClick: () => setView('preview')
+  }, "Consolidated Notes \u2014 Preview")), view === 'existing' ? children : /*#__PURE__*/React.createElement("section", {
+    "aria-label": "Consolidated Notes Preview"
+  }, /*#__PURE__*/React.createElement("h2", {
+    className: "text-xl font-semibold"
+  }, "Consolidated Notes ", /*#__PURE__*/React.createElement("span", {
+    className: "text-sm"
+  }, "Preview")), /*#__PURE__*/React.createElement("p", null, "All twelve views are included. Existing outputs and automatic folder processing stay unchanged. Meeting Assessment evaluates the meeting itself and is private unless you explicitly share it."), !loaded && !error && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "Loading saved preview\u2026"), loaded && !row && /*#__PURE__*/React.createElement("div", {
+    className: "my-4"
+  }, /*#__PURE__*/React.createElement("p", null, "Generate from this meeting\u2019s saved original, with a shared question-and-fact inventory and coverage checks. Uses model credits. This creates a separate draft; it does not replace or accept your notes."), /*#__PURE__*/React.createElement("button", {
+    disabled: busy,
+    onClick: () => requestAction(path, {}, 'Preview requested. Saved status will update here.')
+  }, busy ? 'Starting…' : 'Generate consolidated preview')), row && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, state.progress || row.status, " \xB7 ", row.model || 'Saved model', " ", active && /*#__PURE__*/React.createElement("button", {
+    disabled: busy,
+    onClick: () => requestAction(`${base}/${row.id}/stop`, {}, 'Stop requested; received stages are preserved.')
+  }, "Stop")), stale && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, "No progress saved for over 15 minutes. This run may be interrupted. It will not restart automatically."), row?.error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, row.error), finished && /*#__PURE__*/React.createElement("p", null, issues.length ? `${issues.length} issues need review. Drafts below are not validated replacements.` : 'Ready for your review. Automated checks are not proof of completeness or factual accuracy.'), issues.length > 0 && /*#__PURE__*/React.createElement("details", {
+    open: true
+  }, /*#__PURE__*/React.createElement("summary", null, "Coverage and quality issues (", issues.length, ")"), /*#__PURE__*/React.createElement("ul", null, issues.map((x, i) => /*#__PURE__*/React.createElement("li", {
+    key: i
+  }, String(x))))), email && /*#__PURE__*/React.createElement("form", {
+    className: "preview-email",
+    onSubmit: e => {
+      e.preventDefault();
+      send(email.key, email);
+    }
+  }, /*#__PURE__*/React.createElement("strong", null, "Email with Options \u2014 ", views.find(v => v[0] === email.key)?.[1]), /*#__PURE__*/React.createElement("label", null, "Recipient", /*#__PURE__*/React.createElement("input", {
+    ref: recipientRef,
+    type: "email",
+    required: true,
+    value: email.to,
+    onChange: e => setEmail({
+      ...email,
+      to: e.target.value
+    })
+  })), /*#__PURE__*/React.createElement("label", null, "Subject", /*#__PURE__*/React.createElement("input", {
+    required: true,
+    value: email.subject,
+    onChange: e => setEmail({
+      ...email,
+      subject: e.target.value
+    })
+  })), privateKeys.has(email.key) && /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    required: true,
+    checked: email.privateConfirmed,
+    onChange: e => setEmail({
+      ...email,
+      privateConfirmed: e.target.checked
+    })
+  }), " Include this private assessment or source-review section in the email"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("button", {
+    disabled: busy
+  }, "Send email"), " ", /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setEmail(null)
+  }, "Cancel"))), row && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: "preview-bar"
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: () => setOpen(Object.fromEntries(views.map(([k]) => [k, true])))
+  }, "Expand all"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => setOpen(Object.fromEntries(views.map(([k]) => [k, false])))
+  }, "Collapse all"), /*#__PURE__*/React.createElement("a", {
+    href: "#view=summarylab"
+  }, "Existing Summary Lab results")), views.map(([key, label]) => /*#__PURE__*/React.createElement("details", {
+    key: key,
+    className: "preview-section",
+    open: open[key] ?? true,
+    onToggle: e => {
+      if (e.target === e.currentTarget) {
+        var value = e.currentTarget.open;
+        setOpen(prev => prev[key] === value ? prev : {
+          ...prev,
+          [key]: value
+        });
+      }
+    }
+  }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
+    className: "preview-chevron",
+    "aria-hidden": "true"
+  }, "\u203A"), /*#__PURE__*/React.createElement("strong", null, label), privateKeys.has(key) && /*#__PURE__*/React.createElement("small", null, "Private"), /*#__PURE__*/React.createElement(SummaryHeaderActions, {
+    label: label,
+    busy: busy,
+    disabled: !finished || !state.sections?.[key],
+    onCopy: () => copy(key),
+    onEmail: () => send(key),
+    onOptions: () => options(key),
+    onSave: () => requestAction(`${base}/${row.id}/save-to-icloud`, {
+      section: key
+    }, 'Word document queued for iCloud; your Mac agent must be online.')
+  })), state.sections?.[key] ? /*#__PURE__*/React.createElement("div", {
+    className: "preview-document",
+    dangerouslySetInnerHTML: {
+      __html: documentHtml(state.sections[key], renderHtml)
+    }
+  }) : /*#__PURE__*/React.createElement("p", {
+    className: "p-4"
+  }, "Waiting for this view. It is included in generation."))), /*#__PURE__*/React.createElement("details", {
+    className: "preview-section"
+  }, /*#__PURE__*/React.createElement("summary", null, "Original source and coverage record \xB7 Private"), /*#__PURE__*/React.createElement("div", {
+    className: "preview-document"
+  }, /*#__PURE__*/React.createElement("p", null, "Source fingerprint: ", state.sourceHash || row.source_hash), /*#__PURE__*/React.createElement("p", null, state.inventory?.exchanges?.length ?? 0, " question groups in the shared inventory. All three Q&A views must match their IDs and order."), /*#__PURE__*/React.createElement("pre", null, JSON.stringify({
+    inventory: state.inventory,
+    inventoryReview: state.inventoryReview,
+    audit: state.audit
+  }, null, 2)), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Original source \u2014 unchanged"), /*#__PURE__*/React.createElement("pre", null, row.source || 'Original loads with the next saved-status refresh.')))), /*#__PURE__*/React.createElement("label", null, "Review feedback", /*#__PURE__*/React.createElement("textarea", {
+    rows: 4,
+    value: feedback,
+    onChange: e => setFeedback(e.target.value),
+    placeholder: "What works, what is missing, and what needs changing"
+  })), /*#__PURE__*/React.createElement("button", {
+    disabled: busy,
+    onClick: () => requestAction(`${base}/${row.id}/feedback`, {
+      feedback
+    }, 'Feedback saved. This does not accept or replace any notes.')
+  }, "Save review feedback")), notice && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, notice), error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, error)));
+}
