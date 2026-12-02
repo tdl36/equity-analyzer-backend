@@ -1,5 +1,30 @@
 # Charlie AI engineering handoff
 
+## December 2 — T416 model safety fixes and controlled UNH/CP evaluation
+
+Implemented explicit supported Gemini routing, retired-image selection blocking,
+single-submission shared/pinned adapters and disabled SDK retries in touched server
+and Mac paths. Unknown billed outcomes remain unpriced; actual/effective models,
+Gemini thinking/cache usage and Lab stage receipts are visible. Settings adds stage
+costs and unknown outcomes. Poster aspect-ratio fallback cannot resubmit a failed call.
+No research/writer/fast defaults changed after the authorized benchmark.
+
+18 matched UNH/CP submissions returned, estimated $1.553185 total. UNH Opus 5.5
+exhausted the matched output allowance without usable text. Sonnet was cheaper/faster
+but still failed some editorial/reference requirements. Haiku 5.5 promising but not
+fully compliant; simple seeded number checks are not full semantic verification.
+See `docs/charlie-model-benchmark-2026-12-02.md` for evidence and limitations. Private
+raw results and comparison: `~/.codex/private/charlie-model-benchmark-2026-12-02`.
+No original outputs, complete Q&A, Meeting Assessment or approved thesis overwritten.
+
+1974 safe backend tests, 10 focused safety tests, 24 model tests and 307 frontend
+tests pass; Python compile and frontend production build pass. Release T416 prepared;
+exact hosted revision/asset verification follows deployment. Read-only preflight found
+no active transcription or running pipeline jobs; four Lab rows still marked running
+were last updated September–November, not new benchmark work. Do not retry those.
+Remaining: full semantic reviewer benchmarks, source-reference/voice defects, standalone
+Mac/image/search billing coverage, invoice reconciliation and atomic budget reservations.
+
 ## December 2 — T415 final reader contrast and model-audit checks
 
 Follow-up keeps inline email editors and raw source panes readable on the new paper

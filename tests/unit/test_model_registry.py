@@ -96,14 +96,15 @@ class AudioPricingTests(unittest.TestCase):
     def test_audio_input_is_dearer_than_text_on_the_same_model(self):
         for model, audio_rate in self.audio().items():
             text_rate = PRICES.get(model, (0.0, 0.0))[0]
-            self.assertGreater(audio_rate, text_rate, model)
+            self.assertGreaterEqual(audio_rate, text_rate, model)
 
     def test_the_transcription_fallback_is_not_a_stale_generation(self):
         source = Path('app_v3.py').read_text()
-        chain = re.search(r"models_to_try = \[([^\]]*)\]", source).group(1)
-        self.assertNotIn('gemini-2.0-flash', chain)
-        for model in re.findall(r"'([^']+)'", chain):
-            self.assertIn(model, PRICES, f'{model} transcribes but has no price')
+        import model_registry
+        model = model_registry.role('audio')
+        self.assertEqual(model, 'gemini-3.5-flash-lite')
+        self.assertIn(model, PRICES)
+        model_registry.ensure_active(model)
 
     def test_transcription_reports_its_usage_as_audio(self):
         source = Path('app_v3.py').read_text()

@@ -1,3 +1,4 @@
+import llm_call_safety
 import lab_documents
 """Opt-in Summary Lab. Independent experiments; never writes legacy Summary tables."""
 import provider_credentials
@@ -160,11 +161,10 @@ def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_fa
     client_factory = client_factory or anthropic.Anthropic
     sleep = sleep or time.sleep
     progress = state.get('progress', 'Processing source')
-    for attempt in range(3):
+    for attempt in range(1):
         try:
             last = time.monotonic()
-            # SDK HTTP retries do not recover errors received after streaming starts.
-            # This bounded loop covers both; incomplete output is never checkpointed.
+            # One submission only; interruptions may already have incurred charges.
             with client_factory(api_key=key, timeout=300, max_retries=0) as client:
                 with client.messages.stream(model=model,**model_registry.request_options(model),max_tokens=tokens,system=system,messages=[{'role':'user','content':prompt}]) as stream:
                     for event in stream:
@@ -185,7 +185,7 @@ def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_fa
             if on_usage:
                 usage = getattr(result, 'usage', None)
                 usage_record = {'provider': 'anthropic', 'model': getattr(result, 'model', model),
-                                'usage': model_registry.usage_dict(usage)}
+                                'usage': model_registry.usage_dict(usage), 'requested_model': model}
                 try:
                     on_usage(usage_record, attempt + 1)
                 except (consolidated_notes.OperationalError, consolidated_notes.InterfaceError):
@@ -209,14 +209,11 @@ def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_fa
         except (anthropic.APIStatusError, anthropic.APIConnectionError) as exc:
             transient, reason, diagnostic = provider_failure(exc)
             state['providerIssue'] = dict(diagnostic, attempt=attempt+1)
-            if not transient or attempt == 2:
-                save(state)
-                raise ProviderFailure(reason + ' Source and completed stages are saved. Resume this experiment after resolving the issue.') from exc
-            delay = (10, 30)[attempt]
-            state['progress'] = f'{reason} Retrying this stage in {delay} seconds (attempt {attempt+2} of 3).'
+            state['progress'] = llm_call_safety.UNKNOWN_OUTCOME
+            if on_usage:
+                on_usage(llm_call_safety.failure_receipt('anthropic', model, exc), attempt+1)
             save(state)
-            sleep(delay)
-            state['progress'] = progress
+            raise ProviderFailure(reason + ' ' + llm_call_safety.UNKNOWN_OUTCOME) from exc
 
 
 def parse_json(text):
@@ -557,6 +554,10 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     # so no experiment had a cost. The step label turns the ledger
                     # into a breakdown: which stage of a run spends the money.
                     def record(result, attempt):
+                        receipt = {**llm_call_safety.metadata(result), 'step': step, 'attempt': attempt,
+                                   'usage': result.get('usage', {}), 'modelRegistry': model_registry.REVISION,
+                                   'costUsd': None if result.get('usage_unknown') else model_registry.estimate(result.get('model',''), result.get('usage',{}))}
+                        state.setdefault('callUsage', []).append(receipt)
                         if record_usage:
                             record_usage('summary_lab', result, attempt=attempt,
                                          detail={'experiment': jid, 'step': step,
@@ -570,7 +571,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     return ask_with_recovery(key, row['model'], system, prompt, tokens, state, save,
                                              sleep=no_retry if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE) else None,
                                              preserve_response=row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE),
-                                             on_usage=usage_for('generate'))
+                                             on_usage=usage_for(state.get('progress') or 'generate'))
                 # Freeze checker at first use; resumed checkpoints retain their model.
                 if 'checkModel' not in state:
                     state['checkModel'] = ('claude-sonnet-4-5-20250929' if state.get('partChecks') else CHECK_MODEL)
@@ -578,7 +579,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     save(state)
                 def check(system, prompt, tokens):
                     return ask_with_recovery(key, state['checkModel'], system, prompt, tokens, state, save,
-                                             on_usage=usage_for('check'))
+                                             on_usage=usage_for('check: ' + (state.get('progress') or 'source')))
                 docs=load_documents(row.get('document_ids') or [])
                 if row.get('output_mode') == investor_meeting_note.MODE:
                     investor_meeting_note.generate(row['source'], state, ask, save, row.get('baseline'))

@@ -1,3 +1,4 @@
+import llm_call_safety
 """
 TDL Equity Analyzer - Backend API with PostgreSQL
 Cross-device sync for portfolio analyses and overviews
@@ -2098,8 +2099,7 @@ class LLMError(Exception):
     """Raised when all LLM providers fail."""
     def __init__(self, errors):
         self.errors = errors  # list of (provider, model, exception)
-        messages = [f"{p}/{m}: {e}" for p, m, e in errors]
-        super().__init__(f"All LLM providers failed: {'; '.join(messages)}")
+        super().__init__(llm_call_safety.UNKNOWN_OUTCOME)
 
 # Model identifiers, in one place.
 #
@@ -2114,9 +2114,9 @@ MODEL_LONG_FORM = model_registry.role('long_form', 'CHARLIE_MODEL_LONG_FORM')
 MODEL_FAST = model_registry.role('fast', 'CHARLIE_MODEL_FAST')
 
 MODEL_TIERS = {
-    'fast': [('anthropic', MODEL_FAST), ('gemini', 'gemini-2.5-flash'), ('openai', model_registry.role('fast_openai'))],
-    'standard': [('anthropic', MODEL_WORKHORSE), ('gemini', 'gemini-2.5-flash'), ('openai', model_registry.role('standard_openai'))],
-    'advanced': [('anthropic', model_registry.role('research')), ('gemini', 'gemini-2.5-pro'), ('openai', model_registry.role('advanced_openai'))],
+    'fast': [('anthropic', MODEL_FAST), ('gemini', model_registry.role('gemini_text')), ('openai', model_registry.role('fast_openai'))],
+    'standard': [('anthropic', MODEL_WORKHORSE), ('gemini', model_registry.role('gemini_text')), ('openai', model_registry.role('standard_openai'))],
+    'advanced': [('anthropic', model_registry.role('research')), ('gemini', model_registry.role('gemini_advanced')), ('openai', model_registry.role('advanced_openai'))],
 }
 
 def _extract_json(text):
@@ -2194,38 +2194,14 @@ def _get_api_keys(anthropic_api_key="", gemini_api_key="", openai_api_key=""):
     }
 
 def _is_retryable(provider, error):
-    """Determine if an error should trigger fallback to next provider."""
-    if provider == "anthropic":
-        if isinstance(error, anthropic.AuthenticationError):
-            return False
-        if isinstance(error, (anthropic.RateLimitError, anthropic.APIConnectionError)):
-            return True
-        if isinstance(error, anthropic.APIStatusError):
-            # 404 means THIS provider cannot serve THIS model -- a retired or
-            # mistyped model id. That is provider-specific, so the next provider
-            # in the chain should still get a turn; treating it as fatal meant a
-            # single stale model id took down a call the fallbacks could have
-            # answered. Auth errors stay fatal: they will fail everywhere.
-            return error.status_code in (404, 429, 500, 502, 503, 529)
-        if isinstance(error, requests.Timeout):
-            return True
-        return True  # Network errors etc.
-    elif provider == "gemini":
-        err_str = str(error)
-        return "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "500" in err_str or "503" in err_str or isinstance(error, (ConnectionError, TimeoutError))
-    elif provider == "openai":
-        if isinstance(error, openai.AuthenticationError):
-            return False
-        if isinstance(error, (openai.RateLimitError, openai.APIConnectionError)):
-            return True
-        if isinstance(error, openai.APIStatusError):
-            return error.status_code in (429, 500, 502, 503)
-        return True
-    return True
+    # Provider rejection and interrupted execution are deliberately not retried
+    # here. A user-selected paid operation must never silently change models.
+    return False
+
 
 def _call_anthropic(*, messages, system, model, max_tokens, timeout, api_key):
     """Call Anthropic API using the SDK. Returns normalized response dict."""
-    client = anthropic.Anthropic(api_key=api_key, timeout=timeout)
+    client = anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=0)
     kwargs = {
         "model": model,
         "max_tokens": max_tokens,
@@ -2246,11 +2222,11 @@ def _call_anthropic(*, messages, system, model, max_tokens, timeout, api_key):
         },
         "stop_reason": getattr(response, 'stop_reason', None),
         "provider": "anthropic",
-        "model": model,
+        "model": getattr(response, "model", None) or model, "requested_model": model,
     }
 
 def _call_anthropic_stream(*, messages, system, model, max_tokens, timeout, api_key,
-                           on_text=None, max_retries=2):
+                           on_text=None, max_retries=0):
     """Streaming twin of _call_anthropic, returning the same shape.
 
     The SDK refuses a non-streaming call whose ESTIMATED duration exceeds ten
@@ -2261,7 +2237,7 @@ def _call_anthropic_stream(*, messages, system, model, max_tokens, timeout, api_
     streaming, for this same reason) did not. Streaming also keeps the socket
     busy, so a slow first token is not mistaken for a dead connection.
     """
-    client = anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=max_retries)
+    client = anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=0)
     kwargs = {
         "model": model,
         "max_tokens": max_tokens,
@@ -2293,13 +2269,13 @@ def _call_anthropic_stream(*, messages, system, model, max_tokens, timeout, api_
         # contract puts last disappears with no error anywhere.
         "stop_reason": getattr(final, "stop_reason", None),
         "provider": "anthropic",
-        "model": model,
+        "model": getattr(final, "model", None) or model, "requested_model": model,
     }
 
 
 def _call_gemini(*, messages, system, model, max_tokens, timeout, api_key):
     """Call Google Gemini API. Returns normalized response dict."""
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options=genai_types.HttpOptions(retry_options=genai_types.HttpRetryOptions(attempts=1)))
     contents = []
     for msg in messages:
         role = "user" if msg["role"] == "user" else "model"
@@ -2335,20 +2311,17 @@ def _call_gemini(*, messages, system, model, max_tokens, timeout, api_key):
         config=config,
     )
     text = response.text or ""
-    usage = {"input_tokens": 0, "output_tokens": 0}
-    if hasattr(response, "usage_metadata") and response.usage_metadata:
-        usage["input_tokens"] = getattr(response.usage_metadata, "prompt_token_count", 0) or 0
-        usage["output_tokens"] = getattr(response.usage_metadata, "candidates_token_count", 0) or 0
+    usage = llm_call_safety.gemini_usage(response)
     return {
         "text": text,
         "usage": usage,
         "provider": "gemini",
-        "model": model,
+        "model": getattr(response, "model_version", None) or model, "requested_model": model,
     }
 
 def _call_openai(*, messages, system, model, max_tokens, timeout, api_key):
     """Call OpenAI API. Returns normalized response dict."""
-    client = openai.OpenAI(api_key=api_key, timeout=timeout)
+    client = openai.OpenAI(api_key=api_key, timeout=timeout, max_retries=0)
     oai_messages = []
     if system:
         oai_messages.append({"role": "system", "content": system})
@@ -2391,7 +2364,7 @@ def _call_openai(*, messages, system, model, max_tokens, timeout, api_key):
         },
         "stop_reason": response.choices[0].finish_reason,
         "provider": "openai",
-        "model": model,
+        "model": getattr(response, "model", None) or model, "requested_model": model,
     }
 
 _LLM_ADAPTERS = {
@@ -2402,7 +2375,7 @@ _LLM_ADAPTERS = {
 
 def call_llm(*, messages, system="", tier="standard", max_tokens=4096,
              timeout=120, anthropic_api_key="", gemini_api_key="", openai_api_key=""):
-    """Call LLM with automatic multi-provider fallback.
+    """Use the first configured provider. Stop after one submitted call.
 
     Returns dict with keys: text, usage, provider, model.
     Raises LLMError if all providers fail.
@@ -2425,6 +2398,7 @@ def call_llm(*, messages, system="", tier="standard", max_tokens=4096,
             return result
         except Exception as e:
             print(f"[LLM Fallback] {provider}/{model} failed: {type(e).__name__}: {e}")
+            record_llm_usage(f'tier:{tier}', llm_call_safety.failure_receipt(provider, model, e))
             errors.append((provider, model, e))
             if not _is_retryable(provider, e):
                 break
@@ -2432,7 +2406,7 @@ def call_llm(*, messages, system="", tier="standard", max_tokens=4096,
 
 def call_llm_stream(*, messages, system="", tier="standard", max_tokens=16384,
                     anthropic_api_key="", gemini_api_key="", openai_api_key=""):
-    """Generator: yields keep-alive spaces, then final result dict.
+    """Single-submission generator: yields keep-alive spaces, then final result dict.
 
     Usage:
         for chunk in call_llm_stream(...):
@@ -2455,7 +2429,7 @@ def call_llm_stream(*, messages, system="", tier="standard", max_tokens=16384,
                 # doesn't exceed Cloudflare's 100s idle timeout on large prompts.
                 import queue as _queue
                 import time as _time
-                client = anthropic.Anthropic(api_key=key, timeout=300)
+                client = anthropic.Anthropic(api_key=key, timeout=300, max_retries=0)
                 kwargs = {"model": model, "max_tokens": max_tokens, "messages": messages}
                 if system:
                     kwargs["system"] = system
@@ -2479,7 +2453,7 @@ def call_llm_stream(*, messages, system="", tier="standard", max_tokens=16384,
                             },
                             "stop_reason": getattr(response, 'stop_reason', None),
                             "provider": provider,
-                            "model": model,
+                            "model": getattr(response, "model", None) or model, "requested_model": model,
                         }
                     except Exception as exc:
                         final_holder["error"] = exc
@@ -2534,6 +2508,7 @@ def call_llm_stream(*, messages, system="", tier="standard", max_tokens=16384,
                 return
         except Exception as e:
             print(f"[LLM Stream Fallback] {provider}/{model} failed: {type(e).__name__}: {e}")
+            record_llm_usage(f'tier:{tier}', llm_call_safety.failure_receipt(provider, model, e))
             errors.append((provider, model, e))
             if not _is_retryable(provider, e):
                 break
@@ -4646,7 +4621,7 @@ def _reconcile_stale_facts(analysis_data: dict, source_docs: list, api_key: str,
         return {'updatedAnalysis': analysis_data, 'factCorrections': [], 'factTable': []}
 
     try:
-        client = anthropic.Anthropic(api_key=api_key)
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
 
         content = []
         # Attach source PDFs first (these are the ground-truth facts)
@@ -5026,7 +5001,7 @@ def _run_analysis_job(job_id):
         client = anthropic.Anthropic(
             api_key=api_key,
             timeout=httpx.Timeout(300.0, connect=30.0),  # 5 min total, 30s connect
-        )
+            max_retries=0)
         current_analysis = existing_analysis
         all_changes = []
         total_usage = {'input_tokens': 0, 'output_tokens': 0}
@@ -5044,7 +5019,7 @@ def _run_analysis_job(job_id):
                 continue
 
             # Retry loop: try up to 2 attempts per batch
-            max_attempts = 2
+            max_attempts = 1
             batch_split = False
             for attempt in range(1, max_attempts + 1):
                 try:
@@ -6554,38 +6529,18 @@ Organize into 3-6 logical sections (e.g., Business Update, Strategic Priorities,
 """
 
         def call_llm(system, user_text):
-            """Call Gemini or Claude and return raw text response."""
-            if keys.get('gemini'):
-                try:
-                    client = genai.Client(api_key=keys['gemini'])
-                    response = client.models.generate_content(
-                        model='gemini-2.5-flash',
-                        contents=user_text,
-                        config=genai_types.GenerateContentConfig(
-                            system_instruction=(system) + shareable_notes.RULES,
-                            max_output_tokens=16384,
-                            temperature=0.3,
-                        )
-                    )
-                    return response.text.strip()
-                except Exception as e:
-                    print(f"Gemini summary failed: {e}")
-
-            if keys.get('anthropic'):
-                try:
-                    client = anthropic.Anthropic(api_key=keys['anthropic'], timeout=120)
-                    response = client.messages.create(
-                        model=MODEL_FAST,
-                        max_tokens=8192,
-                        system=(system) + shareable_notes.RULES,
-                        messages=[{'role': 'user', 'content': user_text}],
-                        temperature=0.3,
-                    )
-                    return response.content[0].text.strip()
-                except Exception as e:
-                    print(f"Anthropic summary failed: {e}")
-
-            return None
+            """Keep the configured legacy provider; never retry an ambiguous call."""
+            provider = 'gemini' if keys.get('gemini') else 'anthropic'
+            model = model_registry.role('gemini_text') if provider == 'gemini' else MODEL_FAST
+            try:
+                result = _LLM_ADAPTERS[provider](messages=[{'role':'user','content':user_text}],
+                    system=system+shareable_notes.RULES,model=model,
+                    max_tokens=16384 if provider=='gemini' else 8192,timeout=300,api_key=keys[provider])
+            except Exception as exc:
+                record_llm_usage('legacy_summary',llm_call_safety.failure_receipt(provider,model,exc))
+                raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
+            record_llm_usage('legacy_summary',result)
+            return result['text'].strip()
 
         # Generate summary, questions, assessment, and meeting summary
         summary_html = call_llm(summary_instruction, notes)
@@ -6648,35 +6603,18 @@ Use EXACTLY this HTML structure:
         assessment_instruction = ASSESSMENT_INSTRUCTION + "\n\n" + html_format
 
         def call_llm(system, user_text):
-            if keys.get('gemini'):
-                try:
-                    client = genai.Client(api_key=keys['gemini'])
-                    response = client.models.generate_content(
-                        model='gemini-2.5-flash',
-                        contents=user_text,
-                        config=genai_types.GenerateContentConfig(
-                            system_instruction=(system) + shareable_notes.RULES,
-                            max_output_tokens=16384,
-                            temperature=0.3,
-                        )
-                    )
-                    return response.text.strip()
-                except Exception as e:
-                    print(f"Gemini assessment failed: {e}")
-            if keys.get('anthropic'):
-                try:
-                    client = anthropic.Anthropic(api_key=keys['anthropic'], timeout=120)
-                    response = client.messages.create(
-                        model=MODEL_FAST,
-                        max_tokens=8192,
-                        system=(system) + shareable_notes.RULES,
-                        messages=[{'role': 'user', 'content': user_text}],
-                        temperature=0.3,
-                    )
-                    return response.content[0].text.strip()
-                except Exception as e:
-                    print(f"Anthropic assessment failed: {e}")
-            return None
+            """Keep the configured legacy provider; never retry an ambiguous call."""
+            provider = 'gemini' if keys.get('gemini') else 'anthropic'
+            model = model_registry.role('gemini_text') if provider == 'gemini' else MODEL_FAST
+            try:
+                result = _LLM_ADAPTERS[provider](messages=[{'role':'user','content':user_text}],
+                    system=system+shareable_notes.RULES,model=model,
+                    max_tokens=16384 if provider=='gemini' else 8192,timeout=300,api_key=keys[provider])
+            except Exception as exc:
+                record_llm_usage('legacy_summary',llm_call_safety.failure_receipt(provider,model,exc))
+                raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
+            record_llm_usage('legacy_summary',result)
+            return result['text'].strip()
 
         # Meeting Summary instruction — narrative topic-grouped summary
         meeting_summary_instruction = f"""Generate a clear, well-structured narrative summary of the following notes/transcript.
@@ -7023,68 +6961,26 @@ OVERLAP_SECONDS = 30  # 30-second overlap between chunks to avoid missed content
 
 
 def _transcribe_audio_content(client, audio_content, job_id, label=""):
-    """Transcribe a single audio content (chunk or full file). Returns text or raises."""
-    import time
-    # Both entries are non-thinking models of the same generation, so the
-    # fallback fails the way the primary does. Gemini 3.x Flash defaults to
-    # thinking, and transcription wants verbatim capture, not reasoning about
-    # what was said: a tidied transcript is silently wrong everywhere
-    # downstream, where a failed call is at least visible.
-    models_to_try = ['gemini-2.5-flash', 'gemini-2.5-flash-lite']
-    last_error = None
-
-    for model_name in models_to_try:
-        for attempt in range(2):
-            try:
-                print(f"[Job {job_id}] {label}Trying {model_name} (attempt {attempt + 1}/2)...")
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=[audio_content, TRANSCRIPTION_PROMPT],
-                    config=genai_types.GenerateContentConfig(max_output_tokens=65536)
-                )
-                try:
-                    text = response.text
-                except (ValueError, AttributeError) as text_err:
-                    extracted = None
-                    if hasattr(response, 'candidates') and response.candidates:
-                        for c in response.candidates:
-                            if hasattr(c, 'content') and c.content and hasattr(c.content, 'parts'):
-                                for p in c.content.parts:
-                                    if hasattr(p, 'text') and p.text:
-                                        extracted = p.text
-                                        break
-                            if extracted:
-                                break
-                    if extracted:
-                        text = extracted
-                    else:
-                        last_error = text_err
-                        break
-                try:
-                    meta = getattr(response, 'usage_metadata', None)
-                    if meta:
-                        record_llm_usage('transcription', {
-                            'provider': 'gemini', 'model': model_name,
-                            'usage': {'input_tokens': getattr(meta, 'prompt_token_count', 0) or 0,
-                                      'output_tokens': getattr(meta, 'candidates_token_count', 0) or 0},
-                        }, attempt=attempt + 1, detail={'audio_input': True, 'label': label.strip() or 'audio'})
-                except Exception:
-                    pass
-                if text and text.strip():
-                    print(f"[Job {job_id}] {label}Success with {model_name}: {len(text)} chars")
-                    return text
-            except Exception as retry_err:
-                last_error = retry_err
-                err_str = str(retry_err)
-                print(f"[Job {job_id}] {label}{model_name} attempt {attempt + 1} error: {err_str}")
-                if '429' in err_str or 'RESOURCE_EXHAUSTED' in err_str:
-                    if attempt == 0:
-                        time.sleep(10)
-                    else:
-                        break
-                else:
-                    break
-    raise Exception(f"All models failed. Last error: {last_error}")
+    """One paid audio submission, explicit supported model and recorded receipt."""
+    model = model_registry.role('audio')
+    model_registry.ensure_active(model)
+    try:
+        response = client.models.generate_content(model=model,
+            contents=[audio_content, TRANSCRIPTION_PROMPT],
+            config=genai_types.GenerateContentConfig(max_output_tokens=65536,
+                thinking_config=genai_types.ThinkingConfig(thinking_level='minimal')))
+    except Exception as exc:
+        record_llm_usage('transcription', llm_call_safety.failure_receipt('gemini', model, exc),
+                         detail={'audio_input': True, 'job': job_id, 'step': label or 'audio'})
+        raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
+    result = {'provider': 'gemini', 'requested_model': model,
+              'model': getattr(response, 'model_version', None) or model,
+              'usage': llm_call_safety.gemini_usage(response)}
+    record_llm_usage('transcription', result,
+                    detail={'audio_input': True, 'job': job_id, 'step': label or 'audio'})
+    text = response.text or ''
+    if not text.strip(): raise ValueError('Empty audio response; no automatic resubmission was made.')
+    return text
 
 
 def _get_audio_duration_ffprobe(filepath):
@@ -7140,7 +7036,7 @@ def _run_transcription(job_id, file_content, filename, mime_type, gemini_api_key
         _mirror_transcription_state(job_id)
         print(f"[Job {job_id}] Starting transcription: {filename} ({file_size_mb:.1f}MB)")
 
-        client = genai.Client(api_key=gemini_api_key)
+        client = genai.Client(api_key=gemini_api_key, http_options=genai_types.HttpOptions(retry_options=genai_types.HttpRetryOptions(attempts=1)))
 
         # Write file to temp disk to free memory
         tmp_dir = tempfile.mkdtemp(prefix='transcribe_')
@@ -7330,7 +7226,7 @@ def _run_transcription(job_id, file_content, filename, mime_type, gemini_api_key
                     "5. When genuinely unsure about a term, keep the original"
                     f"{topic_context}"
                 )
-                _client = _anthropic_mod.Anthropic(api_key=cleanup_key, timeout=600)
+                _client = _anthropic_mod.Anthropic(api_key=cleanup_key, timeout=600, max_retries=0)
                 # Stream — 64K output cap is far past Anthropic SDK's 10-minute
                 # non-streaming threshold; the SDK refuses those calls outright.
                 with _client.messages.stream(
@@ -13076,16 +12972,13 @@ ONEPAGER_DEFAULT_MODEL = PICKER_DEFAULT_MODEL
 
 
 def resolve_picker_spec(model_key, default_key=PICKER_DEFAULT_MODEL):
-    """Model key -> {'provider', 'model', ...}. Unknown keys fall back.
-
-    A stale key reaching this (an old browser tab, a saved preference for a
-    model since dropped) must not fail the job -- it picks the default instead.
-    """
-    if model_key in PICKER_MODEL_BY_KEY:
-        model_registry.ensure_active(PICKER_MODEL_BY_KEY[model_key]['model'])
-    return (PICKER_MODEL_BY_KEY.get(model_key)
-            or PICKER_MODEL_BY_KEY.get(default_key)
-            or PICKER_MODEL_BY_KEY[PICKER_DEFAULT_MODEL])
+    """Resolve an explicit choice; stale keys cannot authorize a substitute."""
+    key = model_key or default_key
+    if key not in PICKER_MODEL_BY_KEY:
+        raise ValueError('Selected model is unavailable. Choose a supported model; no substitution was made.')
+    spec = PICKER_MODEL_BY_KEY[key]
+    model_registry.ensure_active(spec['model'])
+    return spec
 
 
 def resolve_picker_model(model_key, default_key=PICKER_DEFAULT_MODEL):
@@ -13108,6 +13001,7 @@ LLM_PRICES = model_registry.PRICES
 # the caller says which kind of input it sent.
 LLM_AUDIO_INPUT_PRICES = {
     'gemini-2.5-flash': 1.00,
+    'gemini-3.5-flash-lite': 0.30,
     'gemini-2.5-flash-lite': 0.30,
     'gemini-3.1-flash-lite': 0.50,
 }
@@ -13215,10 +13109,11 @@ def record_llm_usage(feature, result, ticker='', attempt=1, detail=None):
         tin = int(usage.get('input_tokens') or 0)
         tout = int(usage.get('output_tokens') or 0)
         model = (result or {}).get('model') or ''
-        if not (tin or tout or usage.get('cache_read_input_tokens') or usage.get('cache_creation_input_tokens')):
+        if not (tin or tout or usage.get('cache_read_input_tokens') or usage.get('cache_creation_input_tokens') or (result or {}).get('usage_unknown')):
             return
-        detail = dict(detail or {})
+        detail = {**llm_call_safety.metadata(result or {}), **dict(detail or {})}
         cost = (llm_cost_usd(model, tin, tout, True) if detail.get('audio_input') else model_registry.estimate(model, usage))
+        if (result or {}).get('usage_unknown'): cost = None
         detail.update(modelRegistry=model_registry.REVISION, pricingStatus='estimated' if cost is not None else 'unknown', usage=usage)
         with get_db(commit=True) as (_c, cur):
             cur.execute("""INSERT INTO llm_usage (feature, ticker, provider, model,
@@ -13233,115 +13128,40 @@ def record_llm_usage(feature, result, ticker='', attempt=1, detail=None):
 
 
 def _call_pinned_long(*, messages, system, model_key, max_tokens, api_key,
-                      tier='advanced', label='LLM call', max_attempts=4,
+                      tier='advanced', label='LLM call', max_attempts=1,
                       timeout=1800, base_backoff_s=2.0, on_text=None):
-    """One long job, on the model the user picked, streamed, with retry.
-
-    Note generation used plain call_llm: non-streaming, a 120s default timeout
-    and no retry at all, so a single slow response killed a job that had already
-    spent minutes reading PDFs. Three things were wrong and all three had to go:
-    it now streams (the SDK refuses long non-streaming calls), waits 30 minutes
-    rather than two, and retries transient failures with backoff.
-
-    Falls back to the tier chain if the pinned model itself is the problem, so a
-    retired or unavailable model id degrades to a working note instead of none.
-    """
-    import time as _time, random as _random
+    """One submission on the explicitly selected model. No silent substitution."""
     spec = resolve_picker_spec(model_key)
     provider, model = spec.get('provider', 'anthropic'), spec['model']
-    keys = _get_api_keys(api_key)
-    provider_key = keys.get(provider) or ''
-    if not provider_key:
-        # Chosen a provider this deployment has no key for. Say so and let the
-        # tier chain answer rather than failing the job on a settings problem.
-        print(f"[{label}] no API key configured for {provider}; "
-              f"using the {tier} tier chain instead")
-        provider = None
-
-    last_exc = None
-    for attempt in range(1, max_attempts + 1 if provider else 0):
-        try:
-            if provider == 'anthropic':
-                _r = _call_anthropic_stream(
-                    messages=messages, system=system, model=model,
-                    max_tokens=max_tokens, timeout=timeout, api_key=provider_key,
-                    on_text=on_text,
-                )
-                record_llm_usage(label, _r, attempt=attempt,
-                                 detail={'max_tokens': max_tokens})
-                return _r
-            # Gemini and OpenAI have no streaming adapter here; they run through
-            # the same normalised interface the tier chain uses.
-            _r = _LLM_ADAPTERS[provider](
-                messages=messages, system=system, model=model,
-                max_tokens=max_tokens, timeout=timeout, api_key=provider_key,
-            )
-            record_llm_usage(label, _r, attempt=attempt,
-                             detail={'max_tokens': max_tokens})
-            return _r
-        except Exception as e:
-            last_exc = e
-            if not _is_transient_llm_error(e):
-                break            # a bad model id will not fix itself; fall through
-            if attempt >= max_attempts:
-                break
-            backoff = base_backoff_s * (2 ** (attempt - 1)) + _random.uniform(0, 2)
-            print(f"[{label}] {model} attempt {attempt}/{max_attempts} failed "
-                  f"({type(e).__name__}: {str(e)[:200]}); retry in {backoff:.1f}s")
-            _time.sleep(backoff)
-
-    if last_exc is not None:
-        print(f"[{label}] pinned {provider}/{model} failed "
-              f"({type(last_exc).__name__}: {str(last_exc)[:200]}); "
-              f"falling back to the {tier} tier chain")
-    result = None
-    for chunk in call_llm_stream(messages=messages, system=system, tier=tier,
-                                 max_tokens=max_tokens, anthropic_api_key=api_key):
-        if isinstance(chunk, dict):
-            result = chunk
-    if result is None or not (result.get('text') or '').strip():
-        raise last_exc if last_exc else Exception(f'{label}: no text from any model')
+    key = _get_api_keys(api_key).get(provider)
+    if not key: raise ValueError(f'{provider} credentials unavailable. Selected model was not changed.')
+    try:
+        adapter = _call_anthropic_stream if provider == 'anthropic' else _LLM_ADAPTERS[provider]
+        extra = {'on_text': on_text} if provider == 'anthropic' else {}
+        result = adapter(messages=messages, system=system, model=model, max_tokens=max_tokens,
+                         timeout=timeout, api_key=key, **extra)
+    except Exception as exc:
+        record_llm_usage(label, llm_call_safety.failure_receipt(provider, model, exc))
+        raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
+    record_llm_usage(label, result, detail={'max_tokens':max_tokens})
     return result
 
 
 def _pinned_caller(model_key, anthropic_key):
-    """Return a call_llm-compatible callable pinned to one model.
-
-    onepager.build_onepager takes call_llm as an injected dependency, so pinning
-    a model needs no change there. Falls back to the standard multi-provider tier
-    chain if the pinned model fails, so a bad model id degrades instead of
-    failing the whole job.
-    """
-    spec = PICKER_MODEL_BY_KEY.get(model_key)
-    if not spec:
-        return call_llm
-    model_registry.ensure_active(spec['model'])
+    spec = resolve_picker_spec(model_key)
     provider = spec.get('provider', 'anthropic')
-    # The key for the chosen provider, not always the Anthropic one: this used
-    # to take anthropic_key regardless, so a Gemini or OpenAI pick would have
-    # been sent to Anthropic with a Gemini model id.
-    # Callers pass either an Anthropic key (the one-pager's original shape) or
-    # a full {provider: key} dict (Studio). Both resolve to the key for the
-    # provider actually chosen.
-    if isinstance(anthropic_key, dict):
-        provider_key = anthropic_key.get(provider) or ''
-    else:
-        provider_key = _get_api_keys(anthropic_key).get(provider) or ''
-    if not provider_key:
-        return call_llm
-
-    def pinned(*, messages, system, tier, max_tokens, timeout, **keys):
+    keys = anthropic_key if isinstance(anthropic_key, dict) else _get_api_keys(anthropic_key)
+    key = keys.get(provider)
+    if not key: raise ValueError(f'{provider} credentials unavailable. Selected model was not changed.')
+    def pinned(*, messages, system, tier, max_tokens, timeout, **unused):
         try:
-            return _LLM_ADAPTERS[provider](
-                messages=messages, system=system, model=spec['model'],
-                max_tokens=max_tokens, timeout=timeout, api_key=provider_key,
-            )
-        except Exception as e:
-            print(f"[one-pager] pinned {provider}/{spec['model']} failed "
-                  f"({type(e).__name__}: {e}); falling back to the {tier} tier chain")
-            return call_llm(messages=messages, system=system, tier=tier,
-                            max_tokens=max_tokens, timeout=timeout, **keys)
-
+            result = _LLM_ADAPTERS[provider](messages=messages, system=system, model=spec['model'],
+                    max_tokens=max_tokens, timeout=timeout, api_key=key)
+        except Exception as exc:
+            record_llm_usage('onepager', llm_call_safety.failure_receipt(provider, spec['model'], exc))
+            raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
+        record_llm_usage('onepager', result)
+        return result
     return pinned
 
 
@@ -13354,7 +13174,7 @@ _onepager_caller = _pinned_caller
 ONEPAGER_IMAGE_MODELS = [
     {'key': 'openai', 'label': 'OpenAI', 'model': model_registry.role('poster_openai'),
      'note': 'Closest to the ChatGPT look'},
-    {'key': 'gemini', 'label': 'Gemini', 'model': 'gemini-3-pro-image-preview',
+    {'key': 'gemini', 'label': 'Gemini', 'model': model_registry.role('image_gemini'),
      'note': 'Already used by Charlie infographics'},
 ]
 ONEPAGER_IMAGE_BY_KEY = {m['key']: m for m in ONEPAGER_IMAGE_MODELS}
@@ -13370,7 +13190,7 @@ def _onepager_poster_image(prompt, provider, keys):
         if not keys.get('openai'):
             return None, 'OpenAI API key required — add it in Settings'
         try:
-            client = openai.OpenAI(api_key=keys['openai'], timeout=300)
+            client = openai.OpenAI(api_key=keys['openai'], timeout=300, max_retries=0)
             # Portrait: a one-pager is a page, not a slide.
             res = client.images.generate(
                 model=model_registry.ensure_active(spec['model']), prompt=prompt,
@@ -13386,13 +13206,11 @@ def _onepager_poster_image(prompt, provider, keys):
     if not keys.get('gemini'):
         return None, 'Gemini API key required — add it in Settings'
 
-    # 3:4 is the right shape for a page, but elsewhere in Charlie only 16:9,
-    # 9:16 and 1:1 are exercised. Fall back rather than fail the whole job if
-    # this model build rejects it.
+    # Submit once. A missing image or timeout does not prove an unbilled request.
     last_err = None
-    for aspect in ("3:4", "9:16"):
+    for aspect in ("3:4",):
         try:
-            client = genai.Client(api_key=keys['gemini'])
+            client = genai.Client(api_key=keys['gemini'], http_options=genai_types.HttpOptions(retry_options=genai_types.HttpRetryOptions(attempts=1)))
             res = client.models.generate_content(
                 model=spec['model'],
                 contents=prompt,
@@ -13449,7 +13267,11 @@ def _run_onepager_poster_job(job_id, ticker, depth, provider, keys):
 @app.route('/api/onepager/poster/models', methods=['GET'])
 def list_onepager_poster_models():
     """Image models offered for the Poster (AI) style."""
-    return jsonify({'models': ONEPAGER_IMAGE_MODELS, 'default': 'openai'})
+    available, unavailable = [], []
+    for spec in ONEPAGER_IMAGE_MODELS:
+        try: model_registry.ensure_active(spec['model']); available.append(spec)
+        except ValueError as exc: unavailable.append({**spec, 'reason': str(exc)})
+    return jsonify({'models': available, 'unavailable': unavailable, 'default': None})
 
 
 @app.route('/api/onepager/poster', methods=['POST'])
@@ -13460,9 +13282,12 @@ def generate_onepager_poster():
         ticker = (data.get('ticker') or '').upper().strip()
         if not ticker:
             return jsonify({'error': 'No ticker provided'}), 400
-        provider = data.get('provider') or 'openai'
+        provider = data.get('provider')
         if provider not in ONEPAGER_IMAGE_BY_KEY:
             return jsonify({'error': f'Unknown image model: {provider}'}), 400
+
+        try: model_registry.ensure_active(ONEPAGER_IMAGE_BY_KEY[provider]['model'])
+        except ValueError as exc: return jsonify({'error':str(exc)}),400
 
         keys = _get_api_keys(provider_credentials.get('anthropic'), provider_credentials.get('gemini'),
                              provider_credentials.get('openai'))
@@ -14470,6 +14295,19 @@ def llm_usage_summary():
                            GROUP BY d ORDER BY d DESC LIMIT 60""" % days)
             out['byDay'] = [{'date': str(x['d']), 'cost': float(x['cost'])}
                             for x in (cur.fetchall() or [])]
+
+            cur.execute("""SELECT feature, COALESCE(detail->>'step','unspecified') AS step,
+                                  model, COUNT(*) AS calls, COALESCE(SUM(cost_usd),0) AS cost,
+                                  COUNT(*) FILTER (WHERE cost_usd IS NULL) AS unpriced
+                           FROM llm_usage WHERE created_at > NOW() - INTERVAL '%s days'
+                           GROUP BY feature, step, model ORDER BY cost DESC LIMIT 60""" % days)
+            out['byStage'] = [dict(feature=x['feature'], step=x['step'], model=x['model'],
+                calls=int(x['calls']), cost=float(x['cost']), unpriced=int(x['unpriced']))
+                for x in (cur.fetchall() or [])]
+            cur.execute("""SELECT COUNT(*) AS n FROM llm_usage
+                           WHERE created_at > NOW() - INTERVAL '%s days'
+                           AND detail->>'outcome' = 'unknown'""" % days)
+            out['unknownOutcomes'] = int((cur.fetchone() or {}).get('n') or 0)
 
             # Retries are paid for in full. Worth seeing separately.
             cur.execute("""SELECT COALESCE(SUM(cost_usd),0) AS c
@@ -16119,7 +15957,7 @@ Return ONLY valid JSON, no markdown, no explanation."""
         def generate():
             try:
                 import httpx as _httpx
-                client = anthropic.Anthropic(api_key=api_key, timeout=_httpx.Timeout(300.0, connect=30.0))
+                client = anthropic.Anthropic(api_key=api_key, timeout=_httpx.Timeout(300.0, connect=30.0), max_retries=0)
                 result_text = ""
                 kwargs = {
                     "model": MODEL_WORKHORSE,
@@ -20524,7 +20362,7 @@ TRADING_AGENT_PROVIDERS_FALLBACK = {
         model_registry.role("research"),
     ],
     "openai": [model_registry.role("fast_openai"), "gpt-4.1"],
-    "google": ["gemini-2.5-flash", "gemini-2.5-pro"],
+    "google": [model_registry.role('gemini_text'), model_registry.role('gemini_advanced')],
 }
 
 _PROVIDERS_CACHE_KEY = 'agent_providers_cache'
@@ -20905,7 +20743,7 @@ def _run_decipher_job(job_id: str, text: str, attachments: list,
     """
     try:
         _decipher_jobs[job_id]['status'] = 'running'
-        client = anthropic.Anthropic(api_key=api_key)
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
         content = []
 
         for att in (attachments or []):
@@ -21416,7 +21254,7 @@ def _run_decipher_followup_job(fid: str, parent_job_id: str, question: str, api_
         if not chat:
             raise RuntimeError('original Decipher run did not complete; cannot follow up')
 
-        client = anthropic.Anthropic(api_key=api_key)
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
 
         # Replay the conversation. The PDF block in initial_content carries
         # cache_control, so the document tokens hit the cache (90% off) on
@@ -22532,7 +22370,7 @@ Return ONLY valid JSON (no markdown fences):
 VALIDATION_MODELS = [
     {'provider': 'anthropic', 'model': MODEL_WORKHORSE, 'name': 'Claude'},
     {'provider': 'openai', 'model': model_registry.role('validation_openai'), 'name': 'GPT'},
-    {'provider': 'gemini', 'model': 'gemini-2.0-flash', 'name': 'Gemini'},
+    {'provider': 'gemini', 'model': model_registry.role('validation_gemini'), 'name': 'Gemini'},
 ]
 
 # Map validation provider names to internal adapter keys
@@ -23560,51 +23398,23 @@ def _mp_build_user_content(filename, file_data, extracted_text):
 
 
 def _is_transient_llm_error(exc) -> bool:
-    """Transient = worth retrying. Covers Anthropic 500s, rate limits, timeouts,
-    connection drops, and the entire LLMError chain-failed wrapper (since the
-    whole chain can fail transiently)."""
-    import anthropic as _a
-    if isinstance(exc, (LLMError, _a.RateLimitError, _a.APIConnectionError, _a.APITimeoutError)):
-        return True
-    if isinstance(exc, _a.APIStatusError):
-        return exc.status_code in (408, 429, 500, 502, 503, 504, 529)
-    s = str(exc).lower()
-    return any(needle in s for needle in (
-        'internal server error', 'api_error', '500', '502', '503', '504',
-        'timeout', 'timed out', 'connection', 'temporarily unavailable',
-        'overloaded', 'rate limit', 'rate_limit',
-    ))
+    # A transient fault is not proof that the first submission was unbilled.
+    return False
 
 
 def _call_llm_stream_with_retry(*, messages, system, tier, max_tokens, api_key,
                                 max_attempts=5, base_backoff_s=1.5, label='LLM call'):
-    """Consume call_llm_stream (provider fallback internally) and retry on
-    transient errors with exponential backoff + jitter."""
-    import time as _time, random as _random
-    last_exc = None
-    for attempt in range(1, max_attempts + 1):
-        try:
-            result = None
-            for chunk in call_llm_stream(
-                messages=messages, system=system, tier=tier,
-                max_tokens=max_tokens, anthropic_api_key=api_key,
-            ):
-                if isinstance(chunk, dict):
-                    result = chunk
-            if result is None:
-                raise Exception(f"{label}: no result from LLM stream")
-            if not (result.get('text') or '').strip():
-                raise Exception(f"{label}: empty text in LLM result")
-            return result
-        except Exception as e:
-            last_exc = e
-            is_transient = _is_transient_llm_error(e) or 'empty text' in str(e).lower()
-            if attempt >= max_attempts or not is_transient:
-                raise
-            backoff = base_backoff_s * (2 ** (attempt - 1)) + _random.uniform(0, 2)
-            print(f"{label} attempt {attempt}/{max_attempts} failed ({type(e).__name__}: {str(e)[:200]}); retry in {backoff:.1f}s")
-            _time.sleep(backoff)
-    raise last_exc
+    """Legacy entry point: consume exactly one submission, regardless of retry arguments."""
+    result = None
+    for chunk in call_llm_stream(
+        messages=messages, system=system, tier=tier,
+        max_tokens=max_tokens, anthropic_api_key=api_key,
+    ):
+        if isinstance(chunk, dict):
+            result = chunk
+    if result is None or not (result.get('text') or '').strip():
+        raise RuntimeError(f"{label}: no usable result; no automatic resubmission")
+    return result
 
 
 def _parse_mp_json_self_heal(text, max_attempts=3, label='parse'):
@@ -25805,8 +25615,8 @@ def _generate_slide_image(prompt, api_key=None, reference_image=None):
     key = provider_credentials.get('gemini')
     if not key:
         return None
-    client = genai.Client(api_key=key)
-    model = "gemini-3-pro-image-preview"
+    client = genai.Client(api_key=key, http_options=genai_types.HttpOptions(retry_options=genai_types.HttpRetryOptions(attempts=1)))
+    model = model_registry.role('image_gemini')
     # Build contents: either text-only or multimodal with reference image
     if reference_image:
         ref_instruction = (
@@ -25820,7 +25630,7 @@ def _generate_slide_image(prompt, api_key=None, reference_image=None):
         ]
     else:
         contents = prompt
-    for attempt in range(3):
+    for attempt in range(1):
         try:
             response = client.models.generate_content(
                 model=model,
@@ -26415,7 +26225,7 @@ Return ONLY valid JSON array, no markdown fencing."""
         if not api_key:
             return jsonify({'error': 'Anthropic API key not configured. Add it in Settings.'}), 500
         import httpx as _httpx
-        client_ai = anthropic.Anthropic(api_key=api_key, timeout=_httpx.Timeout(120.0, connect=15.0))
+        client_ai = anthropic.Anthropic(api_key=api_key, timeout=_httpx.Timeout(120.0, connect=15.0), max_retries=0)
         response = client_ai.messages.create(
             model=MODEL_WORKHORSE,
             **model_registry.request_options(MODEL_WORKHORSE),
@@ -27269,12 +27079,12 @@ IMPORTANT: Ensure all text is spelled correctly. Do not add backslashes, special
 
         gemini_key = api_keys.get('gemini', '')
         key = gemini_key or provider_credentials.get('gemini')
-        client = genai.Client(api_key=key)
+        client = genai.Client(api_key=key, http_options=genai_types.HttpOptions(retry_options=genai_types.HttpRetryOptions(attempts=1)))
         image_data = None
-        for attempt in range(3):
+        for attempt in range(1):
             try:
                 response = client.models.generate_content(
-                    model="gemini-3-pro-image-preview",
+                    model=model_registry.role('image_gemini'),
                     contents=prompt,
                     config=genai_types.GenerateContentConfig(
                         response_modalities=["TEXT", "IMAGE"],

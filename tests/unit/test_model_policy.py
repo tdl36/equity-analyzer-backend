@@ -69,7 +69,7 @@ class PolicyTests(unittest.TestCase):
         # OpenAI input includes cached tokens. Long-context rates apply to the whole request.
         self.assertAlmostEqual(registry.estimate('gpt-6-luna',u),.185)
         u={'input_tokens':1000000,'output_tokens':100000,'cache_read_input_tokens':500000,'cache_creation_input_tokens':100000,'cache_creation_1h_input_tokens':50000}
-        self.assertAlmostEqual(registry.estimate('claude-sonnet-5-5',u),3.425)
+        self.assertAlmostEqual(registry.estimate('claude-sonnet-5-5',u),3.375)
 
 class AdapterTests(unittest.TestCase):
     def test_openai_native_pdf_reasoning_and_cache_with_real_sdk(self):

@@ -69,20 +69,23 @@ def usage_dict(usage, provider='anthropic'):
             'cache_creation_1h_input_tokens': get(creation, 'ephemeral_1h_input_tokens')}
 
 
-def estimate(model, usage):
+def estimate(model, usage, today=None):
     """USD estimate or None, never zero for an unknown price. Thinking is output.
 
     Anthropic input excludes cache; OpenAI input includes cache reads. Tool fees,
     special service tiers and image generation are outside this text estimate.
     """
-    spec = MODELS.get(model, {})
+    spec = dict(MODELS.get(model, {}))
+    asof = (today or datetime.now(timezone.utc).date()).isoformat()
+    for rates in sorted(spec.get('priceSchedule', []), key=lambda x:x['from']):
+        if rates['from'] <= asof: spec.update(rates)
     if 'input' not in spec or 'output' not in spec:
         return None
     tin, tout = max(0, usage.get('input_tokens', 0) or 0), max(0, usage.get('output_tokens', 0) or 0)
     read = max(0, usage.get('cache_read_input_tokens', 0) or 0)
     write = max(0, usage.get('cache_creation_input_tokens', 0) or 0)
     hour = min(write, max(0, usage.get('cache_creation_1h_input_tokens', 0) or 0))
-    if spec['provider'] == 'openai':
+    if spec['provider'] in ('openai', 'gemini'):
         read = min(tin, read)
         tin -= read
     context = tin + read + write

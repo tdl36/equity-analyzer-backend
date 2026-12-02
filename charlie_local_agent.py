@@ -1489,7 +1489,7 @@ def _call_claude_single(
     api_key: Optional[str] = None,
 ) -> str:
     """Call Claude API with a single batch of files."""
-    client = anthropic.Anthropic(api_key=api_key)
+    client = anthropic.Anthropic(api_key=api_key, max_retries=0)
 
     content: list[dict] = []
     pdf_count = 0
@@ -3504,7 +3504,7 @@ def process_synthesis_job(job: dict, api_key: str) -> None:
     _provider_default_models = {
         "anthropic": model_registry.role("recap"),
         "openai": "gpt-4.1",
-        "google": "gemini-2.5-pro",
+        "google": model_registry.role('gemini_advanced'),
     }
     recap_model = (steps_detail.get("model") or os.environ.get("CHARLIE_RECAP_MODEL") or _provider_default_models[recap_provider]).strip()
 
@@ -3526,7 +3526,7 @@ def process_synthesis_job(job: dict, api_key: str) -> None:
         update_job_progress(job_id, "running", f"Validated {file_count} source documents; generating recap...", 30)
 
         # Build Claude API call
-        client = anthropic.Anthropic(api_key=api_key)
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
         length_instruction = CATALYST_LENGTH_PRESETS.get(length, CATALYST_LENGTH_PRESETS['standard'])
         custom_block = f"\nAdditional Instructions: {custom_instructions}" if custom_instructions else ""
 
@@ -3621,7 +3621,7 @@ def process_synthesis_job(job: dict, api_key: str) -> None:
                 openai_key = shared_provider_key('openai')
                 if not openai_key:
                     raise RuntimeError("OPENAI_API_KEY not set in env")
-                _client = _openai.OpenAI(api_key=openai_key)
+                _client = _openai.OpenAI(api_key=openai_key, max_retries=0)
                 user_text = _build_text_prompt(parts, prompt_text)
                 resp = _client.chat.completions.create(
                     model=model,
@@ -3643,7 +3643,7 @@ def process_synthesis_job(job: dict, api_key: str) -> None:
                 google_key = shared_provider_key('gemini')
                 if not google_key:
                     raise RuntimeError("GEMINI_API_KEY or GOOGLE_API_KEY not set in env")
-                _gclient = _genai.Client(api_key=google_key)
+                _gclient = _genai.Client(api_key=google_key, http_options={'retry_options':{'attempts':1}})
                 user_text = _build_text_prompt(parts, prompt_text)
                 resp = _gclient.models.generate_content(
                     model=model,

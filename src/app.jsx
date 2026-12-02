@@ -105,7 +105,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-02T415';
+        const BUILD_VERSION = '2026-12-02T416';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -2449,7 +2449,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
             const [opPoster, setOpPoster] = useState(null);       // base64 png
             const [opPosterBusy, setOpPosterBusy] = useState(false);
             const [opPosterModels, setOpPosterModels] = useState([]);
-            const [opPosterProvider, setOpPosterProvider] = useState('openai');
+            const [opPosterProvider, setOpPosterProvider] = useState('');
             // Input freshness + refresh-with-approval
             const [opInputs, setOpInputs] = useState(null);      // staleness of thesis/overview/docs
             const [opRefreshing, setOpRefreshing] = useState(false);
@@ -2517,7 +2517,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
 
             const generatePoster = useCallback(async () => {
                 const tk = opData?.ticker;
-                if (!tk) return;
+                if (!tk || !opPosterProvider) return;
                 setOpPosterBusy(true);
                 setOpError(null);
                 try {
@@ -24120,13 +24120,14 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                             <select value={opPosterProvider}
                                                                 onChange={e => setOpPosterProvider(e.target.value)}
                                                                 className="px-2 py-2 bg-white/10 border border-white/15 rounded-lg text-xs focus:outline-none focus:border-amber-500">
-                                                                {(opPosterModels.length ? opPosterModels : [{ key: 'openai', label: 'OpenAI', note: '' }]).map(m => (
+                                                                <option value="">Choose an available image model</option>
+                                                                {opPosterModels.map(m => (
                                                                     <option key={m.key} value={m.key} className="bg-neutral-900">
                                                                         {m.label}{m.note ? ` — ${m.note}` : ''}
                                                                     </option>
                                                                 ))}
                                                             </select>
-                                                            <button onClick={generatePoster} disabled={opPosterBusy}
+                                                            <button onClick={generatePoster} disabled={opPosterBusy || !opPosterProvider}
                                                                 className="flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:bg-neutral-700 rounded-xl text-sm font-medium">
                                                                 {opPosterBusy
                                                                     ? <><div className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-white border-t-transparent" /> Rendering… (~1 min)</>
@@ -31102,6 +31103,8 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                 </div>
                                             )}
 
+                                            {!!usageData.unknownOutcomes && <p role="alert" className="text-sm mb-3">{usageData.unknownOutcomes} requests ended without confirmed usage. Their charges may be missing from this total; no automatic retries were made.</p>}
+                                            {!!usageData.byStage?.length && <details className="mb-3"><summary className="cursor-pointer text-sm">Cost by processing stage</summary><div className="overflow-x-auto"><table className="w-full text-xs text-left"><thead><tr><th>Stage</th><th>Model</th><th>Calls</th><th>Known cost</th></tr></thead><tbody>{usageData.byStage.map((x,i)=><tr key={i}><td className="py-2 pr-3">{x.feature} · {x.step}</td><td className="pr-3">{x.model}</td><td>{x.calls}</td><td>${x.cost.toFixed(3)}{x.unpriced>0&&` + ${x.unpriced} unpriced`}</td></tr>)}</tbody></table></div></details>}
                                             {usageData.byModel && usageData.byModel.length > 0 && (
                                                 <div>
                                                     <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-1">By model</div>

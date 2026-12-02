@@ -29,7 +29,7 @@ class ShareableNotesTests(unittest.TestCase):
                             if kw.arg in ('system','system_instruction'):
                                 self.assertIn('shareable_notes.RULES',ast.unparse(kw.value),f.name)
                                 count+=1;covered.add(f.name)
-        self.assertEqual(covered,names);self.assertEqual(count,20)
+        self.assertEqual(covered,names);self.assertEqual(count,18)  # Two legacy provider branches now share their writer call.
 
     def test_standard_webhook_paths_wrap_but_do_not_change_saved_source(self):
         code=Path('src/app.jsx').read_text()

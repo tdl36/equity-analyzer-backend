@@ -46,8 +46,8 @@ class UsageLabellingTests(unittest.TestCase):
     inside a run had to be modelled rather than read."""
 
     def test_each_call_records_which_step_it_was(self):
-        self.assertIn("usage_for('generate')", SOURCE)
-        self.assertIn("usage_for('check')", SOURCE)
+        self.assertIn("usage_for(state.get('progress') or 'generate')", SOURCE)
+        self.assertIn("usage_for('check: ' + (state.get('progress') or 'source'))", SOURCE)
         self.assertIn("'step': step", SOURCE)
 
     def test_the_experiment_id_is_still_recorded(self):

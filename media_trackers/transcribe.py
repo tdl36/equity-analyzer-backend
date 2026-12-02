@@ -5,7 +5,7 @@ Lifecycle: new -> transcribing -> extracting -> done | skipped | failed.
 For each episode in status='new':
   1. If source_url matches a known publisher, try scraping the transcript page.
   2. Else (or on failure), if audio_url + duration <= 2h, download and call
-     Gemini 2.0 Flash audio transcribe.
+     the configured Gemini audio model audio transcribe.
   3. Else mark transcript_source='show_notes_only' and rely on the extractor
      to use the show_notes column.
 Always flip status to 'extracting' on success so the existing extract worker
@@ -17,6 +17,8 @@ import os
 import requests
 
 import app_v3
+import model_registry
+import llm_call_safety
 from media_trackers.scrapers import try_publisher_scrape
 
 
@@ -25,11 +27,6 @@ MAX_PARALLEL_TRANSCRIBE = 4        # threads per batch (mostly I/O wait on Gemin
 MAX_DURATION_SEC = 14400           # 4 hour cap on Gemini fallback
 MAX_AUDIO_BYTES = 150 * 1024 * 1024  # 150 MB download cap
 DOWNLOAD_TIMEOUT_SEC = 120
-
-# Conservative per-second cost for gemini-2.5-flash audio input, rounded to
-# 4 decimals on insert. The spec says use a safe conservative estimate.
-COST_PER_AUDIO_SEC = 0.0000001
-
 
 TRANSCRIBE_PROMPT = (
     "Transcribe this podcast audio verbatim into plain text. "
@@ -52,7 +49,7 @@ def _set_skipped(episode_id: str, msg: str) -> None:
             (msg[:500], episode_id))
 
 
-def _save_transcript(episode_id: str, transcript: str | None, source: str, cost_usd: float) -> None:
+def _save_transcript(episode_id: str, transcript: str | None, source: str, cost_usd: float | None) -> None:
     with app_v3.get_db(commit=True) as (_c, cur):
         cur.execute('''
             UPDATE media_episodes
@@ -61,11 +58,11 @@ def _save_transcript(episode_id: str, transcript: str | None, source: str, cost_
                    cost_usd = %s,
                    status = 'extracting'
              WHERE id = %s
-        ''', (transcript, source, round(cost_usd, 4), episode_id))
+        ''', (transcript, source, round(cost_usd, 6) if cost_usd is not None else None, episode_id))
 
 
-def _gemini_transcribe_audio(audio_bytes: bytes, mime_type: str) -> str:
-    """Call Gemini 2.0 Flash audio input. Returns transcript text or raises."""
+def _gemini_transcribe_audio(audio_bytes: bytes, mime_type: str, with_cost=False):
+    """Call the configured Gemini audio model audio input. Returns transcript text or raises."""
     import provider_credentials
     api_key = provider_credentials.get('gemini')
     if not api_key:
@@ -74,7 +71,7 @@ def _gemini_transcribe_audio(audio_bytes: bytes, mime_type: str) -> str:
     from google import genai
     from google.genai import types as genai_types
 
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options=genai_types.HttpOptions(retry_options=genai_types.HttpRetryOptions(attempts=1)))
     size_mb = len(audio_bytes) / (1024 * 1024)
     uploaded = None
     try:
@@ -106,10 +103,14 @@ def _gemini_transcribe_audio(audio_bytes: bytes, mime_type: str) -> str:
             audio_content = genai_types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)
 
         response = client.models.generate_content(
-            model='gemini-2.5-flash',
+            model=model_registry.role('audio'),
             contents=[audio_content, TRANSCRIBE_PROMPT],
-            config=genai_types.GenerateContentConfig(max_output_tokens=65536),
+            config=genai_types.GenerateContentConfig(max_output_tokens=65536, thinking_config=genai_types.ThinkingConfig(thinking_level='minimal')),
         )
+        app_v3.record_llm_usage('media_transcription', {
+            'provider':'gemini', 'requested_model':model_registry.role('audio'),
+            'model':getattr(response,'model_version',None) or model_registry.role('audio'),
+            'usage':llm_call_safety.gemini_usage(response)}, detail={'audio_input':True, 'step':'transcription'})
         try:
             text = response.text
         except Exception:
@@ -127,7 +128,12 @@ def _gemini_transcribe_audio(audio_bytes: bytes, mime_type: str) -> str:
                         break
         if not text or not text.strip():
             raise RuntimeError('Gemini returned empty transcript')
-        return text
+        cost = model_registry.estimate(getattr(response,'model_version',None) or model_registry.role('audio'), llm_call_safety.gemini_usage(response))
+        return (text, cost) if with_cost else text
+    except Exception as exc:
+        if 'response' not in locals():
+            app_v3.record_llm_usage('media_transcription',llm_call_safety.failure_receipt('gemini', model_registry.role('audio'),exc),detail={'step':'transcription'})
+        raise
     finally:
         if uploaded is not None:
             try:
@@ -210,11 +216,10 @@ def transcribe_episode(episode_id: str) -> None:
                 _save_transcript(episode_id, None, 'show_notes_only', 0.0)
                 return
             try:
-                transcript = _gemini_transcribe_audio(audio_bytes, mime_type)
+                transcript, cost = _gemini_transcribe_audio(audio_bytes, mime_type, with_cost=True)
             except Exception as e:
                 _set_failed(episode_id, f'gemini: {e}')
                 return
-            cost = (duration_sec or 0) * COST_PER_AUDIO_SEC
             _save_transcript(episode_id, transcript, 'gemini', cost)
             return
 
