@@ -67,6 +67,16 @@ class ConsolidationTests(unittest.TestCase):
   self.assertTrue(c.numeric_issues({'meeting_notes':'Growth was 4.25%.'}, SOURCE))
   self.assertFalse(c.numeric_issues({'qa_concise':'### Q01\n\nRevenue +4%.'}, SOURCE))
   self.assertFalse(c.numeric_issues({'private_review':'Unclear: 4.25%'}, SOURCE))
+ def test_anchor_binding_only_changes_case_or_whitespace(self):
+  inv=copy.deepcopy(INV);inv['exchanges'][0]['question_anchor']='what changed this  quarter?'
+  self.assertEqual(len(c.bind_inventory(inv,SOURCE)),1);self.assertEqual(c.validate_inventory(inv,SOURCE),[])
+  inv['facts'][0]['anchor']='Revenue rose 5 percent'
+  c.bind_inventory(inv,SOURCE);self.assertTrue(c.validate_inventory(inv,SOURCE))
+ def test_ambiguous_normalized_anchor_is_not_bound(self):
+  inv=copy.deepcopy(INV);inv['facts'][0]['anchor']='REVENUE ROSE'
+  self.assertEqual(c.bind_inventory(inv,'Revenue rose twice. revenue rose again.'),[])
+ def test_meeting_assessment_obeys_editorial_policy(self):
+  self.assertTrue(c.editorial_issues({'meeting_assessment':'The garbled transcript says speaker 1.'}))
  def test_review_cannot_silently_drop_question(self):
   data=responses();data[1]['corrected_inventory']['exchanges']=[]
   with self.assertRaisesRegex(ValueError,'Reviewed source inventory'):self.run_case(data)

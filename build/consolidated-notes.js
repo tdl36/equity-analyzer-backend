@@ -75,6 +75,8 @@ export function ConsolidatedNotes({
     active = row && ['queued', 'running'].includes(row.status),
     finished = row && ['complete', 'needs_review'].includes(row.status),
     issues = state.issues || [];
+  var calls = Object.values(state.calls || {}),
+    canResume = row?.status === 'failed' && calls.length > 0 && calls.every(c => c?.result != null);
   var stale = active && row.updated_at && Date.now() - Date.parse(row.updated_at) > 15 * 60 * 1000;
   async function requestAction(url, body, success) {
     var token = epoch.current;
@@ -201,7 +203,10 @@ export function ConsolidatedNotes({
     role: "alert"
   }, "No progress saved for over 15 minutes. This run may be interrupted. It will not restart automatically."), row?.error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
-  }, row.error), finished && /*#__PURE__*/React.createElement("p", null, issues.length ? `${issues.length} issues need review. Drafts below are not validated replacements.` : 'Ready for your review. Automated checks are not proof of completeness or factual accuracy.'), issues.length > 0 && /*#__PURE__*/React.createElement("details", {
+  }, row.error), canResume && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", null, "Every submitted response is saved. Resume reuses them and may spend credits only on stages not yet submitted."), /*#__PURE__*/React.createElement("button", {
+    disabled: busy,
+    onClick: () => requestAction(`${base}/${row.id}/retry`, {}, 'Resume requested using saved responses.')
+  }, "Resume saved stages")), finished && /*#__PURE__*/React.createElement("p", null, issues.length ? `${issues.length} issues need review. Drafts below are not validated replacements.` : 'Ready for your review. Automated checks are not proof of completeness or factual accuracy.'), issues.length > 0 && /*#__PURE__*/React.createElement("details", {
     open: true
   }, /*#__PURE__*/React.createElement("summary", null, "Coverage and quality issues (", issues.length, ")"), /*#__PURE__*/React.createElement("ul", null, issues.map((x, i) => /*#__PURE__*/React.createElement("li", {
     key: i
@@ -288,6 +293,7 @@ export function ConsolidatedNotes({
   }, /*#__PURE__*/React.createElement("p", null, "Source fingerprint: ", state.sourceHash || row.source_hash), /*#__PURE__*/React.createElement("p", null, state.inventory?.exchanges?.length ?? 0, " question groups in the shared inventory. All three Q&A views must match their IDs and order."), /*#__PURE__*/React.createElement("pre", null, JSON.stringify({
     inventory: state.inventory,
     inventoryReview: state.inventoryReview,
+    anchorBindings: state.anchorBindings,
     audit: state.audit
   }, null, 2)), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Original source \u2014 unchanged"), /*#__PURE__*/React.createElement("pre", null, row.source || 'Original loads with the next saved-status refresh.')))), /*#__PURE__*/React.createElement("label", null, "Review feedback", /*#__PURE__*/React.createElement("textarea", {
     rows: 4,

@@ -16,6 +16,7 @@ class RouteTests(unittest.TestCase):
      owner.inserts.append(params);owner.rows[params[0]]={'id':params[0],'source':params[2],'state':json.loads(params[7]),'status':'queued','output_mode':params[9]}
     if 'INSERT INTO icloud_export_tasks' in sql:owner.exports.append(params)
    def fetchone(self):
+    if 'UPDATE summary_lab_experiments SET cancel_requested=FALSE' in self.sql:return owner.rows.get(self.params[0])
     if 'FROM meeting_summaries' in self.sql:return owner.parent
     if 'FROM summary_lab_experiments' in self.sql:return owner.rows.get(self.params[0])
     return None
@@ -39,6 +40,12 @@ class RouteTests(unittest.TestCase):
  def test_source_change_gets_new_frozen_identity(self):
   first=self.client.post(self.path,json={}).json['experiment']['id'];self.parent['raw_notes']+=' New evidence.'
   second=self.client.post(self.path,json={}).json['experiment']['id'];self.assertNotEqual(first,second)
+ def test_resume_only_when_all_paid_responses_received(self):
+  ident=self.client.post(self.path,json={}).json['experiment']['id'];row=self.rows[ident];row['status']='failed'
+  row['state']['calls']={'inventory':{'status':'received','result':{'facts':[]}}}
+  self.assertEqual(self.client.post('/api/summary-lab/'+ident+'/retry',json={}).status_code,202)
+  row['state']['calls']['next']={'status':'submitted'}
+  self.assertEqual(self.client.post('/api/summary-lab/'+ident+'/retry',json={}).status_code,409)
  def test_absent_source_or_key_does_not_spend(self):
   self.parent['raw_notes']='';self.assertEqual(self.client.post(self.path,json={}).status_code,409);self.worker.assert_not_called()
  def test_export_uses_existing_takeaways_column_and_exact_view(self):

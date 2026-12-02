@@ -99,12 +99,34 @@ def validate_inventory(value, source):
     return issues
 
 
+def bind_inventory(value, source):
+    """Bind only unique case/whitespace variants to original bytes, never fuzzy text."""
+    bindings = []
+    for group, fields in [('exchanges', ('question_anchor', 'answer_anchor')), ('facts', ('anchor',))]:
+        for row in value.get(group, []):
+            for field in fields:
+                anchor = row.get(field)
+                if not isinstance(anchor, str) or len(anchor.strip()) < 8 or anchor in source: continue
+                pattern = r'\s+'.join(re.escape(word) for word in anchor.split())
+                matches = list(re.finditer(pattern, source, re.I))
+                if len(matches) == 1:
+                    exact = matches[0].group()
+                    bindings.append({'id': row.get('id'), 'field': field, 'proposed': anchor, 'exact': exact})
+                    row[field] = exact
+    return bindings
+
+
+def resumable(state):
+    calls = (state or {}).get('calls') or {}
+    return bool(calls) and all(isinstance(call, dict) and call.get('result') is not None for call in calls.values())
+
+
 def editorial_issues(sections, broker_names=()):
     issues=[]
     for key,text in sections.items():
         if key not in LABELS or not isinstance(text,str) or not text.strip():
             issues.append('Missing or invalid section: '+key);continue
-        if key in PRIVATE: continue
+        if key in {'private_review', 'corrections_log'}: continue
         if re.search(r'\b(transcript|transcription|recording|OCR|garbled|speaker\s*\d+|lead exec(?:utive)?|unidentified speaker)\b',text,re.I):
             issues.append(key+': source/process language or placeholder speaker remains.')
         for name in broker_names:
@@ -129,7 +151,7 @@ def numeric_issues(sections, source):
     supported = numbers(source)
     issues = []
     for key, text in sections.items():
-        if key in PRIVATE: continue
+        if key in {'private_review', 'corrections_log'}: continue
         text = re.sub(r'^\s*(?:#{1,6}\s+Q\w+|\d+[.)]\s*)', '', text, flags=re.M)
         extra = numbers(text) - supported
         if extra:
@@ -154,6 +176,7 @@ def generate(source, state, ask, save, baseline=None):
         return result
     original='\nORIGINAL SOURCE:\n'+source
     inv=call('Source inventory',INVENTORY+original,26000)
+    state.setdefault('anchorBindings', []).extend(bind_inventory(inv, source))
     state['inventory']=inv
     issues=validate_inventory(inv,source)
     state['issues']=issues;save(state)
@@ -161,6 +184,7 @@ def generate(source, state, ask, save, baseline=None):
     review=call('Inventory coverage review','Independently reread the ORIGINAL against this inventory. Find every omitted question, separately re-asked followup, missing material fact, incorrect figure/unit/period, missing caveat or nonanswer. Return {"issues":["specific issue and exact original anchor"],"corrected_inventory":{...complete corrected inventory, same schema...}}. Return complete corrected inventory even when no issues. Retain every existing exact question_anchor unchanged; add missed exchanges without dropping anchored questions. Do not rubber stamp.\nINVENTORY:\n'+json.dumps(inv)+original,30000)
     corrected=review.get('corrected_inventory')
     if not isinstance(corrected,dict): raise ValueError('Coverage review did not return its inventory.')
+    state.setdefault('anchorBindings', []).extend(bind_inventory(corrected, source))
     issues=validate_inventory(corrected,source)
     # Review may add missed exchanges, but must not silently erase an anchored ask.
     corrected_anchors = {x['question_anchor'] for x in corrected.get('exchanges', [])}

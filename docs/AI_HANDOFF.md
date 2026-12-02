@@ -1,5 +1,26 @@
 # Charlie AI engineering handoff
 
+## December 2 — UNH saved inventory; T406 exact anchor binding and safe resume
+
+T405 verified: Render afd8aa5ee75427159e7e17752890365344329e49; Cloudflare
+000e5bdd-35e9-4956-9fb3-495b1713369d; hosted bytes match. Authorized UNH run
+submitted once: d04a7042-6e0c-511e-8363-7fc687a612e1. Its complete first response
+is saved (33 question groups, 39 facts). Guard stopped generation because Q32 used
+uppercase "Can" where original says lowercase "can". No draft output yet.
+
+T406 binds ONLY unique case/whitespace variants to exact original source bytes and
+records both anchors; no fuzzy matching, numerical correction or source mutation.
+Replay of saved UNH inventory yields one binding and zero invalid anchors. Resume
+is enabled only for failed previews with every submitted response parsed and saved;
+completed calls are reused, only never-submitted stages can spend. CP's ambiguous
+first call remains blocked. No automatic resume or paid retries. Meeting Assessment
+also obeys no-broker/no-process editorial checks despite being private for sharing.
+
+Validation: 27 focused tests, 87 Lab tests, frontend suite/build. Lab route test fixtures
+emit harmless background-worker missing-lock-row exceptions; assertions pass. Next:
+verify T406, resume UNH saved stages once, inspect unedited output. CP live quality
+still unproven; never relaunch its ambiguous call. Automatic defaults unchanged.
+
 ## December 2 — CP live trial failed; T405 response preservation fix
 
 CP preview 8207cfb2-63d3-50f4-b8d5-f168eed3805d failed in Source inventory with

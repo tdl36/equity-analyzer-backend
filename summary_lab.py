@@ -1051,10 +1051,11 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         ensure(); body=request.get_json(silent=True) or {}; key=provider_credentials.get('anthropic')
         if not isinstance(key,str) or not key.strip(): return jsonify(error='Add a research API key in Settings.'),400
         with get_db(commit=True) as (_,cur):
-            cur.execute('SELECT output_mode FROM summary_lab_experiments WHERE id=%s',(jid,))
+            cur.execute('SELECT output_mode,status,state FROM summary_lab_experiments WHERE id=%s',(jid,))
             existing=cur.fetchone()
             if existing and existing.get('output_mode') == consolidated_notes.VERSION:
-                return jsonify(error='Consolidated preview does not automatically repeat paid calls. Inspect saved stage outcomes before creating another version.'),409
+                if existing.get('status') != 'failed' or not consolidated_notes.resumable(existing.get('state')):
+                    return jsonify(error='This preview cannot resume: a paid call may have an uncertain outcome. No model call was repeated.'),409
             cur.execute('UPDATE summary_lab_experiments SET cancel_requested=FALSE WHERE id=%s RETURNING id',(jid,))
             if not cur.fetchone(): return jsonify(error='Experiment not found.'),404
         threading.Thread(target=run,args=(jid,key),daemon=True).start()
