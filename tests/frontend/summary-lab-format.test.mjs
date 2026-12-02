@@ -111,3 +111,17 @@ test('stripping a citation does not swallow the space between words', () => {
   const stripped = sourceMarkers('<p>One [P1] two [P2] three.</p>', 'strip');
   assert.equal(stripped, '<p>One two three.</p>');
 });
+
+test('unwraps outer HTML fences without stripping document content or bypassing sanitization',async()=>{
+ const {unwrapHtmlFence}=await import('../../src/summary-lab-format.mjs');
+ for(const marker of ['```',"'''"]){
+  const html='<h2>Questions</h2><p>What changed?</p>';
+  assert.equal(unwrapHtmlFence(marker+'html\n'+html+'\n'+marker),html);
+  assert.equal(unwrapHtmlFence(marker+'html\n'+html),html);
+  assert.equal(documentHtml(marker+'html\n'+html+'\n'+marker,x=>'sanitized:'+x),'sanitized:'+html);
+ }
+ const original='<p>Keep the literal ```html example.</p>';
+ assert.equal(unwrapHtmlFence(original),original);
+ assert.equal(unwrapHtmlFence('```html\nplain example\n```'),'```html\nplain example\n```');
+ assert.equal(unwrapHtmlFence(null),'');
+});

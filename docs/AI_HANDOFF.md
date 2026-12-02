@@ -1,5 +1,15 @@
 # Charlie AI engineering handoff
 
+## December 2 — T400 Summary presentation fixes
+
+Q&A Working Notes now matches the tinted Summary section header with icon, chevron,
+spacing and full-width disclosure; global and individual collapse controls retained.
+HTML output normalization removes outer backtick/apostrophe html fences before the
+existing sanitizer. Confirmed CP CEO saved Follow-up Questions has this wrapper.
+Stored notes are unchanged; no regeneration. Frontend suite, focused formatter tests
+and build passed. No active transcription/pipeline jobs; Lab running rows remain stale.
+Deploy and exact revision verification pending.
+
 ## December 2 — T399 Summary Collapse All includes Q&A Working Notes
 
 User reproduced on CP CEO meeting: Meeting Notes itself toggled, but the separate

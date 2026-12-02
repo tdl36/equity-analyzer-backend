@@ -1,3 +1,4 @@
+import {unwrapHtmlFence} from './summary-lab-format.mjs';
 import {PipelineLab} from './pipeline-lab';
 import {sortTheses} from './thesis-sort.mjs';
 import {ResearchAlerts} from './research-alerts';
@@ -103,7 +104,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-02T399';
+        const BUILD_VERSION = '2026-12-02T400';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -918,7 +919,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
         // hostile or the CDN is blocked. Escaped text is worse-looking; raw
         // model HTML in the page is worse.
         const sanitizeHtml = (html) => {
-            const text = String(html == null ? '' : html);
+            const text = unwrapHtmlFence(html);
             if (typeof DOMPurify !== 'undefined' && typeof DOMPurify.sanitize === 'function') {
                 return DOMPurify.sanitize(text);
             }

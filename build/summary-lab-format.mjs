@@ -1,3 +1,12 @@
+// Remove only an outer model HTML fence, never markers inside the document.
+// Some saved outputs use apostrophes rather than Markdown backticks.
+export function unwrapHtmlFence(value='') {
+ const text=String(value??'');
+ const match=text.match(/^\s*(`{3}|'{3})html[ \t]*\r?\n([\s\S]*)$/i);
+ if(!match || !looksLikeHtmlDocument(match[2]))return text;
+ const marker=match[1];
+ return match[2].replace(new RegExp('\\s*'+marker+'\\s*$'),'');
+}
 // Escape source text before adding a small, predictable document vocabulary.
 export const escapeHtml = value => String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const inline = value => escapeHtml(value).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/__([^_]+)__/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*([^*\n]+)\*/g,'<em>$1</em>');
@@ -57,7 +66,7 @@ export function labDocument(text='') {
 // display path for both. HTML is used only when the caller supplies Charlie's
 // page sanitizer; otherwise it is escaped through the Markdown renderer.
 export function documentHtml(text='',sanitizeHtml){
- const value=String(text??'');
+ const value=unwrapHtmlFence(text);
  return looksLikeHtmlDocument(value)&&typeof sanitizeHtml==='function'?sanitizeHtml(value):labDocument(value);
 }
 

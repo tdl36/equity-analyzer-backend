@@ -27,9 +27,14 @@ export function WorkingQA({api,kind,parentId,renderHtml,expanded,onExpandedChang
   if(action==='stop')setNotice('Stop requested. Saved work is preserved.');
  }catch(e){setError(e.message+' No automatic resubmission was made.');}finally{setBusy(false);}}
  async function download(){setBusy(true);setError('');try{const r=await fetch(`${base}/${row.id}/working-qa.docx`);if(!r.ok)throw Error('Word download is unavailable.');const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='Q&A Working Notes.docx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setError(e.message);}finally{setBusy(false);}}
- return <details className="working-qa rounded-xl border border-white/10 overflow-hidden" style={{margin:'16px 0',padding:16}} open={isExpanded} onToggle={handleToggle}>
-  <style>{`.working-qa button{min-height:44px;padding:8px 12px;border:1px solid #777;border-radius:6px;font:inherit;background:transparent;color:inherit;cursor:pointer}.working-qa button:disabled{opacity:.5;cursor:default}.working-qa button:focus-visible,.working-qa summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}`}</style>
-  <summary style={{cursor:'pointer',fontWeight:600}}>Q&amp;A · Working Notes</summary>
+ return <details className="working-qa bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden" style={{margin:'16px 0'}} open={isExpanded} onToggle={handleToggle}>
+  <style>{`.working-qa > summary{list-style:none}.working-qa > summary::-webkit-details-marker{display:none}.working-qa[open] > summary .working-qa-chevron{transform:rotate(180deg)}.working-qa button{min-height:44px;padding:8px 12px;border:1px solid #777;border-radius:6px;font:inherit;background:transparent;color:inherit;cursor:pointer}.working-qa button:disabled{opacity:.5;cursor:default}.working-qa button:focus-visible,.working-qa summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}`}</style>
+  <summary className="bg-sky-500/15 border-b border-sky-400/20 px-4 py-3 flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity">
+   <span className="text-lg flex-shrink-0" aria-hidden="true">📝</span>
+   <span className="font-semibold text-sky-400">Q&amp;A Working Notes</span>
+   <svg className="working-qa-chevron w-5 h-5 text-slate-400 transition-transform flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </summary>
+  <div className="p-4">
   <p style={{fontSize:13,opacity:.8,margin:'10px 0'}}>Short questions and compact answer bullets, alongside your complete notes. New summaries generate this section automatically.</p>
   {!row&&loaded&&<><p style={{fontSize:13}}>Generate this additional section from the saved original. Uses model credits for source review, drafting and checks; other sections stay unchanged.</p><button disabled={busy} onClick={()=>act('generate')} style={{padding:10}}>{busy?'Starting…':'Generate Q&A Working Notes'}</button></>}
   {!loaded&&!error&&<p role="status">Loading saved Working Notes…</p>}
@@ -40,5 +45,6 @@ export function WorkingQA({api,kind,parentId,renderHtml,expanded,onExpandedChang
   {text&&<>{!done&&<p>Draft in progress; source checks may still revise it.</p>}<div className="summary-content" style={{background:'#fff',color:'#000',fontFamily:'Calibri, Carlito, sans-serif',padding:20,overflowWrap:'anywhere'}} dangerouslySetInnerHTML={{__html:documentHtml(text,renderHtml)}}/></>}
   {row&&<details style={{marginTop:12}}><summary>Private review appendix</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.state?.finalReview||'Review not yet complete.'}</pre>{(row.state?.editorialFlags?.working_qa||[]).map((f,i)=><p key={i}>{f}</p>)}</details>}
   {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
+  </div>
  </details>;
 }

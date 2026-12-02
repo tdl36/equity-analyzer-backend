@@ -1,4 +1,4 @@
-import{PipelineLab}from'./pipeline-lab';import{sortTheses}from'./thesis-sort.mjs';import{ResearchAlerts}from'./research-alerts';// Auto-generated entry point — prepends deps to the extracted babel block.
+import{unwrapHtmlFence}from'./summary-lab-format.mjs';import{PipelineLab}from'./pipeline-lab';import{sortTheses}from'./thesis-sort.mjs';import{ResearchAlerts}from'./research-alerts';// Auto-generated entry point — prepends deps to the extracted babel block.
 // The original script relied on React/ReactDOM globals from CDN UMD bundles;
 // we now bundle them explicitly but keep them globally accessible so that
 // existing `React.createElement`, `React.Fragment`, and `ReactDOM.render`
@@ -31,7 +31,7 @@ window.onerror=function(msg,url,line,col,error){var text=String(msg||'');if(BENI
 // session takes the mismatch branch below: unregister service workers,
 // delete all caches, reload once. That silently disables PWA caching, so
 // bump this together with worker.js and service-worker.js on every deploy.
-var BUILD_VERSION='2026-12-02T399';// Backend API URL — use same-origin proxy in production, direct URL for local dev
+var BUILD_VERSION='2026-12-02T400';// Backend API URL — use same-origin proxy in production, direct URL for local dev
 var _isLocalHost=window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1';// Local dev: point the frontend at the local backend on :5000 instead of prod.
 // Toggle without the console via URL:  ?local=1  (on, persists)  or  ?local=0  (off).
 // Guarded by localhost so prod is always a no-op.
@@ -346,7 +346,7 @@ var STORAGE_KEY='equity_analyzer_api_key';var GEMINI_STORAGE_KEY='equity_analyze
 // is a sanitiser that switches itself off exactly when the network is
 // hostile or the CDN is blocked. Escaped text is worse-looking; raw
 // model HTML in the page is worse.
-var sanitizeHtml=html=>{var text=String(html==null?'':html);if(typeof DOMPurify!=='undefined'&&typeof DOMPurify.sanitize==='function'){return DOMPurify.sanitize(text);}console.warn('DOMPurify unavailable — showing escaped text instead of raw HTML');return escapeHtml(text);};// Simple markdown renderer
+var sanitizeHtml=html=>{var text=unwrapHtmlFence(html);if(typeof DOMPurify!=='undefined'&&typeof DOMPurify.sanitize==='function'){return DOMPurify.sanitize(text);}console.warn('DOMPurify unavailable — showing escaped text instead of raw HTML');return escapeHtml(text);};// Simple markdown renderer
 var renderMarkdown=text=>{if(!text)return'';// Safety: ensure text is a string
 if(typeof text!=='string'){text=safeStr(text);}if(!text)return'';// Escape BEFORE formatting, never after. The output of this function
 // goes straight into dangerouslySetInnerHTML, and the input is model

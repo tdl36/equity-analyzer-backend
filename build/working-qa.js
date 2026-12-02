@@ -106,19 +106,31 @@ export function WorkingQA({
     }
   }
   return /*#__PURE__*/React.createElement("details", {
-    className: "working-qa rounded-xl border border-white/10 overflow-hidden",
+    className: "working-qa bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden",
     style: {
-      margin: '16px 0',
-      padding: 16
+      margin: '16px 0'
     },
     open: isExpanded,
     onToggle: handleToggle
-  }, /*#__PURE__*/React.createElement("style", null, `.working-qa button{min-height:44px;padding:8px 12px;border:1px solid #777;border-radius:6px;font:inherit;background:transparent;color:inherit;cursor:pointer}.working-qa button:disabled{opacity:.5;cursor:default}.working-qa button:focus-visible,.working-qa summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}`), /*#__PURE__*/React.createElement("summary", {
-    style: {
-      cursor: 'pointer',
-      fontWeight: 600
-    }
-  }, "Q&A \xB7 Working Notes"), /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("style", null, `.working-qa > summary{list-style:none}.working-qa > summary::-webkit-details-marker{display:none}.working-qa[open] > summary .working-qa-chevron{transform:rotate(180deg)}.working-qa button{min-height:44px;padding:8px 12px;border:1px solid #777;border-radius:6px;font:inherit;background:transparent;color:inherit;cursor:pointer}.working-qa button:disabled{opacity:.5;cursor:default}.working-qa button:focus-visible,.working-qa summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}`), /*#__PURE__*/React.createElement("summary", {
+    className: "bg-sky-500/15 border-b border-sky-400/20 px-4 py-3 flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "text-lg flex-shrink-0",
+    "aria-hidden": "true"
+  }, "\uD83D\uDCDD"), /*#__PURE__*/React.createElement("span", {
+    className: "font-semibold text-sky-400"
+  }, "Q&A Working Notes"), /*#__PURE__*/React.createElement("svg", {
+    className: "working-qa-chevron w-5 h-5 text-slate-400 transition-transform flex-shrink-0",
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "2",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "m6 9 6 6 6-6"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "p-4"
+  }, /*#__PURE__*/React.createElement("p", {
     style: {
       fontSize: 13,
       opacity: .8,
@@ -190,5 +202,5 @@ export function WorkingQA({
     role: "status"
   }, notice), error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
-  }, error));
+  }, error)));
 }
