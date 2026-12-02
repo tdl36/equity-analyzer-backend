@@ -1,7 +1,15 @@
 import React,{useEffect,useState} from 'react';
 import {documentHtml} from './summary-lab-format.mjs';
 
-export function WorkingQA({api,kind,parentId,renderHtml}){
+export function WorkingQA({api,kind,parentId,renderHtml,expanded,onExpandedChange}){
+ const [locallyExpanded,setLocallyExpanded]=useState(true);
+ const isExpanded=expanded ?? locallyExpanded;
+ function handleToggle(event){
+  if(event.target!==event.currentTarget)return;
+  const next=event.currentTarget.open;
+  if(expanded===undefined)setLocallyExpanded(next);
+  onExpandedChange?.(next);
+ }
  const [row,setRow]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false);
  const base=`${api}/api/summary-lab`,path=`${base}/working-qa/${kind}/${encodeURIComponent(parentId)}`;
  const active=row&&['queued','running'].includes(row.status),text=row?.state?.sections?.working_qa||'',done=row?.status==='complete';
@@ -19,7 +27,7 @@ export function WorkingQA({api,kind,parentId,renderHtml}){
   if(action==='stop')setNotice('Stop requested. Saved work is preserved.');
  }catch(e){setError(e.message+' No automatic resubmission was made.');}finally{setBusy(false);}}
  async function download(){setBusy(true);setError('');try{const r=await fetch(`${base}/${row.id}/working-qa.docx`);if(!r.ok)throw Error('Word download is unavailable.');const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='Q&A Working Notes.docx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setError(e.message);}finally{setBusy(false);}}
- return <details className="working-qa rounded-xl border border-white/10 overflow-hidden" style={{margin:'16px 0',padding:16}} open>
+ return <details className="working-qa rounded-xl border border-white/10 overflow-hidden" style={{margin:'16px 0',padding:16}} open={isExpanded} onToggle={handleToggle}>
   <style>{`.working-qa button{min-height:44px;padding:8px 12px;border:1px solid #777;border-radius:6px;font:inherit;background:transparent;color:inherit;cursor:pointer}.working-qa button:disabled{opacity:.5;cursor:default}.working-qa button:focus-visible,.working-qa summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}`}</style>
   <summary style={{cursor:'pointer',fontWeight:600}}>Q&amp;A · Working Notes</summary>
   <p style={{fontSize:13,opacity:.8,margin:'10px 0'}}>Short questions and compact answer bullets, alongside your complete notes. New summaries generate this section automatically.</p>

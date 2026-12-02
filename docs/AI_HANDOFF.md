@@ -1,5 +1,20 @@
 # Charlie AI engineering handoff
 
+## December 2 — T399 Summary Collapse All includes Q&A Working Notes
+
+User reproduced on CP CEO meeting: Meeting Notes itself toggled, but the separate
+Q&A Working Notes remained open after Collapse All. Added controlled disclosure
+state to WorkingQA and included it in the Summary global toggle and label. Individual
+toggles synchronize; nested private-appendix events cannot change the outer state.
+The source-only Meeting Notes placeholder now also follows the global control.
+No generation/storage changes. Existing saved outputs untouched.
+
+Validation: frontend suite and production build passed. Synthetic browser check using
+the actual global toggle JSX and WorkingQA component verified collapse, expand and
+individual-toggle synchronization. No active transcription or processing pipeline jobs;
+remaining running Lab rows have stale November/October/September timestamps. Exact
+release verification follows. No paid generation was used for testing.
+
 ## November 6 — T398 prepared: Summary consistency and automatic Q&A
 
 User requested consistent Meeting Notes UI and automatic Q&A Working Notes alongside

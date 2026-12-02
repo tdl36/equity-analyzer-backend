@@ -103,7 +103,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-11-06T398';
+        const BUILD_VERSION = '2026-12-02T399';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -3569,6 +3569,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
             const [assessmentExpanded, setAssessmentExpanded] = useState(true);
             const [meetingSummaryExpanded, setMeetingSummaryExpanded] = useState(true);
             const [meetingNotesExpanded, setMeetingNotesExpanded] = useState(true);
+            const [workingQAExpanded, setWorkingQAExpanded] = useState(true);
             const [meetingNotesBusy, setMeetingNotesBusy] = useState(false);
             // iCloud save state: tracks which section is currently being
             // queued so the per-section button can show a spinner. Resets
@@ -19174,7 +19175,8 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                                 takeawaysExpanded &&
                                                                 questionsExpanded &&
                                                                 (!currentSummary.assessment || assessmentExpanded) &&
-                                                                (!currentSummary.meetingNotes || meetingNotesExpanded) &&
+                                                                (!(currentSummary.meetingNotes || currentSummary.rawNotes) || meetingNotesExpanded) &&
+                                                                (!currentSummary.id || workingQAExpanded) &&
                                                                 (!currentSummary.meetingSummary || meetingSummaryExpanded) &&
                                                                 (!currentSummary.koreanTakeaways || koreanExpanded) &&
                                                                 (currentSummary.sourceType !== 'audio' || transcriptExpanded);
@@ -19184,7 +19186,8 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                             setQuestionsExpanded(next);
                                                             if (currentSummary.assessment) setAssessmentExpanded(next);
                                                             if (currentSummary.meetingSummary) setMeetingSummaryExpanded(next);
-                                                            if (currentSummary.meetingNotes) setMeetingNotesExpanded(next);
+                                                            if (currentSummary.meetingNotes || currentSummary.rawNotes) setMeetingNotesExpanded(next);
+                                                            if (currentSummary.id) setWorkingQAExpanded(next);
                                                             if (currentSummary.koreanTakeaways) setKoreanExpanded(next);
                                                             if (currentSummary.sourceType === 'audio') setTranscriptExpanded(next);
                                                         }}
@@ -19194,7 +19197,8 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                          takeawaysExpanded &&
                                                          questionsExpanded &&
                                                          (!currentSummary.assessment || assessmentExpanded) &&
-                                                         (!currentSummary.meetingNotes || meetingNotesExpanded) &&
+                                                         (!(currentSummary.meetingNotes || currentSummary.rawNotes) || meetingNotesExpanded) &&
+                                                                (!currentSummary.id || workingQAExpanded) &&
                                                                 (!currentSummary.meetingSummary || meetingSummaryExpanded) &&
                                                          (!currentSummary.koreanTakeaways || koreanExpanded) &&
                                                          (currentSummary.sourceType !== 'audio' || transcriptExpanded) ? (
@@ -19508,7 +19512,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                     {meetingNotesExpanded && currentSummary.meetingNotes && <div className="p-6 summary-content meeting-notes bg-white text-black" style={{fontFamily:'Calibri, Carlito, Arial, sans-serif'}} dangerouslySetInnerHTML={{__html:sanitizeHtml(currentSummary.meetingNotes)}} />}
                                                 </div>)}
 
-                                                {currentSummary.id&&<WorkingQA key={currentSummary.id} api={API_URL} kind="summary" parentId={currentSummary.id} renderHtml={sanitizeHtml}/>}
+                                                {currentSummary.id&&<WorkingQA key={currentSummary.id} api={API_URL} kind="summary" parentId={currentSummary.id} renderHtml={sanitizeHtml} expanded={workingQAExpanded} onExpandedChange={setWorkingQAExpanded}/>}
 
                                                 {/* FOLLOW-UP QUESTIONS Section - Collapsible */}
                                                 <div className="bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">

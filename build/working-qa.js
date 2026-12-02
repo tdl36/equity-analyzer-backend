@@ -4,8 +4,18 @@ export function WorkingQA({
   api,
   kind,
   parentId,
-  renderHtml
+  renderHtml,
+  expanded,
+  onExpandedChange
 }) {
+  var [locallyExpanded, setLocallyExpanded] = useState(true);
+  var isExpanded = expanded ?? locallyExpanded;
+  function handleToggle(event) {
+    if (event.target !== event.currentTarget) return;
+    var next = event.currentTarget.open;
+    if (expanded === undefined) setLocallyExpanded(next);
+    onExpandedChange?.(next);
+  }
   var [row, setRow] = useState(null),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
@@ -101,7 +111,8 @@ export function WorkingQA({
       margin: '16px 0',
       padding: 16
     },
-    open: true
+    open: isExpanded,
+    onToggle: handleToggle
   }, /*#__PURE__*/React.createElement("style", null, `.working-qa button{min-height:44px;padding:8px 12px;border:1px solid #777;border-radius:6px;font:inherit;background:transparent;color:inherit;cursor:pointer}.working-qa button:disabled{opacity:.5;cursor:default}.working-qa button:focus-visible,.working-qa summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}`), /*#__PURE__*/React.createElement("summary", {
     style: {
       cursor: 'pointer',
