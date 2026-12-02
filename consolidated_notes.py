@@ -144,7 +144,7 @@ def can_resume(row):
 def editorial_issues(sections, broker_names=()):
     issues=[]
     for key,text in sections.items():
-        if key not in LABELS or not isinstance(text,str) or not text.strip():
+        if key not in {**LABELS, "investor_note":"Investor Meeting Note"} or not isinstance(text,str) or not text.strip():
             issues.append('Missing or invalid section: '+key);continue
         if key in {'private_review', 'corrections_log'}: continue
         if re.search(r'\b(transcript|transcription|recording|OCR|garbled|speaker\s*\d+|lead exec(?:utive)?|unidentified speaker)\b',text,re.I):

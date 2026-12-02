@@ -14,6 +14,7 @@ import research_doctrine
 import meeting_notes
 import working_qa
 import consolidated_notes
+import investor_meeting_note
 import shareable_notes
 from summary_comparison import split_text
 
@@ -409,13 +410,14 @@ LAB_EXPORT_COLUMNS = {'bullet_brief': 'bullet_brief', 'working_qa': 'working_qa'
 def export_row(row, section='all'):
     """Project a finished experiment into the existing Word exporter schema."""
     from html import escape
-    if row.get('output_mode') == consolidated_notes.VERSION:
+    if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE):
         values = (row.get('state') or {}).get('sections') or {}
-        wanted = [k for k in consolidated_notes.LABELS if k not in consolidated_notes.PRIVATE] if section == 'all' else [section]
-        if any(k not in consolidated_notes.LABELS or not values.get(k) for k in wanted):
+        labels = {'investor_note':investor_meeting_note.LABEL} if row.get('output_mode') == investor_meeting_note.MODE else consolidated_notes.LABELS
+        wanted = [k for k in labels if k not in consolidated_notes.PRIVATE] if section == 'all' else [section]
+        if any(k not in labels or not values.get(k) for k in wanted):
             raise ValueError('The requested consolidated section is not available.')
         import markdown
-        content = ''.join('<h2>'+escape(consolidated_notes.LABELS[k])+'</h2>'+markdown.markdown(escape(values[k]),extensions=['sane_lists','tables']) for k in wanted)
+        content = ''.join('<h2>'+escape(labels[k])+'</h2>'+markdown.markdown(escape(values[k]),extensions=['sane_lists','tables']) for k in wanted)
         return {'title':row.get('title') or 'Consolidated Notes', 'created_at':None,
                 'summary':content,'raw_notes':'','source_type':'consolidated-preview'}
     if section != 'all' and section not in LAB_EXPORT_COLUMNS:
@@ -547,7 +549,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                         stopped = cur.fetchone()
                     if stopped and stopped['cancel_requested']: raise Cancelled()
                 def save(value):
-                    if row.get('output_mode') == consolidated_notes.VERSION:
+                    if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE):
                         return consolidated_notes.persist_checkpoint(write_checkpoint, value)
                     return write_checkpoint(value)
                 def usage_for(step):
@@ -566,8 +568,8 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                         save(state)
                         raise ProviderFailure('Provider response interrupted. Saved intent prevents automatic resubmission; inspect this run before any further spending.')
                     return ask_with_recovery(key, row['model'], system, prompt, tokens, state, save,
-                                             sleep=no_retry if row.get('output_mode') == consolidated_notes.VERSION else None,
-                                             preserve_response=row.get('output_mode') == consolidated_notes.VERSION,
+                                             sleep=no_retry if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE) else None,
+                                             preserve_response=row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE),
                                              on_usage=usage_for('generate'))
                 # Freeze checker at first use; resumed checkpoints retain their model.
                 if 'checkModel' not in state:
@@ -578,7 +580,9 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     return ask_with_recovery(key, state['checkModel'], system, prompt, tokens, state, save,
                                              on_usage=usage_for('check'))
                 docs=load_documents(row.get('document_ids') or [])
-                if row.get('output_mode') == consolidated_notes.VERSION:
+                if row.get('output_mode') == investor_meeting_note.MODE:
+                    investor_meeting_note.generate(row['source'], state, ask, save, row.get('baseline'))
+                elif row.get('output_mode') == consolidated_notes.VERSION:
                     consolidated_notes.generate(row['source'], state, ask, save, row.get('baseline'))
                 else:
                     generate(row['source'], state, ask, save, row['focus'], check=check, documents=docs or None)
@@ -594,7 +598,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                         ('Stopped at your request. Completed stages are saved; resume to continue.', jid))
             except Exception as exc:
                 message = str(exc) if isinstance(exc,(ValueError,ProviderFailure)) else 'Generation interrupted ('+type(exc).__name__+'). Retry resumes saved checkpoints.'
-                if row.get('output_mode') == consolidated_notes.VERSION:
+                if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE):
                     message += ' This preview will not resubmit model calls. Saved responses remain available for diagnosis.'
                     message = message.replace('Retry resumes saved checkpoints.', 'Review the saved checkpoints before any further generation.')
                 with get_db(commit=True) as (_,cur):
@@ -776,7 +780,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             archived = request.args.get('archived') == '1'
             cur.execute('SELECT id,title,status,error,version,model,summary_id,output_mode,automatic,archived_at,created_at,updated_at'
                         ' FROM summary_lab_experiments WHERE archived_at IS ' + ('NOT NULL' if archived else 'NULL') +
-                        " AND output_mode IS DISTINCT FROM %s ORDER BY created_at DESC", (consolidated_notes.VERSION,))
+                        " AND output_mode IS DISTINCT FROM %s AND output_mode IS DISTINCT FROM %s ORDER BY created_at DESC", (consolidated_notes.VERSION, investor_meeting_note.MODE))
             return jsonify(experiments=[dict(r) for r in cur.fetchall()], archived=archived)
 
     @bp.get('/api/summary-lab/<jid>')
@@ -785,7 +789,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         with get_db() as (_,cur):
             cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s',(jid,))
             row=cur.fetchone()
-        if row and row.get('output_mode') == consolidated_notes.VERSION:
+        if row and row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE):
             return jsonify({**dict(row), 'can_resume':consolidated_notes.can_resume(row)})
         return (jsonify(dict(row)) if row else (jsonify(error='Experiment not found'),404))
 
@@ -1008,9 +1012,9 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             projected=export_row(dict(row),section)
         except ValueError as exc:
             return jsonify(error=str(exc)),409
-        columns=['takeaways'] if row.get('output_mode') == consolidated_notes.VERSION else (None if section=='all' else [section])
+        columns=['takeaways'] if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE) else (None if section=='all' else [section])
         data=render_docx(projected,sections=columns)
-        label=consolidated_notes.LABELS.get(section,LAB_EXPORT_LABELS.get(section,section.title()))
+        label=({'investor_note':investor_meeting_note.LABEL,**consolidated_notes.LABELS}).get(section,LAB_EXPORT_LABELS.get(section,section.title()))
         name=safe_filename(projected['title'],60)
         filename=f'{name} - {label}.docx' if section!='all' else f'{name} - Summary Lab.docx'
         task=str(uuid.uuid4())
@@ -1056,7 +1060,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         with get_db(commit=True) as (_,cur):
             cur.execute('SELECT output_mode,status,state,archived_at FROM summary_lab_experiments WHERE id=%s',(jid,))
             existing=cur.fetchone()
-            if existing and existing.get('output_mode') == consolidated_notes.VERSION:
+            if existing and existing.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE):
                 if not consolidated_notes.can_resume(existing):
                     return jsonify(error='This preview cannot resume: a paid call may have an uncertain outcome. No model call was repeated.'),409
             cur.execute('UPDATE summary_lab_experiments SET cancel_requested=FALSE WHERE id=%s RETURNING id',(jid,))
@@ -1072,6 +1076,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             cur.execute('UPDATE summary_lab_experiments SET feedback=%s WHERE id=%s RETURNING id',(value,jid))
             if not cur.fetchone(): return jsonify(error='Experiment not found.'),404
         return jsonify(saved=True)
+    investor_meeting_note.register(bp,get_db,ensure,run,VERSION,MODEL,provider_credentials)
     bp.enqueue_working_qa = enqueue_working_qa
     bp.enqueue = enqueue
     bp.ensure = ensure

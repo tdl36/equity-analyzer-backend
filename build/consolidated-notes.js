@@ -1,3 +1,4 @@
+import { InvestorMeetingNote } from './investor-meeting-note';
 import React, { useEffect, useRef, useState } from 'react';
 import { SummaryHeaderActions } from './summary-header-actions';
 import { documentHtml, emailDocument } from './summary-lab-format.mjs';
@@ -244,7 +245,11 @@ export function ConsolidatedNotes({
   }, "Send email"), " ", /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setEmail(null)
-  }, "Cancel"))), row && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, "Cancel"))), /*#__PURE__*/React.createElement(InvestorMeetingNote, {
+    summary: summary,
+    api: api,
+    renderHtml: renderHtml
+  }), row && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "preview-bar"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => setOpen(Object.fromEntries(views.map(([k]) => [k, true])))

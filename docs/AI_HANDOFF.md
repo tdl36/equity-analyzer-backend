@@ -1,5 +1,40 @@
 # Charlie AI engineering handoff
 
+## December 2 — T408 investor meeting note with frozen approved context
+
+Adds investor_meeting_note.py and the Investor Meeting Note panel inside the existing
+consolidated preview. Uses the existing Lab worker, separate mode/identity and two
+saved model calls (note plus source/context audit). Source, context hash and parent
+preview are frozen. Duplicate submissions reuse the saved run; unknown model outcomes
+cannot be repeated. No automatic recovery or folder-default change. Saved Q&A and
+Meeting Assessment stay on the original preview unchanged, including review findings.
+
+Investor context is explicitly confirmed per note: ticker, as-of date, estimates,
+conclusion, optional live thesis snapshot and private style example. Live canonical
+thesis is server-loaded and hash-checked; pending proposals are not read. Context
+updates are optimistic/idempotent; old runs retain their frozen context. No writes to
+company thesis or estimates. All saved versions remain available. UNH live thesis
+has October 10 external-draft approval metadata, predating the lunch; private prepared
+receipt is available for exact-hash binding after deployment. User-approved lunch-note
+estimates are historical October 26 context, not current forecasts. Example passages
+adapted from supplied images remain private, never in repository code.
+
+Note structure: exactly three ranked conclusions, conclusion/what changed, thematic
+bullets, unresolved investment debates. Every block requires exact source/context
+references and meeting-evidence/investor-context/new-interpretation classification.
+New interpretation requires review. Audit allegations require real output and evidence
+spans; unbound allegations remain privately visible, not verified defects. These checks
+validate locations/structure, NOT semantic accuracy or investor acceptance. The UNH
+editorial benchmark is generic in code; no private research is committed.
+
+Validation: 19 new focused tests, 30 existing consolidated tests, 87 Lab tests;
+full safe backend 1,957 passed, frontend 307 passed, compile and production build passed.
+Synthetic browser checked context selection/confirmation, note generation, unchanged
+Q&A/Assessment and 390px width without overflow. No live model run or email for QA.
+Next: verify exact T408 deployment, save authorized UNH dated context using the approved
+thesis fingerprint, verify live panel. Do not claim the new live note has been generated
+or passed quality validation. Previous UNH/CP trial limitations remain unchanged.
+
 ## December 2 — T407 verified; unedited UNH trial completed, NOT accepted
 
 Production code verified at 6617a469e923cd5e56cc99e07ff8849cd8c236d7 (Render
