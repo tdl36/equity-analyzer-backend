@@ -86,18 +86,25 @@ def render_note(result, source, context):
         if kind not in ('meeting_evidence','investor_context','new_interpretation'):raise ValueError('Missing evidence category.')
         refs=b.get('references')
         if not isinstance(refs,list) or not refs:raise ValueError('Every block needs supporting references.')
+        reference_checks=[]
         for ref in refs:
             if not isinstance(ref,dict):raise ValueError('Invalid evidence reference.')
             anchor=ref.get('quote');origin=ref.get('origin')
             evidence=source if origin=='meeting' else items.get(origin,'')
             if not isinstance(anchor,str) or len(anchor.strip())<8 or anchor not in evidence:
-                raise ValueError('Evidence reference is not an exact passage: '+ident)
+                issues.append(ident+': evidence reference is not an exact passage; support remains unverified.')
+                reference_checks.append(False)
+            else:reference_checks.append(True)
         if kind=='investor_context' and not any(r['origin'] in items for r in refs):raise ValueError('Investor view lacks approved context.')
         if kind=='meeting_evidence' and not any(r['origin']=='meeting' for r in refs):raise ValueError('Meeting claim lacks source evidence.')
         if kind=='new_interpretation':issues.append(ident+': new interpretation requires investor review.')
         if b['group']=='three_things' and b.get('signal') not in ('positive','mixed','negative'):raise ValueError('Ranked conclusions need a significance label.')
         if len(text.split())>180:issues.append(ident+': block exceeds 180 words.')
-        groups[b['group']].append(b);ledger.append(b)
+        groups[b['group']].append(b)
+        entry=copy.deepcopy(b)
+        entry['referenceChecks']=reference_checks
+        entry['evidenceStatus']='exact_passages_found' if all(reference_checks) else 'unverified_references'
+        ledger.append(entry)
     if len(groups['three_things'])!=3 or not 1<=len(groups['conclusion'])<=2 or not groups['detail'] or not groups['debates']:
         raise ValueError('Missing required investor note structure.')
     chunks=['## Three things to know']

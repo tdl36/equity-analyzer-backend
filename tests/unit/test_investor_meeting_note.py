@@ -21,9 +21,14 @@ class NoteTests(unittest.TestCase):
   note,ledger,issues=n.render_note(output(),SOURCE,CONTEXT)
   self.assertIn('## Three things to know',note);self.assertIn('## Unresolved investment debates',note)
   self.assertEqual(len(ledger),8);self.assertNotIn('references',note)
- def test_wrong_source_anchor_fails_before_output(self):
+ def test_wrong_source_anchor_retains_draft_with_unverified_support(self):
   r=output();r['blocks'][0]['references'][0]['quote']='Revenue is growing quickly'
-  with self.assertRaisesRegex(ValueError,'not an exact'):n.render_note(r,SOURCE,CONTEXT)
+  note,ledger,issues=n.render_note(r,SOURCE,CONTEXT)
+  self.assertIn('Three things',note)
+  self.assertEqual(ledger[0]['evidenceStatus'],'unverified_references')
+  self.assertEqual(ledger[0]['referenceChecks'],[False])
+  self.assertTrue(any('unverified' in x for x in issues))
+  self.assertNotIn('referenceChecks',r['blocks'][0])
  def test_first_person_context_requires_context_reference(self):
   r=output();r['blocks'][0]['basis']='investor_context'
   with self.assertRaisesRegex(ValueError,'approved context'):n.render_note(r,SOURCE,CONTEXT)

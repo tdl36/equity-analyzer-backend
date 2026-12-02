@@ -1,5 +1,15 @@
 # Charlie AI engineering handoff
 
+## December 2 — T410 preserve investor-note drafts with unverified references
+
+Non-exact supporting quotations now retain the unedited draft with explicit unverified
+reference checks and needs-review issues, instead of losing access to the whole note.
+Structural validation remains required. Original model responses remain unchanged.
+19 investor-note, 30 consolidated, 87 Lab and 307 frontend tests passed; compile and
+production build passed. UNH authorized draft response is saved; after exact deployment,
+resume its existing job to run only the not-yet-submitted evidence audit. Do not repeat
+the drafting call. No acceptance, thesis changes, or external messages.
+
 ## December 2 — T409 note-first review presentation
 
 Investor Meeting Note now precedes supporting-note status. Replaced repeated issue
