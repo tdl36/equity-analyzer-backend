@@ -117,7 +117,7 @@ export function WorkingQA({
   }, /*#__PURE__*/React.createElement("span", {
     className: "text-lg flex-shrink-0",
     "aria-hidden": "true"
-  }, "\uD83D\uDCDD"), /*#__PURE__*/React.createElement("span", {
+  }, "\uD83D\uDCDD"), /*#__PURE__*/React.createElement("h3", {
     className: "font-semibold text-sky-400"
   }, "Q&A Working Notes"), /*#__PURE__*/React.createElement("svg", {
     className: "working-qa-chevron w-5 h-5 text-slate-400 transition-transform flex-shrink-0",

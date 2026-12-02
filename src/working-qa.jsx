@@ -31,7 +31,7 @@ export function WorkingQA({api,kind,parentId,renderHtml,expanded,onExpandedChang
   <style>{`.working-qa > summary{list-style:none}.working-qa > summary::-webkit-details-marker{display:none}.working-qa[open] > summary .working-qa-chevron{transform:rotate(180deg)}.working-qa button{min-height:44px;padding:8px 12px;border:1px solid #777;border-radius:6px;font:inherit;background:transparent;color:inherit;cursor:pointer}.working-qa button:disabled{opacity:.5;cursor:default}.working-qa button:focus-visible,.working-qa summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}`}</style>
   <summary className="bg-sky-500/15 border-b border-sky-400/20 px-4 py-3 flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity">
    <span className="text-lg flex-shrink-0" aria-hidden="true">📝</span>
-   <span className="font-semibold text-sky-400">Q&amp;A Working Notes</span>
+   <h3 className="font-semibold text-sky-400">Q&amp;A Working Notes</h3>
    <svg className="working-qa-chevron w-5 h-5 text-slate-400 transition-transform flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
   </summary>
   <div className="p-4">
