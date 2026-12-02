@@ -1,5 +1,14 @@
 # Charlie AI engineering handoff
 
+## December 2 — T418 production verification
+
+Render health verified at exact source revision `6ace83c2ada27ec7094800e642fae2bcb2569408`.
+Hosted `/version` reports `2026-12-02T418`; hosted app and service-worker bytes match
+built local artifacts. Frontend Worker version `d0705acd-5671-4831-871d-250f9d1ebc5d`.
+No local-agent code changed or restart needed. Model defaults unchanged; UNH/CP
+comparison candidates remain private and require review. Remaining claim issues are
+listed in the quality report below; no investor acceptance is implied.
+
 ## December 2 — T418 investor-note factual framing and Sonnet follow-up
 
 New v4 requests add material-fact framing with stable original-passage IDs before writing;
