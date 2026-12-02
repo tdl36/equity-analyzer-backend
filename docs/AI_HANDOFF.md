@@ -1,5 +1,20 @@
 # Charlie AI engineering handoff
 
+## December 2 — T412 audit-led correction before final review
+
+UNH T411 live trial shortened the note but retained overconfident pilot-savings and
+no-headwinds claims. Do not call it a quality pass. New recipe audit-led-editor-v3 runs
+draft -> evidence review -> correction using the actual findings -> final evidence
+review, bounded to four saved calls. No silent retries or acceptance. Completed matching
+v2 checkpoints may be copied into the new run only when source and approved context
+hashes match and every carried response is received; original run unchanged. UNH can
+therefore continue with correction/final-review calls only. New recipe freezes identity.
+No-issue/withdrawn audit statements remain private, not verified defects. Limits and
+checks remain visible; final semantic accuracy still requires investor review.
+26 investor tests, 30 consolidated tests, 87 Lab tests, 307 frontend tests, compile and
+build passed. Next: verify deployment, generate the authorized UNH correction from
+known saved stages and inspect actual final output. Preserve all older versions.
+
 ## December 2 — T411 concise investor-note generation and factual editing
 
 New requests freeze recipe concise-evidence-editor-v2 into state and deterministic

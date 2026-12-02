@@ -61,19 +61,19 @@ class NoteTests(unittest.TestCase):
  def test_revision_is_saved_and_audit_reads_revised_note(self):
   state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT),'parentPreviewId':'original'}
   revised=output();revised['blocks'][0]['text']='Demonstrated cost reduction; savings remain subject to reinvestment.'
-  ask=Mock(side_effect=[json.dumps(output()),json.dumps(revised),json.dumps({'findings':[]})])
+  ask=Mock(side_effect=[json.dumps(output()),json.dumps({'findings':[]}),json.dumps(revised),json.dumps({'findings':[]})])
   n.generate(SOURCE,state,ask,lambda s:None)
-  self.assertEqual(ask.call_count,3)
-  self.assertIn(revised['blocks'][0]['text'],ask.call_args_list[2].args[1])
+  self.assertEqual(ask.call_count,4)
+  self.assertIn(revised['blocks'][0]['text'],ask.call_args_list[3].args[1])
   self.assertIn(revised['blocks'][0]['text'],state['sections']['investor_note'])
   self.assertEqual(state['calls']['Investor Meeting Note']['result'],output())
-  n.generate(SOURCE,state,ask,lambda s:None);self.assertEqual(ask.call_count,3)
+  n.generate(SOURCE,state,ask,lambda s:None);self.assertEqual(ask.call_count,4)
  def test_uncertain_revision_never_repeats_draft_or_revision(self):
   state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT)}
-  ask=Mock(side_effect=[json.dumps(output()),TimeoutError()])
+  ask=Mock(side_effect=[json.dumps(output()),json.dumps({'findings':[]}),TimeoutError()])
   with self.assertRaises(TimeoutError):n.generate(SOURCE,state,ask,lambda s:None)
   with self.assertRaisesRegex(ValueError,'uncertain'):n.generate(SOURCE,state,ask,lambda s:None)
-  self.assertEqual(ask.call_count,2)
+  self.assertEqual(ask.call_count,3)
  def test_concise_limits_and_quotes_flagged_without_truncating(self):
   r=output();r['blocks'][0]['text']=' '.join(['word']*56)+' "ordinary filler" “quite well” \'very good\' "really well"'
   note,_,issues=n.render_note(r,SOURCE,CONTEXT,concise=True)
@@ -84,6 +84,25 @@ class NoteTests(unittest.TestCase):
   f={'kind':'unsupported','outputQuote':'Costs are falling','origin':'meeting','evidenceQuote':'savings will be reinvested','detail':'Attribution appears correct. No change needed.'}
   valid,invalid=n.validate_audit({'findings':[f]},'Costs are falling.',SOURCE,CONTEXT)
   self.assertEqual(valid,[]);self.assertEqual(invalid,[f])
+ def test_only_matching_complete_checkpoints_are_reused(self):
+  names=('Investor Meeting Note','Investor note factual and editorial revision','Investor note evidence review')
+  prior={'status':'needs_review','state':{'generationRecipe':n.PREVIOUS_RECIPE,'sourceHash':'src','investorContext':CONTEXT,'calls':{k:{'status':'received','result':{'saved':True}} for k in names}}}
+  carried=n.reusable_checkpoints(prior,'src',CONTEXT)
+  self.assertEqual(set(carried),set(names))
+  carried[names[0]]['result']['saved']=False
+  self.assertTrue(prior['state']['calls'][names[0]]['result']['saved'])
+  self.assertIsNone(n.reusable_checkpoints(prior,'different',CONTEXT))
+  self.assertIsNone(n.reusable_checkpoints(prior,'src',{**CONTEXT,'estimates':'changed'}))
+  prior['state']['calls'][names[2]]['status']='submitted'
+  self.assertIsNone(n.reusable_checkpoints(prior,'src',CONTEXT))
+ def test_carried_v2_calls_only_submit_correction_and_final_review(self):
+  calls={k:{'status':'received','result':v} for k,v in [('Investor Meeting Note',output()),('Investor note factual and editorial revision',output()),('Investor note evidence review',{'findings':[]})]}
+  state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT),'calls':calls}
+  ask=Mock(side_effect=[json.dumps(output()),json.dumps({'findings':[]})])
+  n.generate(SOURCE,state,ask,lambda s:None)
+  self.assertEqual(ask.call_count,2)
+  n.generate(SOURCE,state,ask,lambda s:None)
+  self.assertEqual(ask.call_count,2)
  def test_export_only_note(self):
   row={'output_mode':n.MODE,'state':{'sections':{'investor_note':'Approved context note'}}}
   self.assertIn('Investor Meeting Note',summary_lab.export_row(row)['summary'])
