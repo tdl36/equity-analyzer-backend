@@ -75,8 +75,7 @@ export function ConsolidatedNotes({
     active = row && ['queued', 'running'].includes(row.status),
     finished = row && ['complete', 'needs_review'].includes(row.status),
     issues = state.issues || [];
-  var calls = Object.values(state.calls || {}),
-    canResume = row?.status === 'failed' && calls.length > 0 && calls.every(c => c?.result != null);
+  var canResume = row?.can_resume === true;
   var stale = active && row.updated_at && Date.now() - Date.parse(row.updated_at) > 15 * 60 * 1000;
   async function requestAction(url, body, success) {
     var token = epoch.current;

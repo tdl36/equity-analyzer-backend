@@ -15,7 +15,7 @@ export function ConsolidatedNotes({summary,api,renderHtml,children}){
  useEffect(()=>{setFeedback(row?.feedback||'');},[row?.id]);
  useEffect(()=>{if(email){recipientRef.current?.focus();recipientRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'});}},[email?.key]);
  const state=row?.state||{},active=row&&['queued','running'].includes(row.status),finished=row&&['complete','needs_review'].includes(row.status),issues=state.issues||[];
- const calls=Object.values(state.calls||{}),canResume=row?.status==='failed'&&calls.length>0&&calls.every(c=>c?.result!=null);
+ const canResume=row?.can_resume===true;
  const stale=active&&row.updated_at&&Date.now()-Date.parse(row.updated_at)>15*60*1000;
  async function requestAction(url,body,success){const token=epoch.current;setBusy(true);setError('');setNotice('');try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(60000)});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed.');if(token===epoch.current){if(d.experiment)setRow(d.experiment);setNotice(success);}}catch(e){if(token===epoch.current)setError(e.message+' No automatic resubmission was made.');}finally{if(token===epoch.current)setBusy(false);}}
  function credentials(){try{return JSON.parse(localStorage.getItem('emailCredentials')||'null');}catch{return null;}}

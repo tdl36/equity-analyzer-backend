@@ -37,6 +37,10 @@ year-end exit expectation into realized revenue. Omit unresolved specifics from 
 record exact ambiguous wording privately. Competitor allegations are attributed claims,
 not facts. No external verification, invented market baseline or stock recommendation.
 Separate investment interpretation from statements. Never claim personal attendance.
+Do not infer an executive's job title from seniority, who answers, or an inventory
+label: use the person's name unless the role is explicitly supported by the original.
+Keep specifics explicitly described as off the record or "don't write this" ONLY in
+private_review, never in other views. Keep that sharing restriction visible privately.
 Return valid JSON only, without markdown fences. Markdown is allowed inside text values.'''
 
 INVENTORY = '''Read every source passage. Return {"exchanges":[{"id":"Q01",
@@ -75,8 +79,13 @@ def identity(summary_id, source):
 
 
 def parse(text):
-    text = re.sub(r'^```(?:json)?\s*|\s*```$', '', text.strip())
-    value = json.loads(text)
+    text = text.strip()
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        blocks = re.findall(r'```(?:json)?[ \t]*\r?\n(.*?)```', text, re.S | re.I)
+        if len(blocks) != 1: raise ValueError('Expected one unambiguous JSON block in the saved response.')
+        value = json.loads(blocks[0].strip())
     if not isinstance(value, dict): raise ValueError('Expected a structured object.')
     return value
 
@@ -118,7 +127,18 @@ def bind_inventory(value, source):
 
 def resumable(state):
     calls = (state or {}).get('calls') or {}
-    return bool(calls) and all(isinstance(call, dict) and call.get('result') is not None for call in calls.values())
+    if not calls: return False
+    for call in calls.values():
+        if not isinstance(call, dict): return False
+        if call.get('result') is not None: continue
+        if call.get('status') != 'received' or not isinstance(call.get('raw'), str): return False
+        try: parse(call['raw'])
+        except (ValueError, TypeError): return False
+    return True
+
+
+def can_resume(row):
+    return row.get('status') == 'failed' and not row.get('archived_at') and resumable(row.get('state'))
 
 
 def editorial_issues(sections, broker_names=()):
@@ -168,6 +188,10 @@ def generate(source, state, ask, save, baseline=None):
         calls=state['calls']
         if name in calls:
             if calls[name].get('result') is not None: return calls[name]['result']
+            if calls[name].get('status') == 'received' and isinstance(calls[name].get('raw'), str):
+                result = parse(calls[name]['raw'])
+                calls[name]['result'] = result; save(state)
+                return result
             raise ValueError('An earlier '+name+' call has an uncertain outcome. No automatic resubmission.')
         calls[name]={'status':'submitted'};state['progress']=name;save(state)
         raw=ask(RULES,prompt,tokens)

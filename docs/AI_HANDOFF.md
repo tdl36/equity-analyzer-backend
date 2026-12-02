@@ -1,5 +1,30 @@
 # Charlie AI engineering handoff
 
+## December 2 — T407 saved JSON recovery, no repeated model call
+
+T406 verified at Render 25a91aac78cbd090b69580b1ab41baf09f47b7f9 and Cloudflare
+4004b2b0-d8ba-4b30-8c31-6731e392f759 (hosted bytes match). UNH safely resumed
+from its saved first response. Coverage review then completed and was saved, but
+parser rejected explanatory prose before its JSON fence. No paid call repeated.
+The saved review has 33 questions/42 facts, valid exact anchors after one case binding,
+and no removed question anchors. It corrected peer-vs-UNH cash-flow attribution,
+flagged an off-record headcount caveat and refined the AI investment interpretation.
+Manual inspection also found an unsupported CEO title in its inventory; source only
+says "in the seat". Do not mistake the inventory for verified notes.
+
+Parser now accepts exactly one valid fenced JSON object with a preamble, rejects
+multiple blocks, and can resume from known received raw responses by parsing them
+without another model request. Server exposes safe-resume status; uncertain/unparseable
+or archived jobs remain blocked. Writing instructions explicitly forbid inferred roles
+and keep off-record specifics only in the private source-review appendix. No generated
+note text has been manually edited. UNH is paused at saved review; no output views yet.
+
+Validation: 30 focused tests, relevant Lab suite, frontend suite/build. Next verify
+T407, resume UNH once from saved responses, compare actual drafts with source/baseline.
+CP still has uncertain first-call outcome and must not be repeated. Existing defaults
+remain unchanged. Private snapshots: cp-consolidation-pilot/live-unh.json and
+unh-reviewed-inventory.json. Exact-revision/byte checks are required before resuming.
+
 ## December 2 — UNH saved inventory; T406 exact anchor binding and safe resume
 
 T405 verified: Render afd8aa5ee75427159e7e17752890365344329e49; Cloudflare

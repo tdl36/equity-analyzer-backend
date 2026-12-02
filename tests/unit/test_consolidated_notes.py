@@ -77,6 +77,15 @@ class ConsolidationTests(unittest.TestCase):
   self.assertEqual(c.bind_inventory(inv,'Revenue rose twice. revenue rose again.'),[])
  def test_meeting_assessment_obeys_editorial_policy(self):
   self.assertTrue(c.editorial_issues({'meeting_assessment':'The garbled transcript says speaker 1.'}))
+ def test_single_json_block_with_preamble(self):
+  self.assertEqual(c.parse('Explanation\n```json\n{"issues":[]}\n```'),{'issues':[]})
+  with self.assertRaises(ValueError):c.parse('```json\n{}\n```\n```json\n{}\n```')
+ def test_received_raw_is_reused_without_model_resubmission(self):
+  data=responses();state={'calls':{'Source inventory':{'status':'received','raw':'Saved text\n```json\n'+json.dumps(data[0])+'\n```'}}}
+  state,ask=self.run_case(data[1:],state);self.assertEqual(ask.call_count,6)
+ def test_unparseable_received_raw_cannot_resume(self):
+  self.assertFalse(c.resumable({'calls':{'x':{'status':'received','raw':'incomplete'}}}))
+  self.assertFalse(c.can_resume({'status':'failed','archived_at':'yesterday','state':{'calls':{'x':{'result':{}}}}}))
  def test_review_cannot_silently_drop_question(self):
   data=responses();data[1]['corrected_inventory']['exchanges']=[]
   with self.assertRaisesRegex(ValueError,'Reviewed source inventory'):self.run_case(data)
