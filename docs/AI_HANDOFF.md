@@ -1,5 +1,17 @@
 # Charlie AI engineering handoff
 
+## December 2 — T409 note-first review presentation
+
+Investor Meeting Note now precedes supporting-note status. Replaced repeated issue
+counts/model label with a short draft-review status. The automatic audit is collapsed
+below the notes and grouped under readable section names; structured observations
+render as prose, not Python dictionaries. No claim that 50 observations are verified
+errors. Raw checks remain in the private source record; no source/output edits or paid
+calls. Existing Q&A and Meeting Assessment remain available.
+
+307 frontend tests and production build passed. Synthetic browser verified note-first
+order, collapsed audit and per-section disclosure. Next verify T409 hosted assets.
+
 ## December 2 — T408 investor meeting note with frozen approved context
 
 Adds investor_meeting_note.py and the Investor Meeting Note panel inside the existing

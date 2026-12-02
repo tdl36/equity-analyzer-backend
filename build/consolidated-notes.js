@@ -187,7 +187,11 @@ export function ConsolidatedNotes({
     className: "text-xl font-semibold"
   }, "Consolidated Notes ", /*#__PURE__*/React.createElement("span", {
     className: "text-sm"
-  }, "Preview")), /*#__PURE__*/React.createElement("p", null, "All twelve views are included. Existing outputs and automatic folder processing stay unchanged. Meeting Assessment evaluates the meeting itself and is private unless you explicitly share it."), !loaded && !error && /*#__PURE__*/React.createElement("p", {
+  }, "Preview")), /*#__PURE__*/React.createElement("p", null, "Start with the Investor Meeting Note. Supporting notes, complete Q&A and the private Meeting Assessment follow."), /*#__PURE__*/React.createElement(InvestorMeetingNote, {
+    summary: summary,
+    api: api,
+    renderHtml: renderHtml
+  }), !loaded && !error && /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, "Loading saved preview\u2026"), loaded && !row && /*#__PURE__*/React.createElement("div", {
     className: "my-4"
@@ -196,7 +200,7 @@ export function ConsolidatedNotes({
     onClick: () => requestAction(path, {}, 'Preview requested. Saved status will update here.')
   }, busy ? 'Starting…' : 'Generate consolidated preview')), row && /*#__PURE__*/React.createElement("p", {
     role: "status"
-  }, state.progress || row.status, " \xB7 ", row.model || 'Saved model', " ", active && /*#__PURE__*/React.createElement("button", {
+  }, active ? state.progress || 'Preparing supporting notes…' : 'Saved supporting notes', " ", active && /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: () => requestAction(`${base}/${row.id}/stop`, {}, 'Stop requested; received stages are preserved.')
   }, "Stop")), stale && /*#__PURE__*/React.createElement("p", {
@@ -206,11 +210,9 @@ export function ConsolidatedNotes({
   }, row.error), canResume && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", null, "Every submitted response is saved. Resume reuses them and may spend credits only on stages not yet submitted."), /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: () => requestAction(`${base}/${row.id}/retry`, {}, 'Resume requested using saved responses.')
-  }, "Resume saved stages")), finished && /*#__PURE__*/React.createElement("p", null, issues.length ? `${issues.length} issues need review. Drafts below are not validated replacements.` : 'Ready for your review. Automated checks are not proof of completeness or factual accuracy.'), issues.length > 0 && /*#__PURE__*/React.createElement("details", {
-    open: true
-  }, /*#__PURE__*/React.createElement("summary", null, "Coverage and quality issues (", issues.length, ")"), /*#__PURE__*/React.createElement("ul", null, issues.map((x, i) => /*#__PURE__*/React.createElement("li", {
-    key: i
-  }, String(x))))), email && /*#__PURE__*/React.createElement("form", {
+  }, "Resume saved stages")), finished && /*#__PURE__*/React.createElement("p", null, issues.length ? 'Drafts need review before sharing.' : 'Drafts ready for your review.', " ", issues.length > 0 && /*#__PURE__*/React.createElement("a", {
+    href: "#supporting-note-review"
+  }, "See review details below")), email && /*#__PURE__*/React.createElement("form", {
     className: "preview-email",
     onSubmit: e => {
       e.preventDefault();
@@ -245,11 +247,7 @@ export function ConsolidatedNotes({
   }, "Send email"), " ", /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => setEmail(null)
-  }, "Cancel"))), /*#__PURE__*/React.createElement(InvestorMeetingNote, {
-    summary: summary,
-    api: api,
-    renderHtml: renderHtml
-  }), row && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+  }, "Cancel"))), row && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: "preview-bar"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => setOpen(Object.fromEntries(views.map(([k]) => [k, true])))
@@ -291,6 +289,27 @@ export function ConsolidatedNotes({
   }) : /*#__PURE__*/React.createElement("p", {
     className: "p-4"
   }, "Waiting for this view. It is included in generation."))), /*#__PURE__*/React.createElement("details", {
+    id: "supporting-note-review",
+    className: "preview-section"
+  }, /*#__PURE__*/React.createElement("summary", null, "Review details \xB7 Private"), /*#__PURE__*/React.createElement("div", {
+    className: "p-4"
+  }, /*#__PURE__*/React.createElement("p", null, "Automated observations, not a verified error count. Some observations may be incorrect or simply confirm what the notes say. They do not change your notes."), views.map(([key, label]) => {
+    var checks = issues.filter(x => typeof x === 'string' && x.startsWith(key + ':')).map(x => x.slice(key.length + 1).trim());
+    var observations = (state.audit?.issues || []).filter(x => x.section === key && typeof x.detail === 'string');
+    if (!checks.length && !observations.length) return null;
+    return /*#__PURE__*/React.createElement("details", {
+      key: key,
+      className: "preview-section"
+    }, /*#__PURE__*/React.createElement("summary", null, label), /*#__PURE__*/React.createElement("div", {
+      className: "p-4"
+    }, checks.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, "Formatting and number checks"), /*#__PURE__*/React.createElement("ul", null, checks.map((x, i) => /*#__PURE__*/React.createElement("li", {
+      key: i
+    }, x)))), observations.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, "Model review observations"), /*#__PURE__*/React.createElement("ul", null, observations.map((x, i) => /*#__PURE__*/React.createElement("li", {
+      key: i
+    }, x.detail))))));
+  }), issues.filter(x => typeof x === 'string' && !x.startsWith('Source review:') && !views.some(([k]) => x.startsWith(k + ':'))).map((x, i) => /*#__PURE__*/React.createElement("p", {
+    key: i
+  }, x)))), /*#__PURE__*/React.createElement("details", {
     className: "preview-section"
   }, /*#__PURE__*/React.createElement("summary", null, "Original source and coverage record \xB7 Private"), /*#__PURE__*/React.createElement("div", {
     className: "preview-document"
@@ -298,7 +317,8 @@ export function ConsolidatedNotes({
     inventory: state.inventory,
     inventoryReview: state.inventoryReview,
     anchorBindings: state.anchorBindings,
-    audit: state.audit
+    audit: state.audit,
+    checks: state.issues
   }, null, 2)), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Original source \u2014 unchanged"), /*#__PURE__*/React.createElement("pre", null, row.source || 'Original loads with the next saved-status refresh.')))), /*#__PURE__*/React.createElement("label", null, "Review feedback", /*#__PURE__*/React.createElement("textarea", {
     rows: 4,
     value: feedback,
