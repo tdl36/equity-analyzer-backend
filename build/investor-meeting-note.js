@@ -33,6 +33,13 @@ export function InvestorMeetingNote({
     generation.current++;
     edited.current = false;
     setData(null);
+    setForm({
+      ticker: '',
+      asOf: '',
+      estimates: '',
+      conclusion: '',
+      benchmarkNote: ''
+    });
     setLive(null);
     setDirty(false);
     setConfirmed(false);
