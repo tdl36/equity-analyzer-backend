@@ -1,5 +1,14 @@
 # Charlie AI engineering handoff
 
+## December 2 — T413 retain corrected drafts with omitted evidence references
+
+Known received UNH correction omitted some reference lists. Empty lists now preserve
+that draft with explicit unverified claim status and needs-review issues; no invented
+anchors, inherited proof or raw-response mutation. Malformed lists still fail. Resume
+the saved job only after deployment to run the not-yet-submitted final audit, never
+repeat the correction. 27 investor, 30 consolidated, 87 Lab and 307 frontend tests,
+compile and production build passed. No investor acceptance or thesis mutation.
+
 ## December 2 — T412 audit-led correction before final review
 
 UNH T411 live trial shortened the note but retained overconfident pilot-savings and

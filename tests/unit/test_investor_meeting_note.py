@@ -34,6 +34,13 @@ class NoteTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'approved context'):n.render_note(r,SOURCE,CONTEXT)
   r['blocks'][0]['references']=[{'origin':'C1','quote':CONTEXT['estimates']}]
   n.render_note(r,SOURCE,CONTEXT)
+ def test_missing_reference_list_preserves_unverified_draft(self):
+  r=output();r['blocks'][0]['references']=[]
+  note,ledger,issues=n.render_note(r,SOURCE,CONTEXT)
+  self.assertIn('Costs are falling',note)
+  self.assertEqual(ledger[0]['evidenceStatus'],'unverified_references')
+  self.assertTrue(any('references missing' in i for i in issues))
+  self.assertEqual(r['blocks'][0]['references'],[])
  def test_missing_ranked_conclusion_rejected(self):
   r=output();r['blocks'][0]['group']='detail'
   with self.assertRaises(ValueError):n.render_note(r,SOURCE,CONTEXT)
