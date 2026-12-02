@@ -46,7 +46,7 @@ export function SummaryHeaderActions({
     className: "summary-header-actions",
     onClick: e => e.stopPropagation(),
     onKeyDown: e => e.stopPropagation()
-  }, /*#__PURE__*/React.createElement("style", null, `.summary-header-actions{display:inline-flex;gap:4px;flex-shrink:0;margin-left:auto}.summary-header-actions button{display:inline-flex!important;align-items:center;justify-content:center;min-width:36px;min-height:36px!important;padding:8px!important;border-radius:6px!important;cursor:pointer}.summary-header-actions svg{width:17px;height:17px}.summary-header-actions .header-copy{background:rgba(148,163,184,.15)!important}.summary-header-actions .header-email{background:rgba(234,179,8,.25)!important}.summary-header-actions .header-save{background:rgba(34,197,94,.2)!important}.summary-header-actions button:focus-visible{outline:2px solid currentColor;outline-offset:2px}@media(max-width:600px){.summary-header-actions button{min-width:44px;min-height:44px!important}}`), [['copy', 'Copy', onCopy], ['email', 'Email', onEmail], ['options', 'Email with Options', onOptions], ['save', 'Save to iCloud', onSave]].map(([key, name, action]) => /*#__PURE__*/React.createElement("button", {
+  }, /*#__PURE__*/React.createElement("style", null, `.summary-header-actions{display:inline-flex;flex-wrap:wrap;gap:5px;margin-left:auto}.summary-header-actions button{display:inline-flex!important;gap:6px;align-items:center;justify-content:center;min-height:36px!important;padding:7px 10px!important;border:1px solid #d7d9d5!important;border-radius:6px!important;background:#fff!important;color:#000!important;font:13px Calibri,Carlito,Arial,sans-serif!important;cursor:pointer}.summary-header-actions button:hover:not(:disabled){background:#eaece6!important}.summary-header-actions button:disabled{opacity:.45;cursor:default}.summary-header-actions svg{width:15px;height:15px;flex-shrink:0}.summary-header-actions button:focus-visible{outline:2px solid #000;outline-offset:2px}@media(max-width:650px){.summary-header-actions button{min-height:44px!important;flex:1 1 auto}}`), [['copy', 'Copy', onCopy], ['email', 'Email', onEmail], ['options', 'Email with Options', onOptions], ['save', 'Save to iCloud', onSave]].map(([key, name, action]) => /*#__PURE__*/React.createElement("button", {
     key: key,
     type: "button",
     className: `header-${key}`,
@@ -60,5 +60,5 @@ export function SummaryHeaderActions({
     stroke: "currentColor",
     strokeWidth: "1.8",
     "aria-hidden": "true"
-  }, paths[key]))));
+  }, paths[key]), /*#__PURE__*/React.createElement("span", null, name))));
 }

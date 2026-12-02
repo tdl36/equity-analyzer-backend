@@ -1,5 +1,22 @@
 # Charlie AI engineering handoff
 
+## December 2 — T414 meeting reader and model-routing audit
+
+Unified meeting-output cards across Summaries, Summary Lab and consolidated preview;
+black Calibri note text, neutral headers, readable spacing/tables, labeled shared
+header actions and responsive wrapping. Added section navigation in Lab/consolidated
+that opens/focuses a section without changing the route. Existing outputs, private
+review, complete Q&A and separate Meeting Assessment retained. No model generation,
+email or acceptance performed. Model-routing audit:
+`docs/charlie-model-routing-review-2026-12-02.md`. Highest-priority follow-up: obsolete
+Gemini validation/audio routing and image default, legacy ambiguous retry exposure,
+per-stage model/usage identity, then benchmark premium synthesis vs cheaper bounded
+checks. No model defaults changed; production overrides unverified (unauthenticated
+models endpoint returned 401). 307 frontend tests and production build passed;
+synthetic rendered Lab/consolidated checks at desktop/mobile verified navigation,
+collapse, header controls and overflow. These are not live generation or export proof.
+Release pending exact-revision verification; record verification after push/deploy.
+
 ## December 2 — T413 retain corrected drafts with omitted evidence references
 
 Known received UNH correction omitted some reference lists. Empty lists now preserve

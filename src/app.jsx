@@ -105,7 +105,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-02T413';
+        const BUILD_VERSION = '2026-12-02T414';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -19254,7 +19254,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                     Read-only (no inline edit) since the audit/edit tier is Key Takeaways.
                                                     Renders only when populated (older audio summaries pre-Brief have empty string). */}
                                                 {currentSummary.brief && (
-                                                    <div className="bg-white/[0.07] backdrop-blur-lg rounded-xl border border-cyan-500/30 overflow-hidden">
+                                                    <div className="meeting-output-card bg-white/[0.07] backdrop-blur-lg rounded-xl border border-cyan-500/30 overflow-hidden">
                                                         <div className="bg-cyan-500/15 backdrop-blur-lg border-b border-cyan-400/20 px-4 py-3 flex items-center gap-2">
                                                             <button
                                                                 onClick={() => setBriefExpanded(!briefExpanded)}
@@ -19330,7 +19330,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                 )}
 
                                                 {/* KEY TAKEAWAYS Section - Collapsible */}
-                                                <div className="bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
+                                                <div className="meeting-output-card bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
                                                     <div className="bg-amber-500/15 backdrop-blur-lg border-b border-amber-400/20 px-4 py-3 flex items-center gap-2">
                                                         <button
                                                             onClick={() => setTakeawaysExpanded(!takeawaysExpanded)}
@@ -19447,7 +19447,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
 
                                                 {/* MEETING SUMMARY Section - Collapsible (narrative topic-grouped summary) */}
                                                 {currentSummary.meetingSummary && (
-                                                <div className="bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
+                                                <div className="meeting-output-card bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
                                                     <div className="bg-sky-500/15 backdrop-blur-lg border-b border-sky-400/20 px-4 py-3 flex items-center gap-2">
                                                         <button
                                                             onClick={() => setMeetingSummaryExpanded(!meetingSummaryExpanded)}
@@ -19499,7 +19499,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                 )}
 
                                                 {(currentSummary.meetingNotes || currentSummary.rawNotes) && (
-                                                <div className="bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
+                                                <div className="meeting-output-card bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
                                                     <div className="bg-sky-500/15 backdrop-blur-lg border-b border-sky-400/20 px-4 py-3 flex flex-wrap items-center gap-2">
                                                         <button onClick={() => setMeetingNotesExpanded(!meetingNotesExpanded)} aria-expanded={meetingNotesExpanded} className="flex items-center gap-2 hover:opacity-80 transition-opacity flex-1 min-w-0">
                                                             <span className="text-lg flex-shrink-0">📝</span><h3 className="font-semibold text-sky-400">Meeting Notes</h3>
@@ -19518,7 +19518,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                 {currentSummary.id&&<WorkingQA key={currentSummary.id} api={API_URL} kind="summary" parentId={currentSummary.id} renderHtml={sanitizeHtml} expanded={workingQAExpanded} onExpandedChange={setWorkingQAExpanded}/>}
 
                                                 {/* FOLLOW-UP QUESTIONS Section - Collapsible */}
-                                                <div className="bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
+                                                <div className="meeting-output-card bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
                                                     <div className="bg-amber-500/15 backdrop-blur-lg border-b border-amber-400/20 px-4 py-3 flex items-center gap-2">
                                                         <button
                                                             onClick={() => setQuestionsExpanded(!questionsExpanded)}
@@ -19635,7 +19635,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
 
                                                 {/* CLAUDE'S ASSESSMENT Section - Collapsible */}
                                                 {currentSummary.assessment && (
-                                                <div className="bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
+                                                <div className="meeting-output-card bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
                                                     <div className="bg-rose-500/15 backdrop-blur-lg border-b border-rose-400/20 px-4 py-3 flex items-center gap-2">
                                                         <button
                                                             onClick={() => setAssessmentExpanded(!assessmentExpanded)}
@@ -19756,7 +19756,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                     input panel. Content is markdown (◆ headers, PM 시사점 + 화자
                                                     인용 sections); rendered via renderMarkdown to preserve nuance. */}
                                                 {currentSummary.koreanTakeaways && (
-                                                    <div className="bg-white/[0.07] backdrop-blur-lg rounded-xl border border-indigo-500/30 overflow-hidden">
+                                                    <div className="meeting-output-card bg-white/[0.07] backdrop-blur-lg rounded-xl border border-indigo-500/30 overflow-hidden">
                                                         <div className="bg-indigo-500/15 backdrop-blur-lg border-b border-indigo-400/20 px-4 py-3 flex items-center gap-2">
                                                             <button
                                                                 onClick={() => setKoreanExpanded(!koreanExpanded)}
@@ -19830,7 +19830,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
 
                                                 {/* FULL TRANSCRIPT Section - Only for audio summaries */}
                                                 {currentSummary.sourceType === 'audio' && currentSummary.rawNotes && (
-                                                    <div className="bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
+                                                    <div className="meeting-output-card bg-white/[0.07] backdrop-blur-lg rounded-xl border border-white/10 overflow-hidden">
                                                         <div className="bg-purple-500/15 backdrop-blur-lg border-b border-purple-400/20 px-4 py-3 flex items-center gap-2">
                                                             <button
                                                                 onClick={() => setTranscriptExpanded(!transcriptExpanded)}

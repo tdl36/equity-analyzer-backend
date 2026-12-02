@@ -1,3 +1,4 @@
+import { MeetingReaderStyle, ReadingIndex } from './meeting-reader';
 import { InvestorMeetingNote } from './investor-meeting-note';
 import React, { useEffect, useRef, useState } from 'react';
 import { SummaryHeaderActions } from './summary-header-actions';
@@ -170,8 +171,8 @@ export function ConsolidatedNotes({
     }
   }
   return /*#__PURE__*/React.createElement("div", {
-    className: "consolidated-preview"
-  }, /*#__PURE__*/React.createElement("style", null, `.consolidated-preview .preview-bar{display:flex;flex-wrap:wrap;gap:8px;padding:16px 0}.consolidated-preview button,.consolidated-preview input,.consolidated-preview textarea{font:inherit}.consolidated-preview button{min-height:40px;padding:8px 12px;border:1px solid #777;border-radius:7px}.consolidated-preview button[aria-pressed=true]{background:#ede9db;color:#111;border-color:#b8ad8b}.consolidated-preview button:disabled{opacity:.5}.consolidated-preview button:focus-visible,.consolidated-preview summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}.consolidated-preview .preview-section{border:1px solid #777;border-radius:10px;overflow:hidden;margin:14px 0}.consolidated-preview .preview-section>summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(148,163,184,.12);padding:12px 16px;cursor:pointer;list-style:none}.consolidated-preview .preview-section>summary::-webkit-details-marker{display:none}.consolidated-preview .preview-chevron{transition:transform .15s}.consolidated-preview .preview-section[open]>summary .preview-chevron{transform:rotate(90deg)}.consolidated-preview .preview-document{background:#fff;color:#000;font:16px/1.6 Calibri,Carlito,sans-serif;padding:24px;overflow-wrap:anywhere}.preview-document *{color:#000;font-family:Calibri,Carlito,sans-serif}.preview-document h1,.preview-document h2,.preview-document h3{font-weight:700;margin:18px 0 8px}.preview-document p{margin:0 0 12px}.preview-document ul,.preview-document ol{padding-left:24px;margin:10px 0}.preview-document table{display:block;max-width:100%;overflow:auto}.consolidated-preview .preview-email{padding:16px;border:1px solid #777;margin:12px 0;display:grid;gap:12px}.preview-email input,.consolidated-preview textarea{background:#fff;color:#000;width:100%;padding:10px;border:1px solid #777}.preview-email input[type=checkbox]{width:auto}.consolidated-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:600px){.consolidated-preview .preview-document{padding:16px}.consolidated-preview button{min-height:44px}}`), /*#__PURE__*/React.createElement("div", {
+    className: "consolidated-preview meeting-reader"
+  }, /*#__PURE__*/React.createElement("style", null, `.consolidated-preview .preview-bar{display:flex;flex-wrap:wrap;gap:8px;padding:16px 0}.consolidated-preview button,.consolidated-preview input,.consolidated-preview textarea{font:inherit}.consolidated-preview button{min-height:40px;padding:8px 12px;border:1px solid #777;border-radius:7px}.consolidated-preview button[aria-pressed=true]{background:#ede9db;color:#111;border-color:#b8ad8b}.consolidated-preview button:disabled{opacity:.5}.consolidated-preview button:focus-visible,.consolidated-preview summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}.consolidated-preview .preview-section{border:1px solid #777;border-radius:10px;overflow:hidden;margin:14px 0}.consolidated-preview .preview-section>summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(148,163,184,.12);padding:12px 16px;cursor:pointer;list-style:none}.consolidated-preview .preview-section>summary::-webkit-details-marker{display:none}.consolidated-preview .preview-chevron{transition:transform .15s}.consolidated-preview .preview-section[open]>summary .preview-chevron{transform:rotate(90deg)}.consolidated-preview .preview-document{background:#fff;color:#000;font:16px/1.6 Calibri,Carlito,sans-serif;padding:24px;overflow-wrap:anywhere}.preview-document *{color:#000;font-family:Calibri,Carlito,sans-serif}.preview-document h1,.preview-document h2,.preview-document h3{font-weight:700;margin:18px 0 8px}.preview-document p{margin:0 0 12px}.preview-document ul,.preview-document ol{padding-left:24px;margin:10px 0}.preview-document table{display:block;max-width:100%;overflow:auto}.consolidated-preview .preview-email{padding:16px;border:1px solid #777;margin:12px 0;display:grid;gap:12px}.preview-email input,.consolidated-preview textarea{background:#fff;color:#000;width:100%;padding:10px;border:1px solid #777}.preview-email input[type=checkbox]{width:auto}.consolidated-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:600px){.consolidated-preview .preview-document{padding:16px}.consolidated-preview button{min-height:44px}}`), /*#__PURE__*/React.createElement(MeetingReaderStyle, null), /*#__PURE__*/React.createElement("div", {
     className: "preview-bar",
     role: "group",
     "aria-label": "Meeting output version"
@@ -255,8 +256,15 @@ export function ConsolidatedNotes({
     onClick: () => setOpen(Object.fromEntries(views.map(([k]) => [k, false])))
   }, "Collapse all"), /*#__PURE__*/React.createElement("a", {
     href: "#view=summarylab"
-  }, "Existing Summary Lab results")), views.map(([key, label]) => /*#__PURE__*/React.createElement("details", {
+  }, "Existing Summary Lab results")), /*#__PURE__*/React.createElement(ReadingIndex, {
+    items: views,
+    onSelect: key => setOpen(prev => ({
+      ...prev,
+      [key]: true
+    }))
+  }), views.map(([key, label]) => /*#__PURE__*/React.createElement("details", {
     key: key,
+    "data-note-section": key,
     className: "preview-section",
     open: open[key] ?? true,
     onToggle: e => {
