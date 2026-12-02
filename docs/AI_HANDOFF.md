@@ -1,5 +1,16 @@
 # Charlie AI engineering handoff
 
+## December 2 — T415 final reader contrast and model-audit checks
+
+Follow-up keeps inline email editors and raw source panes readable on the new paper
+surface. Frontend release markers bumped together to T415 so clients refresh after
+T414. Production authenticated model read confirmed Opus 4.6 research picker default,
+Sonnet 5.5 recap and direct analysis; other runtime overrides remain unverified.
+307 frontend and 24 model-policy/registry tests pass; production build passed.
+No paid evaluation, generated-content change or model-default migration. Exact hosted
+asset/backend verification to follow deployment. See December 2 model-routing review
+for the prioritized lifecycle, retry, per-stage usage and quality-evaluation backlog.
+
 ## December 2 — T414 meeting reader and model-routing audit
 
 Unified meeting-output cards across Summaries, Summary Lab and consolidated preview;
