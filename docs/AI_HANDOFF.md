@@ -1,5 +1,47 @@
 # Charlie AI engineering handoff
 
+## December 2 — T407 verified; unedited UNH trial completed, NOT accepted
+
+Production code verified at 6617a469e923cd5e56cc99e07ff8849cd8c236d7 (Render
+health); Cloudflare 515b4c48-ffb9-41f0-bc8e-38e6d35a21b2, hosted app/service-worker
+bytes match local T407. Latest validation: 30 focused, 87 Summary Lab and 307
+frontend tests passed; required build passed. Fixed route-test Thread fixture prevents
+background worker exceptions/interpreter shutdown. Full 1,927 backend pass preceded
+the later recovery changes; it was not rerun after T407.
+
+UNH preview d04a7042-6e0c-511e-8363-7fc687a612e1 finished 19:56:53 UTC,
+status needs_review, all 12 views and 33 ordered Q&A groups saved, 42 inventory facts.
+Seven stages have saved responses; completed responses reused during recovery with
+no repeated calls. 50 automated review entries are NOT 50 verified defects: audit
+includes positive observations, numeric false positives, and hallucinated allegations
+that all three Q&A views contain an off-record headcount figure. Actual Q32 in all
+three styles omits that figure. Follow-up Questions and Meeting Assessment DO leak it.
+
+Independent inspection confirms: unsupported CEO title, inferred membership units,
+ambiguous Medicaid/peer figures resolved as precise numbers, invented three-year
+CapEx total, incorrect AI/non-AI allocation in Meeting Notes, excessive quotes,
+overlong Expanded Brief (960 vs 400–650 words) without requested bullet structure,
+and assessment duplication in Investor Takeaways. Quick Take omits Insight from
+the segments not ahead of plan. Original source, old notes and unedited drafts preserved.
+Concise/detailed/working Q&A are 4,842/7,478/3,702 words; IDs/order match inventory,
+not proof that inventory segmented every independently re-asked followup correctly.
+Q27 retains both specialty and distribution asks in one grouped exchange.
+Final audit reports all facts covered but is not independent verification.
+
+Live UI verified: Summaries > UNH CFO Lunch 102626 > Consolidated Notes — Preview;
+all 12 headers collapse and retain actions. Existing Outputs remains the default.
+CP first call 8207cfb2-63d3-50f4-b8d5-f168eed3805d remains ambiguous with no saved
+response: DO NOT retry. CP unattended validation is still absent. No additional paid
+runs authorized by this checkpoint. No automatic folder-workflow switch.
+
+Next: tighten evidence checks to require matching claim/unit/period/attribution,
+enforce format and off-record isolation, and verify audit allegations against actual
+output spans. Do not blindly bump VERSION and lose access to current preview.
+Keep shared coverage views and objective Meeting Assessment; do not promote defaults
+until unedited validation passes. Private evidence and independent findings:
+~/.codex/private/cp-consolidation-pilot/live-unh.json and UNH-unedited-review.txt.
+No investor acceptance, no thesis changes, no emails sent.
+
 ## December 2 — T407 saved JSON recovery, no repeated model call
 
 T406 verified at Render 25a91aac78cbd090b69580b1ab41baf09f47b7f9 and Cloudflare
