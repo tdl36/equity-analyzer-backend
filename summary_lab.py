@@ -1096,6 +1096,30 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         threading.Thread(target=run,args=(jid,key),daemon=True).start()
         return jsonify(id=jid),202
 
+    @bp.post('/api/summary-lab/<jid>/revise-controlled')
+    def revise_controlled(jid):
+        import meeting_revision
+        ensure(); body=request.get_json(silent=True) or {}; key=provider_credentials.get('anthropic')
+        if not isinstance(key,str) or not key.strip(): return jsonify(error='Add a research API key in Settings.'),400
+        with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s FOR UPDATE',(jid,))
+            existing=cur.fetchone()
+            if not existing: return jsonify(error='Experiment not found.'),404
+            state=existing.get('state') or {}
+            if state.get('workflowProfile') != controlled_meeting.PROFILE:
+                return jsonify(error='Choose a controlled meeting package.'),400
+            # Same frozen request is idempotent, including while its worker runs.
+            r=state.get('revision',{})
+            if r and r.get('findings')==str(body.get('findings','')).strip() and r.get('meetingMetadata')==str(body.get('meetingMetadata','')).strip():
+                return jsonify(id=jid,status=existing['status'],reused=True),200
+            if existing.get('status') not in ('failed','complete','needs_review','cancelled') or existing.get('archived_at'):
+                return jsonify(error='Wait for the current package to stop before revising.'),409
+            try: meeting_revision.prepare(state,existing['source'],body)
+            except ValueError as exc: return jsonify(error=str(exc)),409
+            cur.execute("UPDATE summary_lab_experiments SET state=%s::jsonb,status='queued',error=NULL,cancel_requested=FALSE,updated_at=NOW() WHERE id=%s",(json.dumps(state),jid))
+        threading.Thread(target=run,args=(jid,key),daemon=True).start()
+        return jsonify(id=jid),202
+
     @bp.post('/api/summary-lab/<jid>/feedback')
     def feedback(jid):
         ensure(); value=(request.get_json(silent=True) or {}).get('feedback','')

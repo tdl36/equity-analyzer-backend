@@ -1,5 +1,30 @@
 # Charlie AI engineering handoff
 
+## December 3 — T425 explicit controlled revision and participant attribution
+
+Adds a source-bound `revise-controlled` action to the existing Lab worker. Explicit
+review findings/confirmed meeting metadata are frozen under a revision identity;
+duplicate requests reuse it, live/ambiguous jobs cannot start a revision. Original
+sections/Q&A are snapshotted and original provider receipts remain immutable. Separate
+saved calls revise reader/assessment sections and every Q&A exchange in bounded batches,
+then audit only new section keys. Missing exchanges prevent publication. No original,
+legacy Summary or approved thesis write. Prior investor note remains only in history
+until a new one is produced, preventing a stale note from masquerading as revised.
+
+Claim schema distinguishes meeting_participant from owner-approved investor context.
+Participant claims require meeting evidence and are excluded from the shareable writer;
+C1/C2/C3 approval rules remain enforced. Revised extraction uses original evidence and
+saved claims as a correction target, never as authority. Instructions now reject
+invented denominators, hypothetical company facts, guaranteed annual margin framing,
+wrong comparison years and unqualified political timing. New automatic supporting
+prompts also retain explicit nonanswers and genuinely shortened Q&A.
+
+Deployment and authorized HUM revision pending. Private frozen request:
+`/Users/tonydlee/.codex/private/hum-review-20261203/revision-request.json`.
+After deployment, submit once, preserve receipts/source/legacy, follow to terminal and
+compare against both old and first controlled outputs. No investor acceptance inferred
+from tests or model audits. Do not deploy while that run is active.
+
 ## December 3 — T424 verified; HUM comparison completed, investor note blocked
 
 T424 frontend assets and backend source revision

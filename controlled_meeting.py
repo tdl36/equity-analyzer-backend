@@ -25,6 +25,9 @@ def generate(source, state, ask, save, baseline=None):
         state['supportingIssues'] = list(state.get('issues', []))
         state['supportingComplete'] = True
         save(state)
+    if state.get('revision'):
+        import meeting_revision
+        meeting_revision.revise(source, state, ask, save)
     # Same flat call journal: an ambiguous call in either phase blocks resubmission.
     if not state.get('investorComplete'):
         note.generate(source, state, ask, save, baseline)
@@ -32,6 +35,8 @@ def generate(source, state, ask, save, baseline=None):
         state['investorComplete'] = True
         save(state)
     state['issues'] = state.get('supportingIssues', []) + state.get('investorIssues', [])
+    if state.get('revision'):
+        state['revisionComplete'] = True
     state['completedSections'] = list(state['sections'])
     state['reviewStatus'] = 'needs_review' if state['issues'] or not state['sections'].get('investor_note') else 'ready_for_review'
     state['progress'] = ('Supporting notes saved; Investor Meeting Note withheld for evidence review'

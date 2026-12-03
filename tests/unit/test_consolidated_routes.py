@@ -60,3 +60,27 @@ class RouteTests(unittest.TestCase):
   self.assertEqual(r.status_code,200);row,cols=self.rendered[0];self.assertEqual(cols,['takeaways']);self.assertIn('Private debrief',row['summary']);self.assertNotIn('Short note',row['summary'])
 
 if __name__=='__main__':unittest.main()
+
+class ControlledRevisionRouteTests(RouteTests):
+ def revision_row(self):
+  import controlled_meeting
+  state=controlled_meeting.initial_state('hash')
+  state.update(supportingComplete=True,qaEntries=[{'id':'Q1'}],calls={'old':{'status':'received','result':{}}})
+  row={'id':'revision-test','source':'original','state':state,'status':'failed','output_mode':c.VERSION}
+  self.rows['revision-test']=row
+  return row
+ def test_explicit_revision_is_queued_once(self):
+  row=self.revision_row();body={'findings':'Correct unresolved units','meetingMetadata':'CFO meeting'}
+  response=self.client.post('/api/summary-lab/revision-test/revise-controlled',json=body)
+  self.assertEqual(response.status_code,202);self.worker.assert_called_once()
+  # Fake DB shares the state object; repeat is idempotent even while live.
+  row['status']='running'
+  response=self.client.post('/api/summary-lab/revision-test/revise-controlled',json=body)
+  self.assertEqual(response.status_code,200);self.worker.assert_called_once()
+ def test_revision_refuses_live_and_ambiguous_jobs(self):
+  row=self.revision_row();row['status']='running'
+  path='/api/summary-lab/revision-test/revise-controlled'
+  self.assertEqual(self.client.post(path,json={'findings':'fix'}).status_code,409)
+  row['status']='failed';row['state']['calls']['pending']={'status':'submitted'}
+  self.assertEqual(self.client.post(path,json={'findings':'fix'}).status_code,409)
+  self.worker.assert_not_called()

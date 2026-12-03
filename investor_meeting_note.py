@@ -249,6 +249,9 @@ def identity(summary_id, source_hash, context_hash, recipe=RECIPE):
 
 
 def saved_call(state, name, prompt, ask, save, tokens):
+    if state.get('revision'):
+        name = 'Revision '+state['revision']['id']+': '+name
+    state['progress'] = name
     calls=state.setdefault('calls',{})
     if name in calls:
         value=calls[name]
