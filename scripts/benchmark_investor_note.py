@@ -9,6 +9,7 @@ import sys
 import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import investor_meeting_note as note
+import investor_note_claims
 import model_registry
 from scripts.benchmark_meeting_models import save
 
@@ -20,13 +21,19 @@ def main():
     p.add_argument('--model',required=True,choices=['claude-sonnet-5-5','claude-opus-4-6'])
     p.add_argument('--budget',type=float,default=4)
     p.add_argument('--execute',action='store_true')
+    p.add_argument('--claims-from',type=Path,help='Reuse a matching received controlled-claim state for writer-only comparison; not investor approval')
     args=p.parse_args()
     if args.budget<=0:raise ValueError('Budget must be positive')
     inp=json.loads(args.input.read_text());source=inp['source'];context=inp['context']
     if len(source)+len(json.dumps(context))>250000:raise ValueError('Source too large; never truncated')
+    reusable=None
+    checkpoint_bytes=args.claims_from.read_bytes() if args.claims_from else None
+    if args.claims_from:
+        reusable=investor_note_claims.reusable_claim_calls(json.loads(checkpoint_bytes),source,context,note)
     identity={'inputHash':hashlib.sha256(args.input.read_bytes()).hexdigest(),'model':args.model,
               'recipe':note.RECIPE,'options':model_registry.request_options(args.model),
-              'implementationHash':hashlib.sha256(Path(note.__file__).read_bytes()).hexdigest()}
+              'implementationHash':hashlib.sha256(Path(note.__file__).read_bytes()+Path(investor_note_claims.__file__).read_bytes()).hexdigest(),
+              'claimsCheckpointHash':hashlib.sha256(checkpoint_bytes).hexdigest() if checkpoint_bytes is not None else None}
     print(json.dumps({'model':args.model,'recipe':note.RECIPE,'maximumEstimatedSpend':args.budget,'execute':args.execute}),flush=True)
     if not args.execute:return
     args.output.mkdir(parents=True,exist_ok=True);os.chmod(args.output,0o700)
@@ -37,6 +44,8 @@ def main():
     else:
         state={'generationRecipe':note.RECIPE,'investorContext':context,'benchmarkIdentity':identity,
                'parentPreviewId':'preserved-original-companions','sections':{}}
+        if reusable is not None:
+            state.update(calls=reusable,reusedClaimCheckpoint=str(args.claims_from))
         save(statefile,state)
     import requests,anthropic
     from charlie_local_agent import CHARLIE_API,_agent_headers

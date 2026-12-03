@@ -68,7 +68,7 @@ class NoteTests(unittest.TestCase):
  def test_recipe_versions_preserve_existing_identity(self):
   self.assertNotEqual(n.identity('a','source','c1'),n.identity('a','source','c1','old'))
  def test_revision_is_saved_and_audit_reads_revised_note(self):
-  state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT),'parentPreviewId':'original'}
+  state={'generationRecipe':n.SCOPE_RECIPE,'investorContext':copy.deepcopy(CONTEXT),'parentPreviewId':'original'}
   revised=output();revised['blocks'][0]['text']='Demonstrated cost reduction; savings remain subject to reinvestment.'
   ask=Mock(side_effect=[json.dumps(framing()),json.dumps(output()),json.dumps({'findings':[]}),json.dumps(revised),json.dumps({'findings':[]})])
   n.generate(SOURCE,state,ask,lambda s:None)
@@ -78,7 +78,7 @@ class NoteTests(unittest.TestCase):
   self.assertEqual(state['calls']['Investor Meeting Note']['result'],output())
   n.generate(SOURCE,state,ask,lambda s:None);self.assertEqual(ask.call_count,5)
  def test_uncertain_revision_never_repeats_draft_or_revision(self):
-  state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT)}
+  state={'generationRecipe':n.SCOPE_RECIPE,'investorContext':copy.deepcopy(CONTEXT)}
   ask=Mock(side_effect=[json.dumps(framing()),json.dumps(output()),json.dumps({'findings':[]}),TimeoutError()])
   with self.assertRaises(TimeoutError):n.generate(SOURCE,state,ask,lambda s:None)
   with self.assertRaisesRegex(ValueError,'uncertain'):n.generate(SOURCE,state,ask,lambda s:None)
@@ -125,16 +125,16 @@ class NoteTests(unittest.TestCase):
    captured.append(prompt)
    if 'Before writing, extract' in prompt:return json.dumps(framing())
    return json.dumps({'findings':[]}) if 'Return {"findings"' in prompt else json.dumps(output())
-  for recipe in (n.AUDIT_RECIPE,n.RECIPE):
+  for recipe in (n.AUDIT_RECIPE,n.SCOPE_RECIPE):
    captured.clear();state={'generationRecipe':recipe,'investorContext':copy.deepcopy(CONTEXT),'sections':{'qa':'complete original Q&A','assessment':'original assessment'}}
    n.generate(SOURCE,state,ask,lambda s:None)
-   self.assertEqual(len(captured),5 if recipe==n.RECIPE else 4)
-   self.assertEqual(all(n.FIDELITY_CONTRACT in p for p in captured),recipe==n.RECIPE)
+   self.assertEqual(len(captured),5 if recipe==n.SCOPE_RECIPE else 4)
+   self.assertEqual(all(n.FIDELITY_CONTRACT in p for p in captured),recipe==n.SCOPE_RECIPE)
    self.assertNotIn(n.AUDIT_CALIBRATION,captured[0])
-   self.assertEqual(all(n.AUDIT_CALIBRATION in p for p in captured[2:] if recipe==n.RECIPE),True)
-   if recipe!=n.RECIPE:self.assertFalse(any(n.AUDIT_CALIBRATION in p for p in captured))
+   self.assertEqual(all(n.AUDIT_CALIBRATION in p for p in captured[2:] if recipe==n.SCOPE_RECIPE),True)
+   if recipe!=n.SCOPE_RECIPE:self.assertFalse(any(n.AUDIT_CALIBRATION in p for p in captured))
    self.assertEqual(state['sections']['qa'],'complete original Q&A');self.assertEqual(state['sections']['assessment'],'original assessment')
-  self.assertIsNone(n.reusable_checkpoints({},'src',CONTEXT,target_recipe=n.RECIPE))
+  self.assertIsNone(n.reusable_checkpoints({},'src',CONTEXT,target_recipe=n.SCOPE_RECIPE))
  def test_public_diagnostics_cover_missing_context_and_recording_language(self):
   for text in ['No approved investor stance or estimates were supplied.','His phrasing was ambiguous.','This was inferred from the recording.','The transcript says it improved.']:
    self.assertTrue(n.public_wording_issues(text),text)
@@ -146,7 +146,7 @@ class NoteTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'unknown source passage'):n.validate_framing(value,SOURCE)
  def test_bad_framing_stops_before_drafting_and_preserves_companions(self):
   value=framing();value['facts'][0]['period']=''
-  state={'generationRecipe':n.RECIPE,'investorContext':copy.deepcopy(CONTEXT),'sections':{'qa':'all answers','assessment':'separate'}}
+  state={'generationRecipe':n.SCOPE_RECIPE,'investorContext':copy.deepcopy(CONTEXT),'sections':{'qa':'all answers','assessment':'separate'}}
   ask=Mock(return_value=json.dumps(value))
   with self.assertRaisesRegex(ValueError,'period'):n.generate(SOURCE,state,ask,lambda _:None)
   self.assertEqual(ask.call_count,1);self.assertEqual(state['sections'],{'qa':'all answers','assessment':'separate'})
@@ -202,16 +202,16 @@ class NoteTests(unittest.TestCase):
   self.assertEqual(ledger[0]['referenceChecks'],[False])
 
  def test_v5_removes_forecast_instruction_conflict_but_preserves_v4(self):
-  for recipe in (n.RECIPE,n.FRAMING_RECIPE):
+  for recipe in (n.SCOPE_RECIPE,n.FRAMING_RECIPE):
    ask=Mock(side_effect=[json.dumps(framing()),json.dumps(output()),json.dumps({'findings':[]}),json.dumps(output()),json.dumps({'findings':[]})])
    state={'generationRecipe':recipe,'investorContext':copy.deepcopy(CONTEXT),'sections':{'qa':'every exchange','assessment':'separate judgment'}}
    n.generate(SOURCE,state,ask,lambda _:None)
    correction=ask.call_args_list[3].args[1]
    self.assertEqual('retain the explicitly stated return expectation' in correction,recipe==n.FRAMING_RECIPE)
-   self.assertEqual(n.CLAIM_CONSISTENCY in correction,recipe==n.RECIPE)
+   self.assertEqual(n.CLAIM_CONSISTENCY in correction,recipe==n.SCOPE_RECIPE)
    self.assertEqual(ask.call_count,5)
    self.assertEqual(state['sections']['qa'],'every exchange');self.assertEqual(state['sections']['assessment'],'separate judgment')
-   if recipe==n.RECIPE:
+   if recipe==n.SCOPE_RECIPE:
     for call in ask.call_args_list:self.assertIn(n.CLAIM_CONSISTENCY,call.args[1])
     self.assertNotIn('New judgments are clearly proposed interpretations',ask.call_args_list[1].args[1])
 

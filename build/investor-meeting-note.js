@@ -172,7 +172,7 @@ export function InvestorMeetingNote({
       runs: [d.experiment, ...(p.runs || []).filter(x => x.id !== d.experiment.id)]
     }));
     setSelected(d.experiment.id);
-    setNotice('Investor note requested. Four saved stages: draft, evidence review, correction and final check; saved Q&A and Meeting Assessment are reused unchanged.');
+    setNotice('Investor note requested. Source claims are checked before writing; a final check compares every heading and sentence with those claims. Saved Q&A and Meeting Assessment remain unchanged.');
   }
   useEffect(() => {
     if (!active) return;
@@ -284,18 +284,18 @@ export function InvestorMeetingNote({
     value: form.conclusion,
     onChange: e => change('conclusion', e.target.value),
     placeholder: "Your existing position, what changed, important risks and unresolved debates"
-  })), /*#__PURE__*/React.createElement("label", null, "Approved writing example (style only)", /*#__PURE__*/React.createElement("textarea", {
+  })), /*#__PURE__*/React.createElement("label", null, "Approved writing example (saved for reference)", /*#__PURE__*/React.createElement("textarea", {
     rows: 5,
     value: form.benchmarkNote,
     onChange: e => change('benchmarkNote', e.target.value)
-  })), /*#__PURE__*/React.createElement("p", null, "New interpretations remain proposals. The writing example supplies style, not financial evidence or permission to disclose restricted details."), /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
+  })), /*#__PURE__*/React.createElement("p", null, "New interpretations remain proposals. Controlled generation uses a consistent investor-note style guide. Your example is saved for reference; its factual text is not supplied to the writer or used as financial evidence."), /*#__PURE__*/React.createElement("label", null, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
     checked: confirmed,
     onChange: e => setConfirmed(e.target.checked)
   }), " These dated estimates and views are mine and approved as context for this note."), /*#__PURE__*/React.createElement("button", {
     disabled: busy || !confirmed,
     onClick: save
-  }, "Save approved note context"))), data?.context && /*#__PURE__*/React.createElement("p", null, "Saved context: ", data.context.ticker, " \xB7 as of ", data.context.asOf, data.context.thesis ? ' · confirmed thesis snapshot included' : ' · investor-supplied view; no company thesis snapshot'), /*#__PURE__*/React.createElement("p", null, "Generating uses model credits for a draft, evidence review, correction and final check. Matching completed draft stages are reused. It does not regenerate the companion sections or update your thesis."), /*#__PURE__*/React.createElement("button", {
+  }, "Save approved note context"))), data?.context && /*#__PURE__*/React.createElement("p", null, "Saved context: ", data.context.ticker, " \xB7 as of ", data.context.asOf, data.context.thesis ? ' · confirmed thesis snapshot included' : ' · investor-supplied view; no company thesis snapshot'), /*#__PURE__*/React.createElement("p", null, "New notes use up to four paid stages: extract individual claims, check them against the source, write from the checked claims, and check the finished wording. Important evidence gaps stop writing. There is no automatic rewrite loop. Saved stages resume without resubmission; companion sections and your thesis remain unchanged."), /*#__PURE__*/React.createElement("button", {
     disabled: busy || active || dirty || !data?.context,
     onClick: generate
   }, "Generate Investor Meeting Note"), dirty && /*#__PURE__*/React.createElement("p", null, "Save your context changes before generating."), row && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
@@ -376,7 +376,9 @@ export function InvestorMeetingNote({
     dangerouslySetInnerHTML: {
       __html: documentHtml(text, renderHtml)
     }
-  }) : /*#__PURE__*/React.createElement("p", null, "Waiting for the investor note.")), /*#__PURE__*/React.createElement("details", {
+  }) : /*#__PURE__*/React.createElement("p", null, state.qualityGate?.writingBlocked ? 'No note was generated because important evidence needs review. Inspect the private claim checks below. Correct the source or saved context before requesting a new version.' : finished ? 'No investor note is available for this version.' : 'Waiting for the investor note.')), /*#__PURE__*/React.createElement(ClaimReview, {
+    state: state
+  }), /*#__PURE__*/React.createElement("details", {
     className: "preview-section"
   }, /*#__PURE__*/React.createElement("summary", null, "Frozen context, evidence and review record \xB7 Private"), /*#__PURE__*/React.createElement("pre", {
     className: "p-4"
@@ -384,10 +386,34 @@ export function InvestorMeetingNote({
     context: state.investorContext,
     companionPreview: state.parentPreviewId,
     evidence: state.claimLedger,
-    audit: state.noteAudit
+    audit: state.noteAudit,
+    claimSourceCheck: state.claimSourceCheck,
+    claimConsistencyCheck: state.claimConsistencyCheck,
+    qualityGate: state.qualityGate
   }, null, 2)))), notice && /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, notice), error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
   }, error));
+}
+export function ClaimReview({
+  state
+}) {
+  if (!state.atomicClaims) return null;
+  return /*#__PURE__*/React.createElement("details", {
+    className: "preview-section"
+  }, /*#__PURE__*/React.createElement("summary", null, "Source claims and consistency checks \xB7 Private"), /*#__PURE__*/React.createElement("div", {
+    className: "p-4 grid gap-3"
+  }, /*#__PURE__*/React.createElement("p", null, Object.keys(state.allowedClaims || {}).length, " of ", Object.keys(state.atomicClaims).length, " extracted claims cleared the model source check. This is not investor approval or proof of accuracy."), state.qualityGate?.writingBlocked && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, "Writing stopped before purchasing a draft because important evidence is missing or unresolved."), /*#__PURE__*/React.createElement("ul", {
+    className: "grid gap-3"
+  }, Object.values(state.atomicClaims).map(c => /*#__PURE__*/React.createElement("li", {
+    key: c.id,
+    className: "border rounded p-3 break-words"
+  }, /*#__PURE__*/React.createElement("strong", null, c.id, " \xB7 ", state.allowedClaims?.[c.id] ? 'Available to writer' : 'Held for review', c.required ? ' · Important' : ''), /*#__PURE__*/React.createElement("p", null, c.statement), /*#__PURE__*/React.createElement("p", null, c.subject, " \xB7 ", c.period, " \xB7 ", c.status, " \xB7 ", c.attribution), /*#__PURE__*/React.createElement("p", null, c.metric, ": ", c.value, " ", c.unit), /*#__PURE__*/React.createElement("p", null, "Qualification: ", c.qualification), /*#__PURE__*/React.createElement("p", null, state.claimSourceCheck?.decisions?.find(d => d.id === c.id)?.reason || 'Awaiting source check'), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Original supporting passages"), (c.evidenceIds || []).map(id => /*#__PURE__*/React.createElement("div", {
+    key: id
+  }, /*#__PURE__*/React.createElement("strong", null, id, " \xB7 ", state.claimEvidence?.[id]?.origin === 'meeting' ? 'Meeting evidence' : 'Investor context'), /*#__PURE__*/React.createElement("p", {
+    className: "whitespace-pre-wrap break-words"
+  }, state.claimEvidence?.[id]?.text || 'Evidence unavailable in this saved version.')))))))));
 }

@@ -1,5 +1,26 @@
 # Charlie AI engineering handoff
 
+## December 2 — T420 controlled claim workflow
+
+New Investor Meeting Notes use `controlled-claims-v6`: atomic extraction, source check,
+claim-only writing, and heading/assertion consistency check. Same Lab worker and saved-call
+receipts; no new scheduler, model change or automatic rewrite loop. Material evidence gaps
+stop before paid writing. Restricted/conflicting claims are withheld; numeric links and
+important body coverage are checked. Source/model judgments are not investor acceptance.
+
+Writer receives only the cleared structured claims and generic editorial guide, not the
+original meeting, old drafts or factual writing-example text. Examples remain saved for
+reference; UI explains this limit. Private claim cards show status, dimensions, reasons and
+original passages. Old v2–v5 requests, original notes, complete Q&A and Meeting Assessment
+remain unchanged. Comparison helper can reuse the same matching received claim checkpoint
+across writers without re-purchasing extraction; changed/unknown checkpoints are rejected.
+
+64 focused investor tests, 2009 safe backend tests, 310 frontend tests, compile and build
+pass. Validation is synthetic only: no paid model runs, live quality improvement, investor
+acceptance or model promotion claimed. See `docs/investor-note-claims.md` for contracts and
+limits. T420 prepared; exact production verification follows. Next: inspect the claim
+inventory on a bounded authorized meeting run before comparing writers on that same packet.
+
 ## December 2 — T419 production verification
 
 Render health verified at exact source revision `d6d283f3246ac21c049045360fcf7e123f04efbb`.
