@@ -72,6 +72,7 @@ class ControlledPackageTests(unittest.TestCase):
         self.assertEqual(note.context_items(state['investorContext']),[])
         self.assertEqual(set(state['claimEvidence']),{'S1'})
         self.assertIn('SOURCE-ONLY MODE',ask.call_args_list[2].args[1])
+        self.assertTrue(all('SOURCE-ONLY MODE' in call.args[0] for call in ask.call_args_list))
         self.assertFalse(state['qualityGate']['investorAccepted'])
         self.assertIn('investor_note',state['sections'])
         with self.assertRaises(ValueError):note.normalize_context({'sourceOnly':True})

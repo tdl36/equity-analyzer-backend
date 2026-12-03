@@ -257,7 +257,10 @@ def saved_call(state, name, prompt, ask, save, tokens):
             value['result']=c.parse(value['raw']);save(state);return value['result']
         raise ValueError('This call has an uncertain outcome. No resubmission: '+name)
     calls[name]={'status':'submitted'};state['progress']=name;save(state)
-    raw=ask(c.RULES+'\n'+BENCHMARK,prompt,tokens)
+    system=c.RULES+'\n'+BENCHMARK
+    if state.get('investorContext',{}).get('sourceOnly') is True:
+        system+='\nSOURCE-ONLY MODE overrides investor-stance requirements: no approved investor context is supplied. Do not invent personal attendance, first-person convictions, owned estimates, a changed thesis or recommendations. The conclusion must synthesize supplied meeting evidence. Context absence is private metadata, not note prose.'
+    raw=ask(system,prompt,tokens)
     calls[name].update(status='received',raw=raw);save(state)
     calls[name]['result']=c.parse(raw);save(state)
     return calls[name]['result']
