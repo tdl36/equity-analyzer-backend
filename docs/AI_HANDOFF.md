@@ -1,5 +1,26 @@
 # Charlie AI engineering handoff
 
+## December 2 — Document Companion queued behind ETN / T420
+
+Document Companion T421 is implemented and committed locally as `f5258b9` on
+`codex/document-companion`, in the managed worktree
+`/Users/tonydlee/.codex/worktrees/document-companion/equity-analyzer-backend`.
+It is NOT pushed or deployed. Preserve the separate T420 release first: ETN job
+`7e8be474-0ac6-413d-be99-c9e2b536f794` last reported merging batch 14/15, running,
+without an error. Do not interrupt or duplicate paid work.
+
+The reader includes reviewed PDF/image/paste intake, immutable originals, exact source
+spans, full batch coverage, key/routine paired views, a dated Charlie primer, glossary,
+explicitly approved follow-ups, saved-source comparison and Word/print-ready PDF export.
+It reuses the Lab worker and call ledger; no model defaults or original workflows changed.
+19 focused tests, 2,027 broader safe backend tests, 310 frontend tests, build and synthetic
+mobile/desktop + native/scanned PDF/image checks passed. No paid reader validation ran.
+See the feature worktree's `docs/document-companion.md` for limitations and acceptance.
+
+Next: finish ETN monitoring, push/deploy/verify T420 from main, then cherry-pick `f5258b9`
+onto main and release T421 separately. Preserve unrelated dirty handoff/runtime files.
+
+
 ## December 2 — T420 release deferred for active ETN research
 
 Implementation source commit `46b8c9d` is LOCAL ONLY, not pushed or deployed. The
