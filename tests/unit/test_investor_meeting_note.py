@@ -180,6 +180,41 @@ class NoteTests(unittest.TestCase):
   bound,unbound=n.validate_audit({'findings':[finding]},'Costs are falling.',SOURCE,CONTEXT)
   self.assertEqual(bound,[]);self.assertEqual(unbound,[finding])
 
+ def test_indexed_references_resolve_originals_without_mutating_model_result(self):
+  result=output()
+  result['blocks'][0]['references']=[{'origin':'meeting','passageId':'S1','quote':'invented quote'}]
+  _,ledger,issues=n.render_note(result,SOURCE,CONTEXT,indexed_references=True)
+  self.assertEqual(ledger[0]['references'][0]['quote'],SOURCE)
+  self.assertEqual(ledger[0]['referenceChecks'],[True])
+  self.assertEqual(result['blocks'][0]['references'][0]['quote'],'invented quote')
+  result['blocks'][0]['references'][0]['passageId']='S999'
+  _,ledger,issues=n.render_note(result,SOURCE,CONTEXT,indexed_references=True)
+  self.assertEqual(ledger[0]['referenceChecks'],[False])
+  self.assertTrue(any('unverified' in i for i in issues))
+
+ def test_context_ids_cannot_be_cross_assigned(self):
+  result=output();result['blocks'][0]['basis']='investor_context'
+  result['blocks'][0]['references']=[{'origin':'C1','passageId':'C1'}]
+  _,ledger,_=n.render_note(result,SOURCE,CONTEXT,indexed_references=True)
+  self.assertEqual(ledger[0]['references'][0]['quote'],CONTEXT['estimates'])
+  result['blocks'][0]['references'][0]['passageId']='C2'
+  _,ledger,_=n.render_note(result,SOURCE,CONTEXT,indexed_references=True)
+  self.assertEqual(ledger[0]['referenceChecks'],[False])
+
+ def test_v5_removes_forecast_instruction_conflict_but_preserves_v4(self):
+  for recipe in (n.RECIPE,n.FRAMING_RECIPE):
+   ask=Mock(side_effect=[json.dumps(framing()),json.dumps(output()),json.dumps({'findings':[]}),json.dumps(output()),json.dumps({'findings':[]})])
+   state={'generationRecipe':recipe,'investorContext':copy.deepcopy(CONTEXT),'sections':{'qa':'every exchange','assessment':'separate judgment'}}
+   n.generate(SOURCE,state,ask,lambda _:None)
+   correction=ask.call_args_list[3].args[1]
+   self.assertEqual('retain the explicitly stated return expectation' in correction,recipe==n.FRAMING_RECIPE)
+   self.assertEqual(n.CLAIM_CONSISTENCY in correction,recipe==n.RECIPE)
+   self.assertEqual(ask.call_count,5)
+   self.assertEqual(state['sections']['qa'],'every exchange');self.assertEqual(state['sections']['assessment'],'separate judgment')
+   if recipe==n.RECIPE:
+    for call in ask.call_args_list:self.assertIn(n.CLAIM_CONSISTENCY,call.args[1])
+    self.assertNotIn('New judgments are clearly proposed interpretations',ask.call_args_list[1].args[1])
+
  def test_export_only_note(self):
   row={'output_mode':n.MODE,'state':{'sections':{'investor_note':'Approved context note'}}}
   self.assertIn('Investor Meeting Note',summary_lab.export_row(row)['summary'])

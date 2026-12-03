@@ -1,5 +1,24 @@
 # Charlie AI engineering handoff
 
+## December 2 — T419 bounded Sonnet validation and claim consistency
+
+New v5 requests remove a conditional-return/forecast prompt conflict, distinguish
+calculated investor values from guidance and strengthen headline/body scope rules.
+Block passage IDs resolve to untouched originals; old v4 requests stay frozen. Added
+source-bound private regression probes; a probe pass is not semantic or investor acceptance.
+
+One five-stage Sonnet run each for UNH/CP: ten received calls, no retries, $1.752962
+estimated API cost. UNH improves several targeted claims but retains a cross-year scope
+error; CP loses material distinctions and remains below the quality bar. Defaults unchanged.
+Stopped paid reruns as agreed. Original notes, all 26 hashed snapshots, complete Q&A and
+separate Meeting Assessment preserved. Report: `docs/charlie-investor-note-validation-2026-12-02.md`.
+Private comparison: `~/.codex/private/charlie-investor-v5-2026-12-02/comparison.html`.
+
+31 focused investor-note tests, 1989 safe broader backend tests, 5 benchmark-checker tests,
+307 frontend tests, compile and build pass. T419 prepared; exact deployment verification
+follows. Next: atomic claim scope/period preservation before another paid comparison;
+do not promote Sonnet, manually rewrite a candidate and call it a model pass, or retry loops.
+
 ## December 2 — T418 production verification
 
 Render health verified at exact source revision `6ace83c2ada27ec7094800e642fae2bcb2569408`.
