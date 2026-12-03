@@ -3,6 +3,7 @@ import { InvestorMeetingNote, ClaimReview } from './investor-meeting-note';
 import React, { useEffect, useRef, useState } from 'react';
 import { SummaryHeaderActions } from './summary-header-actions';
 import { documentHtml, emailDocument } from './summary-lab-format.mjs';
+import { missingMeetingViewMessage } from './meeting-run-state.mjs';
 var legacyViews = [['quick_take', 'Quick Take'], ['expanded_brief', 'Expanded Brief'], ['investor_takeaways', 'Investor Takeaways'], ['meeting_notes', 'Meeting Notes'], ['narrative', 'Narrative Summary'], ['qa_concise', 'Concise Q&A'], ['qa_detailed', 'Detailed Q&A'], ['qa_working', 'Q&A Working Notes'], ['followup_questions', 'Follow-up Questions'], ['meeting_assessment', 'Meeting Assessment'], ['private_review', 'Unresolved Source Issues'], ['corrections_log', 'Corrections Log']];
 var privateKeys = new Set(['meeting_assessment', 'private_review', 'corrections_log']);
 export function ConsolidatedNotes({
@@ -191,7 +192,9 @@ export function ConsolidatedNotes({
     onClick: () => setView('compare')
   }, "Compare old & new")), view === 'existing' ? /*#__PURE__*/React.createElement(React.Fragment, null, controlled && /*#__PURE__*/React.createElement("div", {
     className: "workflow-status"
-  }, "Controlled workflow: ", row.status.replaceAll('_', ' '), ". ", /*#__PURE__*/React.createElement("button", {
+  }, "Controlled workflow: ", row.status.replaceAll('_', ' '), ". ", row.error && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, row.error), /*#__PURE__*/React.createElement("button", {
     onClick: () => setView('compare')
   }, "Compare with these originals")), children) : /*#__PURE__*/React.createElement("div", {
     className: view === 'compare' ? 'comparison-grid' : ''
@@ -225,7 +228,7 @@ export function ConsolidatedNotes({
     role: "alert"
   }, "No progress saved for over 15 minutes. This run may be interrupted. Saved responses are preserved; uncertain model calls are never automatically resubmitted."), row?.error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
-  }, row.error), canResume && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", null, "Every submitted response is saved. Resume reuses them and may spend credits only on stages not yet submitted."), /*#__PURE__*/React.createElement("button", {
+  }, row.error), canResume && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", null, "This run can safely continue: no calls were submitted, or every submitted response was saved. Only stages not yet submitted may use model credits."), /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: () => requestAction(`${base}/${row.id}/retry`, {}, 'Resume requested using saved responses.')
   }, "Resume saved stages")), finished && /*#__PURE__*/React.createElement("p", null, issues.length ? 'Drafts need review before sharing.' : 'Drafts ready for your review.', " ", issues.length > 0 && /*#__PURE__*/React.createElement("a", {
@@ -313,7 +316,7 @@ export function ConsolidatedNotes({
     }
   }) : /*#__PURE__*/React.createElement("p", {
     className: "p-4"
-  }, key === 'investor_note' && state.qualityGate?.writingBlocked ? 'Investor Meeting Note withheld: important evidence needs review. See the private claim checks below.' : 'Waiting for this view. It is included in generation.'))), controlled && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ClaimReview, {
+  }, missingMeetingViewMessage(row, key)))), controlled && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ClaimReview, {
     state: state
   }), /*#__PURE__*/React.createElement("details", {
     className: "preview-section"

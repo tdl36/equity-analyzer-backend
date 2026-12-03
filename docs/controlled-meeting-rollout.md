@@ -43,4 +43,8 @@ finished; it has its own ready-for-review or failure alert.
 These checks do not establish factual truth or investor acceptance. Do not retire the
 old workflows until real meeting comparisons pass investor review. Synthetic fixtures
 validate integration, restart safety and presentation, not generated note quality.
-Sources above 180,000 characters stop visibly without truncation or paid generation.
+Sources above 300,000 characters stop visibly without truncation or paid generation.
+
+T423 permits an explicit restart of the old 180,000-character preflight failure only
+when no calls, usage or outputs exist and the entire source fits the new limit.
+Other empty-journal failures remain blocked. Terminal runs never display waiting text.

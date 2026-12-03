@@ -4,9 +4,12 @@ import json
 import re
 import uuid
 import time
+from collections import Counter
 from psycopg2 import OperationalError, InterfaceError
 
 VERSION = 'consolidated-meeting-v1'
+SOURCE_MAX_CHARS = 300_000
+LEGACY_LENGTH_ERROR = 'This preview supports sources up to 180,000 characters; source was not truncated.'
 LABELS = {
  'quick_take': 'Quick Take', 'expanded_brief': 'Expanded Brief',
  'investor_takeaways': 'Investor Takeaways', 'meeting_notes': 'Meeting Notes',
@@ -41,6 +44,7 @@ Do not infer an executive's job title from seniority, who answers, or an invento
 label: use the person's name unless the role is explicitly supported by the original.
 Keep specifics explicitly described as off the record or "don't write this" ONLY in
 private_review, never in other views. Keep that sharing restriction visible privately.
+Mechanically repeated identical passages are not independent corroboration. Flag suspected source repetition privately; do not fabricate additional exchanges from duplicated closing chatter. Preserve genuinely re-asked substantive followups.
 Return valid JSON only, without markdown fences. Markdown is allowed inside text values.'''
 
 INVENTORY = '''Read every source passage. Return {"exchanges":[{"id":"Q01",
@@ -137,8 +141,20 @@ def resumable(state):
     return True
 
 
+def unsubmitted_length_failure(row):
+    """Only this known preflight failure proves that no paid call was submitted."""
+    state = row.get('state') or {}
+    source = row.get('source') or ''
+    return (row.get('output_mode') == VERSION and
+            str(row.get('error') or '').startswith(LEGACY_LENGTH_ERROR) and
+            180_000 < len(source) <= SOURCE_MAX_CHARS and
+            not state.get('calls') and not state.get('callUsage') and
+            not state.get('sections') and not state.get('supportingComplete'))
+
+
 def can_resume(row):
-    return row.get('status') == 'failed' and not row.get('archived_at') and resumable(row.get('state'))
+    return (row.get('status') == 'failed' and not row.get('archived_at') and
+            (resumable(row.get('state')) or unsubmitted_length_failure(row)))
 
 
 def editorial_issues(sections, broker_names=()):
@@ -182,8 +198,10 @@ def numeric_issues(sections, source):
 def generate(source, state, ask, save, baseline=None, packets=None):
     """One saved intent per paid stage. An interrupted response is never resubmitted."""
     if not source.strip(): raise ValueError('No saved original available.')
-    if len(source)>180000: raise ValueError('This preview supports sources up to 180,000 characters; source was not truncated.')
+    if len(source)>SOURCE_MAX_CHARS: raise ValueError(f'This workflow supports complete sources up to {SOURCE_MAX_CHARS:,} characters; nothing was truncated or submitted.')
     state.setdefault('sections',{});state.setdefault('calls',{})
+    repeated=[{'characters':len(line),'occurrences':count} for line,count in Counter(source.splitlines()).items() if len(line)>100 and count>=5]
+    state['sourceIntegrity']={'originalCharacters':len(source),'sourceTruncated':False,'repeatedPassages':repeated}
     def call(name,prompt,tokens):
         calls=state['calls']
         if name in calls:
@@ -251,6 +269,10 @@ def generate(source, state, ask, save, baseline=None, packets=None):
         destinations=audit['fact_coverage'].get(f['id'])
         if not isinstance(destinations,list) or not any(k in state['sections'] and (f.get('uncertain') or k not in PRIVATE) for k in destinations):
             issues.append('No appropriate output coverage reported for '+f['id']+': '+str(f.get('text','')))
+    if repeated:
+        notice='Source integrity: '+str(len(repeated))+' long passages recur at least five times verbatim. The full original is preserved; review suspected duplication before treating repetition as independent evidence.'
+        state['sections']['private_review']=state['sections'].get('private_review','')+'\n\n'+notice
+        issues.append(notice)
     state['audit']=audit;state['issues']=issues
     state['reviewStatus']='needs_review' if issues else 'ready_for_review'
     state['progress']='Review required: '+str(len(issues))+' issues' if issues else 'Ready for investor review; model checks are not independent verification'

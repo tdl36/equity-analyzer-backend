@@ -37,6 +37,12 @@ class RouteTests(unittest.TestCase):
   ident=self.client.post(self.path,json={}).json['experiment']['id'];self.rows[ident]['status']='failed'
   self.client.post(self.path,json={});self.assertEqual(self.worker.call_count,1)
   self.assertEqual(self.client.post('/api/summary-lab/'+ident+'/retry',json={}).status_code,409);self.assertEqual(self.worker.call_count,1)
+ def test_known_unsubmitted_length_failure_can_explicitly_restart(self):
+  ident=self.client.post(self.path,json={}).json['experiment']['id'];row=self.rows[ident]
+  row.update(status='failed',error=c.LEGACY_LENGTH_ERROR,source='x'*187898)
+  self.assertEqual(self.client.post('/api/summary-lab/'+ident+'/retry',json={}).status_code,202)
+  row['state']['calls']={'Source inventory':{'status':'submitted'}}
+  self.assertEqual(self.client.post('/api/summary-lab/'+ident+'/retry',json={}).status_code,409)
  def test_source_change_gets_new_frozen_identity(self):
   first=self.client.post(self.path,json={}).json['experiment']['id'];self.parent['raw_notes']+=' New evidence.'
   second=self.client.post(self.path,json={}).json['experiment']['id'];self.assertNotEqual(first,second)

@@ -1,5 +1,26 @@
 # Charlie AI engineering handoff
 
+## December 3 — T423 HUM full-source recovery
+
+HUM CFO December 3 controlled job `4969002f-fb8f-5583-b2ae-4eea277bb1fe`
+stopped before model submission because its 187,898-character source exceeded the old
+180,000 limit. New full-source limit is 300,000 in generation and intake. No source
+truncation or edits. Exact repeated long passages are flagged privately, not treated
+as independent evidence. Source has two closing passages repeated about 190 times.
+
+Explicit retry now permits only this known old length preflight failure with no calls,
+usage, sections or completed supporting phase, within the new limit. Ambiguous paid
+calls remain blocked. Missing views on failed/cancelled/terminal runs never say waiting;
+the failure is visible even on the existing-output screen.
+
+Validation: 2,049 broader backend tests, 312 frontend tests, focused long-source and
+route recovery checks, build, synthetic desktop/mobile failure-state check. Release
+verification and the user-authorized HUM restart/comparison are pending. Preserve the
+original Summary and all source bytes. Private review inputs are outside the repo in
+`/Users/tonydlee/.codex/private/hum-review-20261203`. Do not deploy another revision
+while HUM is actively generating. No paid call was made during implementation QA.
+
+
 ## December 3 — T422 parallel automatic controlled meeting package
 
 Implemented for new SUMMARIES-folder audio only: original Summary and controlled

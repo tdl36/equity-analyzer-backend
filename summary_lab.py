@@ -774,7 +774,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             existing=cur.fetchone()
             if existing or not create:
                 return jsonify(experiment={**dict(existing), 'can_resume':consolidated_notes.can_resume(existing)} if existing else None)
-            if len(source)>180000: return jsonify(error='Source exceeds this preview limit; nothing was truncated or submitted.'),400
+            if len(source)>consolidated_notes.SOURCE_MAX_CHARS: return jsonify(error=f'Source exceeds the {consolidated_notes.SOURCE_MAX_CHARS:,}-character limit; nothing was truncated or submitted.'),400
             key=provider_credentials.get('anthropic')
             if not isinstance(key,str) or not key.strip(): return jsonify(error='Add a research API key in Settings.'),400
             baseline=dict(parent);baseline.pop('raw_notes',None)
@@ -1086,7 +1086,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         ensure(); body=request.get_json(silent=True) or {}; key=provider_credentials.get('anthropic')
         if not isinstance(key,str) or not key.strip(): return jsonify(error='Add a research API key in Settings.'),400
         with get_db(commit=True) as (_,cur):
-            cur.execute('SELECT output_mode,status,state,archived_at FROM summary_lab_experiments WHERE id=%s',(jid,))
+            cur.execute('SELECT output_mode,status,state,archived_at,source,error FROM summary_lab_experiments WHERE id=%s',(jid,))
             existing=cur.fetchone()
             if existing and existing.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE):
                 if not consolidated_notes.can_resume(existing):
