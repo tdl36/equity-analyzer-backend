@@ -1,5 +1,13 @@
 # Charlie AI engineering handoff
 
+## December 2 — T419 production verification
+
+Render health verified at exact source revision `d6d283f3246ac21c049045360fcf7e123f04efbb`.
+Hosted `/version` reports T419; hosted app and service-worker bytes match local build.
+No local-agent change/restart. Comparison files retain unchanged generated note text;
+model defaults and production research remain unchanged. Neither candidate passes the
+publication-ready standard; do not treat source identity checks as factual acceptance.
+
 ## December 2 — T419 bounded Sonnet validation and claim consistency
 
 New v5 requests remove a conditional-return/forecast prompt conflict, distinguish
