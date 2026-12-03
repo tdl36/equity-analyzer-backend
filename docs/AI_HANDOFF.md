@@ -1,5 +1,34 @@
 # Charlie AI engineering handoff
 
+## December 3 — T427 verified; HUM Investor Meeting Note saved
+
+Verified backend revision `da6241a1d489543aed16338051648e4ae3b6f5d5`, frontend T427,
+and exact hosted app/service-worker bytes. Explicit final HUM correction resumed once;
+3 changed claims checked and 55 unchanged judgments reused. Claim-linked writer and
+final consistency check completed. Job `4969002f-fb8f-5583-b2ae-4eea277bb1fe` is
+`needs_review`, with Investor Meeting Note saved (1,166 words), all 30 canonical Q&A
+entries unchanged from the revised supporting package, and separate Meeting Assessment
+(561 words). Meeting Notes 1,304 words; Quick Take 170; Concise Q&A 2,331.
+
+Direct final source review applied 10 recorded editorial patches: restore missing
+encounter-model point; compress top takeaways; remove source-process label; distinguish
+3% economic requirement from guaranteed floor; attribute regulatory/legal expectations;
+restore partial-December run-out; improve unresolved-question wording. Original model
+receipts retained. Supporting views already include earlier recorded source-review edits.
+This is generation plus assistant editorial review, not unedited model quality proof.
+Earlier model observations are pre-edit, not evidence of revalidation. No investor
+acceptance, thesis change or email. GET verified original source and every legacy field
+byte-identical. Final model cost $8.762755 across original controlled run and revisions;
+$4.421465 incremental from prior comparison, final resume $0.645360.
+
+Private comparison: `/Users/tonydlee/.codex/private/hum-review-20261203/HUM-revised-package-comparison.html`.
+Saved final snapshot `final-saved.json`; comparison maps all 24 legacy Brief questions to
+30 exchanges. Remaining uncertainty: Group MA units/bridge, unclear enrollment terms,
+drug-trend scope and CMS memo detail. Preserve privately; do not silently resolve.
+Next: investor review of this saved note. No rerun authorized solely to chase cosmetic
+perfection. Continue improving default omission/wording checks using these failures as
+fixtures; do not claim automated quality gate eliminates need for editorial review.
+
 ## December 3 — T427 exact-claim check reuse and observed nonanswers
 
 T426 verified at `39b4b3332e104621ea3cc7cbbd4bdf88b9c72def`; assets byte-matched.
