@@ -1,5 +1,27 @@
 # Charlie AI engineering handoff
 
+## December 3 — T422 parallel automatic controlled meeting package
+
+Implemented for new SUMMARIES-folder audio only: original Summary and controlled
+intent commit together, dispatched on the existing Lab worker with the same durable
+call journal. Leading `**` still additionally requests old Summary Lab. No historical
+backfill, accepted-view mutation, new scheduler or model default change.
+
+Summaries now offers Controlled workflow and Compare old & new (desktop columns,
+mobile stack). The streamlined package retains Investor Meeting Note, Quick Take,
+Meeting Notes, all three complete Q&A views, Follow-up Questions, separate private
+Meeting Assessment and source/correction records. Automatic context is source-only;
+confirmed dated investor context can create a separate personalized version. Cost,
+progress, private claim checks and failures remain visible. Existing outputs preserved.
+
+Validation: 2,044 safe backend tests; 310 frontend tests; 16 focused automatic-package
+checks and 87 Lab tests; required build; synthetic desktop/mobile comparison and
+collapse/expand/no-overflow checks. No paid run or generated-content quality acceptance.
+Deployment verification pending. Next: verify exact T422 revision/assets, then user
+reviews a genuinely new audio package side by side before any legacy retirement.
+See docs/controlled-meeting-rollout.md for behavior and limits.
+
+
 ## December 2 — T421 Document Companion verified live
 
 Document Companion is VERIFIED LIVE in Explain it to me, ahead of the preserved legacy

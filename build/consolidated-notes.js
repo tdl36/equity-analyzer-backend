@@ -1,9 +1,9 @@
 import { MeetingReaderStyle, ReadingIndex } from './meeting-reader';
-import { InvestorMeetingNote } from './investor-meeting-note';
+import { InvestorMeetingNote, ClaimReview } from './investor-meeting-note';
 import React, { useEffect, useRef, useState } from 'react';
 import { SummaryHeaderActions } from './summary-header-actions';
 import { documentHtml, emailDocument } from './summary-lab-format.mjs';
-var views = [['quick_take', 'Quick Take'], ['expanded_brief', 'Expanded Brief'], ['investor_takeaways', 'Investor Takeaways'], ['meeting_notes', 'Meeting Notes'], ['narrative', 'Narrative Summary'], ['qa_concise', 'Concise Q&A'], ['qa_detailed', 'Detailed Q&A'], ['qa_working', 'Q&A Working Notes'], ['followup_questions', 'Follow-up Questions'], ['meeting_assessment', 'Meeting Assessment'], ['private_review', 'Unresolved Source Issues'], ['corrections_log', 'Corrections Log']];
+var legacyViews = [['quick_take', 'Quick Take'], ['expanded_brief', 'Expanded Brief'], ['investor_takeaways', 'Investor Takeaways'], ['meeting_notes', 'Meeting Notes'], ['narrative', 'Narrative Summary'], ['qa_concise', 'Concise Q&A'], ['qa_detailed', 'Detailed Q&A'], ['qa_working', 'Q&A Working Notes'], ['followup_questions', 'Follow-up Questions'], ['meeting_assessment', 'Meeting Assessment'], ['private_review', 'Unresolved Source Issues'], ['corrections_log', 'Corrections Log']];
 var privateKeys = new Set(['meeting_assessment', 'private_review', 'corrections_log']);
 export function ConsolidatedNotes({
   summary,
@@ -74,7 +74,11 @@ export function ConsolidatedNotes({
     }
   }, [email?.key]);
   var state = row?.state || {},
-    active = row && ['queued', 'running'].includes(row.status),
+    controlled = state.workflowProfile === 'automatic-controlled-meeting-v1';
+  var views = controlled ? [['investor_note', 'Investor Meeting Note'], ...legacyViews.filter(([k]) => !['expanded_brief', 'investor_takeaways', 'narrative'].includes(k))] : legacyViews;
+  var knownCost = (state.callUsage || []).reduce((n, r) => n + (typeof r.costUsd === 'number' ? r.costUsd : 0), 0);
+  var unknownCost = (state.callUsage || []).some(r => typeof r.costUsd !== 'number');
+  var active = row && ['queued', 'running'].includes(row.status),
     finished = row && ['complete', 'needs_review'].includes(row.status),
     issues = state.issues || [];
   var canResume = row?.can_resume === true;
@@ -172,7 +176,7 @@ export function ConsolidatedNotes({
   }
   return /*#__PURE__*/React.createElement("div", {
     className: "consolidated-preview meeting-reader"
-  }, /*#__PURE__*/React.createElement("style", null, `.consolidated-preview .preview-bar{display:flex;flex-wrap:wrap;gap:8px;padding:16px 0}.consolidated-preview button,.consolidated-preview input,.consolidated-preview textarea{font:inherit}.consolidated-preview button{min-height:40px;padding:8px 12px;border:1px solid #777;border-radius:7px}.consolidated-preview button[aria-pressed=true]{background:#ede9db;color:#111;border-color:#b8ad8b}.consolidated-preview button:disabled{opacity:.5}.consolidated-preview button:focus-visible,.consolidated-preview summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}.consolidated-preview .preview-section{border:1px solid #777;border-radius:10px;overflow:hidden;margin:14px 0}.consolidated-preview .preview-section>summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(148,163,184,.12);padding:12px 16px;cursor:pointer;list-style:none}.consolidated-preview .preview-section>summary::-webkit-details-marker{display:none}.consolidated-preview .preview-chevron{transition:transform .15s}.consolidated-preview .preview-section[open]>summary .preview-chevron{transform:rotate(90deg)}.consolidated-preview .preview-document{background:#fff;color:#000;font:16px/1.6 Calibri,Carlito,sans-serif;padding:24px;overflow-wrap:anywhere}.preview-document *{color:#000;font-family:Calibri,Carlito,sans-serif}.preview-document h1,.preview-document h2,.preview-document h3{font-weight:700;margin:18px 0 8px}.preview-document p{margin:0 0 12px}.preview-document ul,.preview-document ol{padding-left:24px;margin:10px 0}.preview-document table{display:block;max-width:100%;overflow:auto}.consolidated-preview .preview-email{padding:16px;border:1px solid #777;margin:12px 0;display:grid;gap:12px}.preview-email input,.consolidated-preview textarea{background:#fff;color:#000;width:100%;padding:10px;border:1px solid #777}.preview-email input[type=checkbox]{width:auto}.consolidated-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:600px){.consolidated-preview .preview-document{padding:16px}.consolidated-preview button{min-height:44px}}`), /*#__PURE__*/React.createElement(MeetingReaderStyle, null), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("style", null, `.consolidated-preview .comparison-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}.consolidated-preview .comparison-grid>section{min-width:0}.consolidated-preview .comparison-heading{font:700 20px Calibri,Carlito,sans-serif;border-bottom:2px solid #555;padding:12px 0;margin-bottom:20px}.consolidated-preview .workflow-status{padding:16px;background:#f4f1e9;color:#000;border:1px solid #d2cbbb;border-radius:8px;margin:16px 0}@media(max-width:1100px){.consolidated-preview .comparison-grid{grid-template-columns:minmax(0,1fr)}}.consolidated-preview .preview-bar{display:flex;flex-wrap:wrap;gap:8px;padding:16px 0}.consolidated-preview button,.consolidated-preview input,.consolidated-preview textarea{font:inherit}.consolidated-preview button{min-height:40px;padding:8px 12px;border:1px solid #777;border-radius:7px}.consolidated-preview button[aria-pressed=true]{background:#ede9db;color:#111;border-color:#b8ad8b}.consolidated-preview button:disabled{opacity:.5}.consolidated-preview button:focus-visible,.consolidated-preview summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}.consolidated-preview .preview-section{border:1px solid #777;border-radius:10px;overflow:hidden;margin:14px 0}.consolidated-preview .preview-section>summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(148,163,184,.12);padding:12px 16px;cursor:pointer;list-style:none}.consolidated-preview .preview-section>summary::-webkit-details-marker{display:none}.consolidated-preview .preview-chevron{transition:transform .15s}.consolidated-preview .preview-section[open]>summary .preview-chevron{transform:rotate(90deg)}.consolidated-preview .preview-document{background:#fff;color:#000;font:16px/1.6 Calibri,Carlito,sans-serif;padding:24px;overflow-wrap:anywhere}.preview-document *{color:#000;font-family:Calibri,Carlito,sans-serif}.preview-document h1,.preview-document h2,.preview-document h3{font-weight:700;margin:18px 0 8px}.preview-document p{margin:0 0 12px}.preview-document ul,.preview-document ol{padding-left:24px;margin:10px 0}.preview-document table{display:block;max-width:100%;overflow:auto}.consolidated-preview .preview-email{padding:16px;border:1px solid #777;margin:12px 0;display:grid;gap:12px}.preview-email input,.consolidated-preview textarea{background:#fff;color:#000;width:100%;padding:10px;border:1px solid #777}.preview-email input[type=checkbox]{width:auto}.consolidated-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:600px){.consolidated-preview .preview-document{padding:16px}.consolidated-preview button{min-height:44px}}`), /*#__PURE__*/React.createElement(MeetingReaderStyle, null), /*#__PURE__*/React.createElement("div", {
     className: "preview-bar",
     role: "group",
     "aria-label": "Meeting output version"
@@ -182,13 +186,26 @@ export function ConsolidatedNotes({
   }, "Existing Outputs"), /*#__PURE__*/React.createElement("button", {
     "aria-pressed": view === 'preview',
     onClick: () => setView('preview')
-  }, "Consolidated Notes \u2014 Preview")), view === 'existing' ? children : /*#__PURE__*/React.createElement("section", {
+  }, controlled ? 'Controlled workflow' : 'Consolidated Notes — Preview'), /*#__PURE__*/React.createElement("button", {
+    "aria-pressed": view === 'compare',
+    onClick: () => setView('compare')
+  }, "Compare old & new")), view === 'existing' ? /*#__PURE__*/React.createElement(React.Fragment, null, controlled && /*#__PURE__*/React.createElement("div", {
+    className: "workflow-status"
+  }, "Controlled workflow: ", row.status.replaceAll('_', ' '), ". ", /*#__PURE__*/React.createElement("button", {
+    onClick: () => setView('compare')
+  }, "Compare with these originals")), children) : /*#__PURE__*/React.createElement("div", {
+    className: view === 'compare' ? 'comparison-grid' : ''
+  }, view === 'compare' && /*#__PURE__*/React.createElement("section", {
+    "aria-label": "Original saved outputs"
+  }, /*#__PURE__*/React.createElement("h2", {
+    className: "comparison-heading"
+  }, "Original saved outputs"), children), /*#__PURE__*/React.createElement("section", {
     "aria-label": "Consolidated Notes Preview"
   }, /*#__PURE__*/React.createElement("h2", {
-    className: "text-xl font-semibold"
-  }, "Consolidated Notes ", /*#__PURE__*/React.createElement("span", {
-    className: "text-sm"
-  }, "Preview")), /*#__PURE__*/React.createElement("p", null, "Start with the Investor Meeting Note. Supporting notes, complete Q&A and the private Meeting Assessment follow."), /*#__PURE__*/React.createElement(InvestorMeetingNote, {
+    className: "comparison-heading"
+  }, controlled ? 'Controlled meeting workflow' : 'Consolidated Notes Preview'), /*#__PURE__*/React.createElement("p", null, "Start with the Investor Meeting Note. Supporting notes, complete Q&A and the private Meeting Assessment follow."), controlled ? /*#__PURE__*/React.createElement("div", {
+    className: "workflow-status"
+  }, /*#__PURE__*/React.createElement("strong", null, "Source-based draft \xB7 Investor review required"), /*#__PURE__*/React.createElement("p", null, state.contextPolicy, " Original outputs remain available; nothing has been accepted or replaced."), /*#__PURE__*/React.createElement("p", null, row.model, " \xB7 ", state.callUsage?.length || 0, " model calls recorded \xB7 Estimated recorded cost $", knownCost.toFixed(2), unknownCost ? ' + usage awaiting reconciliation' : '')) : /*#__PURE__*/React.createElement(InvestorMeetingNote, {
     summary: summary,
     api: api,
     renderHtml: renderHtml
@@ -201,12 +218,12 @@ export function ConsolidatedNotes({
     onClick: () => requestAction(path, {}, 'Preview requested. Saved status will update here.')
   }, busy ? 'Starting…' : 'Generate consolidated preview')), row && /*#__PURE__*/React.createElement("p", {
     role: "status"
-  }, active ? state.progress || 'Preparing supporting notes…' : 'Saved supporting notes', " ", active && /*#__PURE__*/React.createElement("button", {
+  }, active ? state.progress || 'Preparing supporting notes…' : row.status === 'failed' ? 'Stopped — review required' : row.status === 'cancelled' ? 'Stopped at your request' : 'Saved supporting notes', " ", active && /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: () => requestAction(`${base}/${row.id}/stop`, {}, 'Stop requested; received stages are preserved.')
   }, "Stop")), stale && /*#__PURE__*/React.createElement("p", {
     role: "alert"
-  }, "No progress saved for over 15 minutes. This run may be interrupted. It will not restart automatically."), row?.error && /*#__PURE__*/React.createElement("p", {
+  }, "No progress saved for over 15 minutes. This run may be interrupted. Saved responses are preserved; uncertain model calls are never automatically resubmitted."), row?.error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
   }, row.error), canResume && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", null, "Every submitted response is saved. Resume reuses them and may spend credits only on stages not yet submitted."), /*#__PURE__*/React.createElement("button", {
     disabled: busy,
@@ -296,7 +313,17 @@ export function ConsolidatedNotes({
     }
   }) : /*#__PURE__*/React.createElement("p", {
     className: "p-4"
-  }, "Waiting for this view. It is included in generation."))), /*#__PURE__*/React.createElement("details", {
+  }, key === 'investor_note' && state.qualityGate?.writingBlocked ? 'Investor Meeting Note withheld: important evidence needs review. See the private claim checks below.' : 'Waiting for this view. It is included in generation.'))), controlled && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(ClaimReview, {
+    state: state
+  }), /*#__PURE__*/React.createElement("details", {
+    className: "preview-section"
+  }, /*#__PURE__*/React.createElement("summary", null, "Add my approved thesis and estimates \xB7 Separate personalized version"), /*#__PURE__*/React.createElement("div", {
+    className: "p-4"
+  }, /*#__PURE__*/React.createElement("p", null, "The source-based draft above stays unchanged. Confirm dated context here to request a separate personalized Investor Meeting Note using model credits."), /*#__PURE__*/React.createElement(InvestorMeetingNote, {
+    summary: summary,
+    api: api,
+    renderHtml: renderHtml
+  })))), /*#__PURE__*/React.createElement("details", {
     id: "supporting-note-review",
     className: "preview-section"
   }, /*#__PURE__*/React.createElement("summary", null, "Review details \xB7 Private"), /*#__PURE__*/React.createElement("div", {
@@ -341,5 +368,5 @@ export function ConsolidatedNotes({
     role: "status"
   }, notice), error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
-  }, error)));
+  }, error))));
 }

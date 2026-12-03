@@ -179,7 +179,7 @@ def numeric_issues(sections, source):
     return issues
 
 
-def generate(source, state, ask, save, baseline=None):
+def generate(source, state, ask, save, baseline=None, packets=None):
     """One saved intent per paid stage. An interrupted response is never resubmitted."""
     if not source.strip(): raise ValueError('No saved original available.')
     if len(source)>180000: raise ValueError('This preview supports sources up to 180,000 characters; source was not truncated.')
@@ -219,7 +219,7 @@ def generate(source, state, ask, save, baseline=None):
     state['issues']=issues;save(state)
     if issues: raise ValueError('Reviewed source inventory has invalid anchors. No draft generated.')
     context='\nSHARED INVENTORY:\n'+json.dumps(corrected)+original
-    for name,instructions in PACKETS.items():
+    for name,instructions in (PACKETS if packets is None else packets).items():
         result=call('Draft '+name,'Generate these sections, all required: '+json.dumps(instructions)+
                     '\nReturn {"sections":{"key":"Markdown text"},"fact_coverage":{"F01":["section key where represented"]}}. Map every fact included; do not claim coverage without retaining its meaning. Use inventory to prevent omission; source governs truth. Relevant previous notes are comparison targets, not evidence:\n'+json.dumps(baseline or {})+context,28000)
         sections=result.get('sections',{})

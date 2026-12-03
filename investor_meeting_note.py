@@ -235,6 +235,8 @@ def normalize_context(body):
 
 
 def context_items(context):
+    if context.get("sourceOnly") is True:
+        return []
     items = [dict(id='C1', label='Investor estimates and sensitivities', asOf=context['asOf'], text=context['estimates']),
              dict(id='C2', label='Investor conclusion', asOf=context['asOf'], text=context['conclusion'])]
     if context.get('thesis'):

@@ -8839,7 +8839,9 @@ OUTPUT FORMAT: raw HTML only. No markdown. No code fences."""
         summary_id = str(uuid.uuid4())
         fan_out_lab = _should_fan_out_summary_lab(origin, lab_requested)
         prepared_lab_id = None
-        if fan_out_lab:
+        controlled_requested = str(origin or '').strip().lower() == SUMMARIES_FOLDER_ORIGIN
+        prepared_controlled_id = None
+        if fan_out_lab or controlled_requested:
             summary_lab_bp.ensure()
         with get_db(commit=True) as (conn, cur):
             cur.execute('''
@@ -8852,6 +8854,12 @@ OUTPUT FORMAT: raw HTML only. No markdown. No code fences."""
                     {'title': title, 'brief': brief_html, 'summary': summary_html,
                      'questions': questions_html, 'assessment': assessment_html,
                      'meeting_summary': meeting_summary_html, 'meeting_notes': meeting_notes_html, 'korean_takeaways': None})
+            if controlled_requested:
+                prepared_controlled_id = summary_lab.prepare_controlled_audio_branch(
+                    cur, summary_id, job_id, title, transcript,
+                    {'title': title, 'brief': brief_html, 'summary': summary_html,
+                     'questions': questions_html, 'assessment': assessment_html,
+                     'meeting_summary': meeting_summary_html, 'meeting_notes': meeting_notes_html})
             # A crash must leave either all saved results or none. The watcher
             # can now find the completed original and the recoverable Lab row.
             cur.execute('''INSERT INTO transcription_jobs
@@ -8879,6 +8887,8 @@ OUTPUT FORMAT: raw HTML only. No markdown. No code fences."""
         # re-transcribe and re-summarize audio that is already saved.
         _mirror_transcription_state(job_id)
         _queue_improved_summary(summary_id, anthropic_api_key)
+        if prepared_controlled_id:
+            _queue_summary_lab(summary_id, anthropic_api_key, prepared_id=prepared_controlled_id)
         if fan_out_lab:
             summary_lab_id = _queue_summary_lab(summary_id, anthropic_api_key, prepared_id=prepared_lab_id)
             if summary_lab_id:
@@ -8894,7 +8904,9 @@ OUTPUT FORMAT: raw HTML only. No markdown. No code fences."""
                     VALUES (%s,'audio_summary','',%s,%s,'new',NOW())''',
                     (str(uuid.uuid4()), f'Summary generated: {title}',
                      json.dumps({'filename': filename, 'summaryId': summary_id,
-                                 'detailLevel': detail_level, 'transcriptLength': len(transcript)})))
+                                 'detailLevel': detail_level, 'transcriptLength': len(transcript),
+                                 'controlledWorkflowId': prepared_controlled_id,
+                                 'controlledWorkflowState': 'queued_separately' if prepared_controlled_id else 'not_requested'})))
         except Exception as alert_err:
             print(f"[auto-audio {job_id}] Saved; success alert unavailable: {type(alert_err).__name__}")
         print(f"[auto-audio {job_id}] Complete: {title} saved as {summary_id}")

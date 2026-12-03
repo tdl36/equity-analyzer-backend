@@ -17,6 +17,7 @@ import working_qa
 import consolidated_notes
 import investor_meeting_note
 import document_companion
+import controlled_meeting
 import shareable_notes
 from summary_comparison import split_text
 
@@ -413,6 +414,8 @@ def export_row(row, section='all'):
     if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE):
         values = (row.get('state') or {}).get('sections') or {}
         labels = {'investor_note':investor_meeting_note.LABEL} if row.get('output_mode') == investor_meeting_note.MODE else consolidated_notes.LABELS
+        if (row.get('state') or {}).get('workflowProfile') == controlled_meeting.PROFILE:
+            labels = controlled_meeting.LABELS
         wanted = [k for k in labels if k not in consolidated_notes.PRIVATE] if section == 'all' else [section]
         if any(k not in labels or not values.get(k) for k in wanted):
             raise ValueError('The requested consolidated section is not available.')
@@ -465,6 +468,22 @@ def prepare_audio_branch(cur, summary_id, job_id, title, source, baseline):
          summary_id, 'automatic-audio:' + job_id))
     cur.execute('SELECT id FROM summary_lab_experiments WHERE source_job_id=%s',
                 ('automatic-audio:' + job_id,))
+    return cur.fetchone()['id']
+
+
+def prepare_controlled_audio_branch(cur, summary_id, job_id, title, source, baseline):
+    """Commit automatic comparison intent with the original; never modify legacy output."""
+    jid, digest = consolidated_notes.identity(summary_id, source)
+    state = controlled_meeting.initial_state(digest)
+    cur.execute('''INSERT INTO summary_lab_experiments
+        (id,title,source,source_hash,baseline,focus,version,model,state,summary_id,
+         output_mode,automatic,recovery_enabled,source_job_id)
+        VALUES (%s,%s,%s,%s,%s::jsonb,'',%s,%s,%s::jsonb,%s,%s,TRUE,TRUE,%s)
+        ON CONFLICT DO NOTHING''',
+        (jid,title,source,digest,json.dumps(baseline),VERSION,MODEL,json.dumps(state),
+         summary_id,consolidated_notes.VERSION,'controlled-audio:'+job_id))
+    cur.execute('SELECT id FROM summary_lab_experiments WHERE source_job_id=%s OR id=%s',
+                ('controlled-audio:'+job_id,jid))
     return cur.fetchone()['id']
 
 
@@ -589,7 +608,10 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                 elif row.get('output_mode') == investor_meeting_note.MODE:
                     investor_meeting_note.generate(row['source'], state, ask, save, row.get('baseline'))
                 elif row.get('output_mode') == consolidated_notes.VERSION:
-                    consolidated_notes.generate(row['source'], state, ask, save, row.get('baseline'))
+                    if state.get('workflowProfile') == controlled_meeting.PROFILE:
+                        controlled_meeting.generate(row['source'], state, ask, save, row.get('baseline'))
+                    else:
+                        consolidated_notes.generate(row['source'], state, ask, save, row.get('baseline'))
                 else:
                     generate(row['source'], state, ask, save, row['focus'], check=check, documents=docs or None)
                 with get_db(commit=True) as (_, cur):
@@ -597,7 +619,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     cur.execute("UPDATE summary_lab_experiments SET state=%s::jsonb,status=%s,updated_at=NOW() WHERE id=%s", (json.dumps(state),status,jid))
                     if row.get('automatic'):
                         cur.execute("INSERT INTO agent_alerts (id,alert_type,ticker,title,detail,status,created_at) VALUES (%s,'summary_lab_ready','',%s,%s,'new',NOW())",
-                            (str(uuid.uuid4()), 'Summary Lab ready: '+row['title'], json.dumps({'summaryId': row.get('summary_id'), 'summaryLabId': jid, 'outputMode': row.get('output_mode') or 'english'})))
+                            (str(uuid.uuid4()), (('Controlled meeting needs review: ' if status == 'needs_review' else 'Controlled meeting ready for review: ') if state.get('workflowProfile') else 'Summary Lab ready: ')+row['title'], json.dumps({'summaryId': row.get('summary_id'), 'summaryLabId': jid, 'outputMode': row.get('output_mode') or 'english', 'status': status, 'issues': len(state.get('issues', [])), 'noteWithheld': bool(state.get('qualityGate', {}).get('writingBlocked'))})))
             except Cancelled:
                 with get_db(commit=True) as (_,cur):
                     cur.execute("UPDATE summary_lab_experiments SET status='cancelled',error=%s,updated_at=NOW() WHERE id=%s",
@@ -611,7 +633,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     cur.execute("UPDATE summary_lab_experiments SET status='failed',error=%s,updated_at=NOW() WHERE id=%s", (message,jid))
                     if locals().get('row') and row.get('automatic'):
                         cur.execute("INSERT INTO agent_alerts (id,alert_type,ticker,title,detail,status,created_at) VALUES (%s,'summary_lab_error','',%s,%s,'new',NOW())",
-                            (str(uuid.uuid4()), 'Summary Lab failed: '+row['title'], json.dumps({'summaryId': row.get('summary_id'), 'summaryLabId': jid, 'error': message, 'action': 'Open Summary Lab and resume the saved experiment.'})))
+                            (str(uuid.uuid4()), ('Controlled meeting needs attention: ' if (row.get('state') or {}).get('workflowProfile') else 'Summary Lab failed: ')+row['title'], json.dumps({'summaryId': row.get('summary_id'), 'summaryLabId': jid, 'error': message, 'action': 'Open the saved meeting in Summaries and review the Controlled workflow status. Do not resubmit an uncertain call.' if (row.get('state') or {}).get('workflowProfile') else 'Open Summary Lab and inspect the saved experiment.'})))
             finally:
                 try:
                     lockcur.execute('SELECT pg_advisory_unlock(hashtext(%s))', ('summary-lab:'+jid,)); conn.commit()

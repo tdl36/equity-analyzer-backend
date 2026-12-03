@@ -181,7 +181,8 @@ def generate(source,state,ask,save,api):
     # old drafts, source quotations or factual content of the style example.
     selected=copy.deepcopy(allowed)
     for claim in selected.values():claim.pop('evidenceIds');claim.pop('conflictsWith')
-    written=api.saved_call(state,'Investor note claim-linked writing',WRITE+'\n'+api.EDITORIAL_CONTRACT.split('Private references')[0]+'\n'+api.BENCHMARK+'\nALLOWED CLAIMS ONLY:\n'+json.dumps(selected),ask,save,14000)
+    policy = ('SOURCE-ONLY MODE: No investor views or estimates were supplied. Write an impersonal synthesis of the meeting evidence. Do not claim personal attendance, my/our investment stance, a change to an approved thesis, valuation or estimates. The conclusion is a source-based synthesis, not a recommendation. This overrides any instruction to lead with investor stance.\n' if context.get('sourceOnly') is True else '')
+    written=api.saved_call(state,'Investor note claim-linked writing',policy+WRITE+'\n'+api.EDITORIAL_CONTRACT.split('Private references')[0]+'\n'+api.BENCHMARK+'\nALLOWED CLAIMS ONLY:\n'+json.dumps(selected),ask,save,14000)
     result,assertions,writing_issues,missing=bind_blocks(written,allowed,evidence)
     note,ledger,render_issues=api.render_note(result,source,context,concise=True,strict_editorial=True)
     # Check the delivered rendering, not a draft assertion that the renderer removed.
@@ -194,6 +195,10 @@ def generate(source,state,ask,save,api):
     state['claimConsistencyCheck']=final
     state['noteAudit']={'findings':concerns,'evidenceStatus':'model_consistency_judgments_not_investor_acceptance'}
     state['issues']+=concerns
+    if context.get('sourceOnly') is True:
+        import re
+        if re.search(r"\b(?:I|my|we|our)\b", note, re.I):
+            state['issues'].append('Source-only note contains first-person language; review attribution before sharing.')
     state['qualityGate'].update(requiredClaimsPresent=not missing,numericLinksClean=not any('number not present' in x for x in writing_issues),
         modelConsistencyClean=not concerns,publicLanguageClean=not api.public_wording_issues(note),allowedClaimsHash=digest(allowed))
     state['reviewStatus']='needs_review' if state['issues'] else 'ready_for_review'
