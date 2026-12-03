@@ -1,5 +1,39 @@
 # Charlie AI engineering handoff
 
+## December 3 — T428 automatic meeting quality correction
+
+New controlled audio packages and newly requested Investor Meeting Notes freeze
+`automaticQualityPolicy=source-correction-v1`. Existing saved/queued states without
+that policy keep their prior path and provider receipts. No saved HUM/legacy output
+was reprocessed for this release.
+
+Generation now carries explicit source-fidelity rules for questioner versus management
+attribution, economic-return requirements versus guaranteed floors, partial periods,
+unknown denominators/units, illustrations versus actuals, conditional regulatory/legal
+claims, nonanswers and private source diagnostics. The final assertion review now sees
+original evidence, not only the extracted claims. Deterministic required-claim, numeric,
+length and wording findings trigger one correction plus fresh source recheck. No open
+repair loop: at most one inventory correction/check pair, one supporting exact-patch/check
+pair, and one Investor Note correction/check pair; clean stages do not buy rewrites.
+All calls use the existing durable saved-call journal/usage ledger. Ambiguous calls never
+retry automatically. New note candidates stay private until correction/recheck completes;
+residual concerns remain visible and investor acceptance is always false.
+
+Supporting corrections bind exact old text and original source anchors, keep every Q&A
+ID/question and all three answers, and require a coverage/separate-assessment recheck
+before application. Originals and model responses remain in private history. UI labels
+automatic checks distinctly and exposes before/correction/recheck records. Explicit later
+revisions reset automatic checkpoints while preserving history.
+
+Validation: 2,091 safe backend tests passed; 15 focused quality regressions passed
+(including two added after the broad suite loaded); 312 frontend tests passed; compile
+and production build passed. Synthetic fixtures exercise omitted required facts,
+attribution, long blocks, unchanged Q&A/assessment, failed coverage, changed source,
+malformed correction protections and interruption/resume without duplicate spending.
+No paid QA rerun, no emails, original changes, investor approval or model-default change.
+T428 push/deployment verification follows this checkpoint. Next quality proof is a new
+user-authorized meeting, not a claim that synthetic checks guarantee factual correctness.
+
 ## December 3 — T427 verified; HUM Investor Meeting Note saved
 
 Verified backend revision `da6241a1d489543aed16338051648e4ae3b6f5d5`, frontend T427,

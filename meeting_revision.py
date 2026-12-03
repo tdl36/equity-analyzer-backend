@@ -43,12 +43,12 @@ def prepare(state, source, body):
         return False
     if state.get('revision') and not state.get('revisionComplete'):
         raise ValueError('Finish or diagnose the current revision before requesting another.')
-    snapshot = {k: copy.deepcopy(state[k]) for k in ('sections','qaEntries','issues','inventory','audit','atomicClaims','allowedClaims','qualityGate') if k in state}
+    snapshot = {k: copy.deepcopy(state[k]) for k in ('sections','qaEntries','issues','inventory','audit','atomicClaims','allowedClaims','qualityGate','automaticSupportingReview','automaticNoteCorrection','automaticNoteReview','automaticClaimCorrection') if k in state}
     state.setdefault('revisionHistory', []).append({'beforeRevision': ident, 'snapshot': snapshot})
     state['revision'] = dict(request, id=ident)
     # A previous investor note remains in history, never masquerades as the revision.
     state.setdefault('sections', {}).pop('investor_note', None)
-    for key in ('revisionComplete','revisionSupportingComplete','investorComplete'):
+    for key in ('revisionComplete','revisionSupportingComplete','investorComplete','automaticSupportingComplete','automaticSupportingInputHash','automaticSupportingReview','automaticNoteCorrection','automaticNoteReview','automaticClaimCorrection'):
         state.pop(key, None)
     state['revisionIssues'] = []
     return True

@@ -6,6 +6,7 @@ import uuid
 from datetime import date, datetime, timezone
 from flask import jsonify, request
 import consolidated_notes as c
+import meeting_quality as quality
 from thesis_imports import current, digest, row_hash, ticker_value
 
 MODE = 'investor-meeting-note-v1'
@@ -249,7 +250,7 @@ def identity(summary_id, source_hash, context_hash, recipe=RECIPE):
 
 
 def saved_call(state, name, prompt, ask, save, tokens):
-    if state.get('claimCorrectionId') and name in ('Investor note claim source check','Investor note claim-linked writing','Investor note claim consistency check'):
+    if state.get('claimCorrectionId') and (name.startswith('Automatic ') or name in ('Investor note claim source check','Investor note claim-linked writing','Investor note claim consistency check')):
         name += ': correction '+state['claimCorrectionId']
     if state.get('revision'):
         name = 'Revision '+state['revision']['id']+': '+name
@@ -547,7 +548,7 @@ def register(bp,get_db,ensure,run,version,model,credentials):
             if existing:return jsonify(experiment=dict(existing))
             key=credentials.get('anthropic')
             if not key:return jsonify(error='Add a research API key in Settings.'),400
-            state={'generationRecipe':RECIPE,'investorContext':copy.deepcopy(context),'parentPreviewId':pid,'sourceHash':source_hash,'sections':{},'issues':[]}
+            state={'automaticQualityPolicy':quality.VERSION,'generationRecipe':RECIPE,'investorContext':copy.deepcopy(context),'parentPreviewId':pid,'sourceHash':source_hash,'sections':{},'issues':[]}
             for prior in runs:
                 carried=reusable_checkpoints(prior,source_hash,context,target_recipe=RECIPE)
                 if carried is not None:

@@ -231,7 +231,9 @@ export function ConsolidatedNotes({
   }, row.error), canResume && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", null, "This run can safely continue: no calls were submitted, or every submitted response was saved. Only stages not yet submitted may use model credits."), /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: () => requestAction(`${base}/${row.id}/retry`, {}, 'Resume requested using saved responses.')
-  }, "Resume saved stages")), state.editorialReviewNotice && /*#__PURE__*/React.createElement("p", {
+  }, "Resume saved stages")), state.automaticQualityPolicy && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "Includes automatic source checks and up to one correction pass per stage. Complete Q&A and Meeting Assessment stay separate. Remaining concerns are shown below; investor approval is still required."), state.editorialReviewNotice && /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, state.editorialReviewNotice), finished && /*#__PURE__*/React.createElement("p", null, issues.length ? 'Drafts need review before sharing.' : 'Drafts ready for your review.', " ", issues.length > 0 && /*#__PURE__*/React.createElement("a", {
     href: "#supporting-note-review"
@@ -333,7 +335,7 @@ export function ConsolidatedNotes({
     className: "preview-section"
   }, /*#__PURE__*/React.createElement("summary", null, "Review details \xB7 Private"), /*#__PURE__*/React.createElement("div", {
     className: "p-4"
-  }, /*#__PURE__*/React.createElement("p", null, "Automated observations, not a verified error count. Some observations may be incorrect or simply confirm what the notes say. They do not change your notes."), views.map(([key, label]) => {
+  }, /*#__PURE__*/React.createElement("p", null, "Automated observations, not a verified error count. Some observations may be incorrect or simply confirm what the notes say. ", state.automaticQualityPolicy ? 'Corrections and subsequent checks are recorded separately; earlier observations may describe the original draft.' : 'They do not change your notes.'), views.map(([key, label]) => {
     var checks = issues.filter(x => typeof x === 'string' && x.startsWith(key + ':')).map(x => x.slice(key.length + 1).trim());
     var observations = ((state.revisionAudit || state.audit)?.issues || []).filter(x => x.section === key && typeof x.detail === 'string');
     if (!checks.length && !observations.length) return null;
@@ -344,7 +346,7 @@ export function ConsolidatedNotes({
       className: "p-4"
     }, checks.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, "Formatting and number checks"), /*#__PURE__*/React.createElement("ul", null, checks.map((x, i) => /*#__PURE__*/React.createElement("li", {
       key: i
-    }, x)))), observations.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, state.editorialCorrections?.length ? 'Model observations on the pre-edit draft' : 'Model review observations'), /*#__PURE__*/React.createElement("ul", null, observations.map((x, i) => /*#__PURE__*/React.createElement("li", {
+    }, x)))), observations.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, state.editorialCorrections?.length || state.automaticSupportingReview?.applied ? 'Model observations on the pre-edit draft' : 'Model review observations'), /*#__PURE__*/React.createElement("ul", null, observations.map((x, i) => /*#__PURE__*/React.createElement("li", {
       key: i
     }, x.detail))))));
   }), issues.filter(x => typeof x === 'string' && !x.startsWith('Source review:') && !views.some(([k]) => x.startsWith(k + ':'))).map((x, i) => /*#__PURE__*/React.createElement("p", {
@@ -359,6 +361,10 @@ export function ConsolidatedNotes({
     anchorBindings: state.anchorBindings,
     audit: state.revisionAudit || state.audit,
     checks: state.issues,
+    automaticSupportingReview: state.automaticSupportingReview,
+    automaticNoteReview: state.automaticNoteReview,
+    automaticNoteCorrection: state.automaticNoteCorrection,
+    automaticClaimCorrection: state.automaticClaimCorrection,
     editorialCorrections: state.editorialCorrections,
     revisionHistory: state.revisionHistory
   }, null, 2)), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Original source \u2014 unchanged"), /*#__PURE__*/React.createElement("pre", null, row.source || 'Original loads with the next saved-status refresh.')))), /*#__PURE__*/React.createElement("label", null, "Review feedback", /*#__PURE__*/React.createElement("textarea", {

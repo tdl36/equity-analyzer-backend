@@ -1,6 +1,7 @@
 """Parallel, source-only meeting package using the existing Lab job and call ledger."""
 import consolidated_notes as c
 import investor_meeting_note as note
+import meeting_quality as quality
 
 PROFILE = 'automatic-controlled-meeting-v1'
 KEYS = ('investor_note', 'quick_take', 'meeting_notes', 'qa_concise', 'qa_detailed',
@@ -13,7 +14,7 @@ PACKETS = {name: {k: v for k, v in packet.items() if k in KEYS}
 def initial_state(source_hash):
     return {'outputMode': c.VERSION, 'workflowProfile': PROFILE,
             'sourceHash': source_hash, 'sections': {}, 'issues': [],
-            'generationRecipe': note.RECIPE, 'investorContext': {'sourceOnly': True},
+            'automaticQualityPolicy': quality.VERSION, 'generationRecipe': note.RECIPE, 'investorContext': {'sourceOnly': True},
             'contextPolicy': 'Source-only draft. No investor thesis or estimates have been approved for this meeting.'}
 
 
@@ -28,6 +29,8 @@ def generate(source, state, ask, save, baseline=None):
     if state.get('revision'):
         import meeting_revision
         meeting_revision.revise(source, state, ask, save)
+    if quality.enabled(state):
+        quality.supporting(source, state, ask, save, note)
     # Same flat call journal: an ambiguous call in either phase blocks resubmission.
     if not state.get('investorComplete'):
         note.generate(source, state, ask, save, baseline)

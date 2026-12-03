@@ -226,7 +226,9 @@ def generate(source, state, ask, save, baseline=None, packets=None):
                 return result
             raise ValueError('An earlier '+name+' call has an uncertain outcome. No automatic resubmission.')
         calls[name]={'status':'submitted'};state['progress']=name;save(state)
-        raw=ask(RULES,prompt,tokens)
+        import meeting_quality
+        rules=RULES+('\n'+meeting_quality.RULES if meeting_quality.enabled(state) else '')
+        raw=ask(rules,prompt,tokens)
         calls[name]['raw']=raw;calls[name]['status']='received';save(state)
         result=parse(raw);calls[name]['result']=result;save(state)
         return result

@@ -1,0 +1,156 @@
+"""Synthetic regression checks; no provider, production or database calls."""
+import copy
+import json
+import unittest
+from unittest.mock import Mock
+import meeting_quality as q
+import investor_meeting_note as api
+import investor_note_claims as c
+import controlled_meeting
+from test_investor_note_claims import SOURCE, CONTEXT, claims, decisions, draft, final
+
+
+def invoke(values):
+    return Mock(side_effect=[json.dumps(x) if isinstance(x,dict) else x for x in values])
+
+
+class AutomaticNoteQualityTests(unittest.TestCase):
+    def state(self):
+        return {'automaticQualityPolicy':q.VERSION,'generationRecipe':api.RECIPE,
+                'investorContext':copy.deepcopy(CONTEXT),'sections':{'qa_detailed':'Every exchange','meeting_assessment':'Separate assessment'}}
+
+    def test_new_jobs_opt_in_old_frozen_jobs_do_not(self):
+        self.assertTrue(q.enabled(controlled_meeting.initial_state('source')))
+        self.assertFalse(q.enabled({'generationRecipe':api.RECIPE}))
+
+    def test_hum_wording_regressions_trigger_review_without_rewriting_facts(self):
+        for text in ('Source-Based Synthesis', 'The final outcome will always be less adverse.',
+                     'A long-run margin floor', 'Will specific metrics ever be disclosed?'):
+            self.assertTrue(q.wording_findings(text),text)
+        self.assertEqual(q.wording_findings('The CFO expects a less adverse outcome. The required return is not assured.'),[])
+
+    def test_clean_note_needs_no_extra_calls_and_checker_sees_original(self):
+        s=self.state();ask=invoke([claims(),decisions(),draft(),final()])
+        api.generate(SOURCE,s,ask,lambda _:None)
+        self.assertEqual(ask.call_count,4)
+        self.assertIn('SOURCE_ONLY_MARKER',ask.call_args_list[-1].args[1])
+        self.assertNotIn('SOURCE_ONLY_MARKER',ask.call_args_list[2].args[1])
+        self.assertFalse(s['automaticNoteReview']['correctionApplied'])
+        self.assertFalse(s['qualityGate']['investorAccepted'])
+
+    def test_omitted_required_claim_is_automatically_restored_then_checked(self):
+        bad=draft()
+        for b in bad['blocks']:b['sentences']=b['sentences'][:1]
+        checked=final();checked['checks']=[x for x in checked['checks'] if not x['id'].endswith(':1')]
+        s=self.state();ask=invoke([claims(),decisions(),bad,checked,draft(),final()]);snapshots=[]
+        api.generate(SOURCE,s,ask,lambda x:snapshots.append(copy.deepcopy(x)))
+        self.assertEqual(ask.call_count,6)
+        self.assertTrue(s['qualityGate']['requiredClaimsPresent'])
+        self.assertTrue(s['automaticNoteReview']['correctionApplied'])
+        self.assertEqual(s['sections']['qa_detailed'],'Every exchange')
+        self.assertEqual(s['sections']['meeting_assessment'],'Separate assessment')
+        self.assertTrue(all('investor_note' not in x['sections'] for x in snapshots[:-1]))
+        api.generate(SOURCE,s,ask,lambda _:None)
+        self.assertEqual(ask.call_count,6)
+
+    def test_failed_attribution_repaired_once_and_residual_issue_not_hidden(self):
+        bad=final();bad['checks'][0].update(attributionPreserved=False,reason='A regulatory expectation was rendered as certainty.')
+        s=self.state();ask=invoke([claims(),decisions(),draft(),bad,draft(),bad])
+        api.generate(SOURCE,s,ask,lambda _:None)
+        self.assertEqual(ask.call_count,6)
+        self.assertFalse(s['qualityGate']['modelConsistencyClean'])
+        self.assertEqual(s['reviewStatus'],'needs_review')
+        self.assertTrue(s['automaticNoteReview']['remainingFindings'])
+
+    def test_long_block_triggers_revision_even_if_checker_passes(self):
+        bad=draft();bad['blocks'][0]['sentences'][0]['text']='Current capex is 40 million. '+('Spending remains current. '*25)
+        s=self.state();ask=invoke([claims(),decisions(),bad,final(),draft(),final()])
+        api.generate(SOURCE,s,ask,lambda _:None)
+        self.assertIn('block exceeds',json.dumps(s['automaticNoteCorrection']['findings']))
+        self.assertEqual(s['automaticNoteReview']['remainingFindings'],[])
+
+    def test_ambiguous_correction_call_is_never_retried_or_published(self):
+        bad=final();bad['checks'][0]['meaningPreserved']=False
+        s=self.state();ask=invoke([claims(),decisions(),draft(),bad,TimeoutError()])
+        with self.assertRaises(TimeoutError):api.generate(SOURCE,s,ask,lambda _:None)
+        self.assertNotIn('investor_note',s['sections'])
+        with self.assertRaisesRegex(ValueError,'uncertain'):api.generate(SOURCE,s,ask,lambda _:None)
+        self.assertEqual(ask.call_count,5)
+
+    def test_claim_correction_is_rechecked_before_writer_and_keeps_receipts(self):
+        bad=decisions();bad['decisions'][1]['checks']['period']=False
+        s=self.state();ask=invoke([claims(),bad,claims(),decisions(),draft(),final()])
+        api.generate(SOURCE,s,ask,lambda _:None)
+        self.assertEqual(ask.call_count,6)
+        self.assertEqual(s['calls']['Investor note claim source check']['result'],bad)
+        self.assertFalse(s['qualityGate']['writingBlocked'])
+
+    def test_correction_cannot_remove_claim_or_weaken_materiality(self):
+        for change in ('drop','demote','unrestrict'):
+            original=claims();repair=claims()
+            if change=='drop':repair['claims'].pop()
+            if change=='demote':repair['claims'][0]['required']=False
+            if change=='unrestrict':original['claims'][0]['restricted']=True
+            s=self.state();ask=invoke([repair])
+            with self.assertRaises(ValueError):
+                q.fix_claims(original,decisions(),{'S1':{'origin':'meeting','text':SOURCE}},s,ask,lambda _:None,api,c)
+            self.assertEqual(ask.call_count,1)
+
+    def test_claims_still_unsupported_after_recheck_do_not_buy_writer(self):
+        bad=decisions();bad['decisions'][0]['checks']['evidence']=False
+        s=self.state();ask=invoke([claims(),bad,claims(),bad])
+        api.generate(SOURCE,s,ask,lambda _:None)
+        self.assertEqual(ask.call_count,4)
+        self.assertNotIn('investor_note',s['sections'])
+        self.assertTrue(s['qualityGate']['writingBlocked'])
+
+
+class SupportingQualityTests(unittest.TestCase):
+    source='A partial month of data is available. This is not full-month data.'
+    def state(self):
+        return {'sections':{'qa_concise':'Q01\nFull-month data is available.','qa_detailed':'Q01\nPartial-month data is available.','qa_working':'Q01\nPartial month only.','meeting_assessment':'A separate assessment.'},
+                'qaEntries':[{'id':'Q01','question':'How much data?','concise':'Full-month data is available.','detailed':'Partial-month data is available.','working':'Partial month only.'}],
+                'supportingIssues':['Period qualification lost.']}
+    def patches(self):
+        return {'patches':[{'section':'qa_concise','before':'Full-month data is available.','after':'Partial-month data is available.',
+                           'reason':'Preserve partial period.','sourceAnchor':'A partial month of data is available.'}],'unresolved':[]}
+    def review(self):return {'issues':[],'coveragePreserved':True,'assessmentSeparate':True}
+
+    def test_exact_correction_updates_canonical_answer_and_preserves_every_view(self):
+        s=self.state();before=copy.deepcopy(s);ask=invoke([self.patches(),self.review()])
+        q.supporting(self.source,s,ask,lambda _:None,api)
+        self.assertEqual(s['qaEntries'][0]['id'],'Q01')
+        self.assertEqual(s['qaEntries'][0]['question'],before['qaEntries'][0]['question'])
+        self.assertEqual(s['qaEntries'][0]['concise'],'Partial-month data is available.')
+        for key in ('qa_detailed','qa_working','meeting_assessment'):
+            self.assertEqual(s['sections'][key],before['sections'][key])
+        q.supporting(self.source,s,ask,lambda _:None,api);self.assertEqual(ask.call_count,2)
+        self.assertNotIn('editorialCorrections',s) # automated, not falsely labeled human review
+
+    def test_recheck_prevents_loss_of_coverage_or_separate_assessment(self):
+        for flag in ('coveragePreserved','assessmentSeparate'):
+            s=self.state();before=copy.deepcopy(s);review=self.review();review[flag]=False
+            q.supporting(self.source,s,invoke([self.patches(),review]),lambda _:None,api)
+            self.assertEqual(s['sections'],before['sections'])
+            self.assertFalse(s['automaticSupportingReview']['applied'])
+            self.assertIn('withheld',s['supportingIssues'][-1])
+
+    def test_cannot_remove_answer_or_patch_unknown_source(self):
+        for field,value in [('after',''),('sourceAnchor','invented evidence')]:
+            s=self.state();before=copy.deepcopy(s);patch=self.patches();patch['patches'][0][field]=value
+            with self.assertRaises(ValueError):q.supporting(self.source,s,invoke([patch]),lambda _:None,api)
+            self.assertEqual(s['sections'],before['sections'])
+
+    def test_changed_input_cannot_reuse_correction_receipt(self):
+        s=self.state();ask=invoke([self.patches(),TimeoutError()])
+        with self.assertRaises(TimeoutError):q.supporting(self.source,s,ask,lambda _:None,api)
+        with self.assertRaisesRegex(ValueError,'inputs changed'):
+            q.supporting(self.source+' New fact.',s,ask,lambda _:None,api)
+        self.assertEqual(ask.call_count,2)
+
+    def test_interrupted_recheck_keeps_before_and_never_repeats_call(self):
+        s=self.state();before=copy.deepcopy(s);ask=invoke([self.patches(),TimeoutError()])
+        with self.assertRaises(TimeoutError):q.supporting(self.source,s,ask,lambda _:None,api)
+        self.assertEqual(s['sections'],before['sections'])
+        with self.assertRaisesRegex(ValueError,'uncertain'):q.supporting(self.source,s,ask,lambda _:None,api)
+        self.assertEqual(ask.call_count,2)
