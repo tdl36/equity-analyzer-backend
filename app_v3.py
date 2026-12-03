@@ -29403,6 +29403,11 @@ _lab_note_worker = lab_notes_service.start_worker(get_db, _lab_note_invoke)
 
 app.register_blueprint(provider_credentials.create_blueprint(get_db, lambda: bool(CHARLIE_API_KEY) and hmac.compare_digest(request.headers.get('Authorization',''), 'ApiKey '+CHARLIE_API_KEY)))
 
+import document_companion_api
+app.register_blueprint(document_companion_api.create_blueprint(
+    get_db, _historical_evidence_authenticated, summary_lab_bp, provider_credentials,
+    budget_blocked=lambda: budget_blocks('note')))
+
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     print("=" * 50)

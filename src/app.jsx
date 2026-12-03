@@ -1,3 +1,4 @@
+import {DocumentCompanion} from './document-companion';
 import {unwrapHtmlFence} from './summary-lab-format.mjs';
 import {PipelineLab} from './pipeline-lab';
 import {sortTheses} from './thesis-sort.mjs';
@@ -105,7 +106,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-02T420';
+        const BUILD_VERSION = '2026-12-02T421';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -26653,9 +26654,10 @@ Regulatory, execution, or macro risks that could derail the thesis:
                         {activeTab === 'explain' && (
                             <div className="flex-1 flex flex-col bg-white/[0.02] overflow-y-auto pb-24 md:pb-0" onScroll={(e) => { setShowScrollTop(e.target.scrollTop > 300); scrollContainerRef.current = e.target; }}>
                                 <div className="p-4 md:p-6">
-                                    <div className="max-w-4xl mx-auto space-y-6">
+                                    <div className="max-w-6xl mx-auto space-y-6">
+                                        <DocumentCompanion apiUrl={API_URL}/>
                                         <div>
-                                            <h1 className="text-xl font-bold">Explain it to me</h1>
+                                            <h1 className="text-xl font-bold">Quick explanation · legacy workspace</h1>
                                             <p className="text-xs text-slate-400 mt-0.5">
                                                 Paste anything dense — a filing, a transcript, a contract — and get it in plain language. Ask follow-ups against the same document.
                                             </p>
