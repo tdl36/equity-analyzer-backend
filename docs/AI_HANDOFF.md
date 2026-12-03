@@ -1,5 +1,45 @@
 # Charlie AI engineering handoff
 
+## December 3 — T424 verified; HUM comparison completed, investor note blocked
+
+T424 frontend assets and backend source revision
+`bbc723d51f8421ba1b0690221bc9d1f3a83a99c3` verified in production. The authorized
+HUM job `4969002f-fb8f-5583-b2ae-4eea277bb1fe` resumed once after the parser fix,
+reusing both saved initial responses. Terminal state is **failed**, not waiting:
+nine supporting views saved, including all 30 exchanges in three Q&A variants and
+separate Meeting Assessment. Investor Meeting Note not produced. Recorded model
+cost across saved stages: $4.34129; no ambiguous call repeated. Full 187,898-character
+source and frozen legacy baseline verified unchanged. Tests before release: 2,053
+safe backend unit tests, 312 frontend tests, build; synthetic missing-section UI
+checked desktop/mobile. No paid generation was used for implementation QA.
+
+Investor atomic claims response is received/saved (50 claims). Four claims use
+`attribution=investor` with meeting evidence, but `inventory()` reserves that category
+for approved C1/C2/C3 context. It stops with `Investor claim lacks confirmed context
+evidence.` This automatic profile is source-only. Do not blindly retry: can_resume
+is true because responses are received, but unchanged validation will fail again.
+Next fix must distinguish meeting participant assertions/post-meeting speculation
+from the owner's approved context, preserve attribution and private restrictions,
+and never convert those claims into personal estimates or waive evidence checks.
+Reuse the saved response only after tested semantics; do not overwrite it.
+
+Source/legacy/new review is complete for available outputs; final Investor Note could
+not be compared. All 24 legacy Brief questions map to the 30-exchange inventory.
+New Concise Q&A is 4,186 words versus the entire 2,433-word old Brief; Meeting Notes
+is 2,071 versus 2,582 words; Quick Take is 326, above its 200-word instruction.
+Material defects remain: wrong comparison year in all Q02 variants; invented 20%
+admin-ratio denominator; hypothetical six systems treated as a company claim; mixed
+Group MA units; unresolved party/parity terms; overstrong 3% floor; M&A timing;
+broker/logistics clutter and private commentary in shareable notes. Automated audit
+mixes baseline/current sections, includes nonissues and rationalizes ambiguity.
+Do not retire legacy workflows or call these outputs fact-clean/accepted. Source-only
+metadata must also honor user-confirmed meeting identity, without inventing titles.
+
+Private unedited snapshots, source reading index, coverage map and comparison report:
+`/Users/tonydlee/.codex/private/hum-review-20261203/HUM-side-by-side-review.html`.
+No originals changed, new transcription, note acceptance, thesis change or email.
+The earlier pending T423/T424 entries below are superseded by this checkpoint.
+
 ## December 3 — T424 saved-response format recovery for HUM
 
 T423 was verified live at `607e0d2515e3f0d11690be29c850c88ab77962d2`, with
