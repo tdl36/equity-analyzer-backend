@@ -1,5 +1,20 @@
 # Charlie AI engineering handoff
 
+## December 2 — T420 release deferred for active ETN research
+
+Implementation source commit `46b8c9d` is LOCAL ONLY, not pushed or deployed. The
+production backend/frontend remain T419. ETN research job
+`7e8be474-0ac6-413d-be99-c9e2b536f794` progressed from generation to merging batch 2 of 15
+while release was being prepared. Do not interrupt, retry or duplicate this paid work.
+No local-agent restart or frontend deployment occurred.
+
+Release next action: read job status and check for other active backend generation.
+When safe, push the already tested local commits to main, deploy frontend with Wrangler,
+and verify exact Render revision plus hosted T420 version/app/service-worker bytes.
+Do not claim T420 shipped until those checks pass. All source/tests/build are committed;
+unrelated dirty runtime files and handoff additions remain preserved. No paid controlled
+UNH/CP run was launched. Live quality validation remains outstanding after deployment.
+
 ## December 2 — T420 controlled claim workflow
 
 New Investor Meeting Notes use `controlled-claims-v6`: atomic extraction, source check,
