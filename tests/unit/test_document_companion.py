@@ -41,6 +41,19 @@ class ReaderTests(unittest.TestCase):
         save=Mock();r.generate(source,state,ask,save,plan)
         self.assertEqual(state['coverage'],{'explained':2,'total':2})
         r.generate(source,state,ask,save,plan);self.assertEqual(len(calls),2)
+    def test_later_batches_keep_document_orientation(self):
+        pages=[{'page':1,'text':'Acme makes industrial pumps. '+('Demand is conditional. '*22)}]
+        source=json.dumps(pages,ensure_ascii=False)
+        plan={'sourceHash':r.sha(source),'pages':pages,'task':'read','context':None,'ticker':'ACME','documentTitle':'Synthetic pump meeting'}
+        state={'planHash':r.sha(json.dumps(plan,sort_keys=True))};groups=r.batches(r.split_pages(pages));prompts=[]
+        def ask(system,prompt,tokens):
+            prompts.append(prompt)
+            if len(prompts)==1:return json.dumps(dict(business='A company',howToRead='Read carefully',charlieContext='',limitations='Educational'))
+            return json.dumps({'sentences':[self.row(u['id']) for u in groups[len(prompts)-2]]})
+        r.generate(source,state,ask,Mock(),plan)
+        self.assertIn('Acme makes industrial pumps.',prompts[-1])
+        self.assertIn('Synthetic pump meeting',prompts[-1]);self.assertIn('ACME',prompts[-1])
+
     def test_unknown_call_never_resubmitted(self):
         state={'calls':{'stage':{'status':'submitted'}}};ask=Mock()
         with self.assertRaises(ValueError):r.saved_call(state,'stage','prompt',ask,Mock())

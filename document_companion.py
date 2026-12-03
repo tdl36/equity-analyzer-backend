@@ -102,7 +102,7 @@ def generate(source,state,ask,save,plan):
         '"howToRead":"...","charlieContext":"...","limitations":"..."}. '
         'Describe only the supplied document sample, and explicitly date any Charlie context. '
         'Do not guess the company or thesis. Context may be absent.\n'+json.dumps({'opening':units[:15],
-        'ticker':plan.get('ticker'),'savedContext':plan.get('context')},ensure_ascii=False),ask,save,8000)
+        'documentTitle':plan.get('documentTitle'),'ticker':plan.get('ticker'),'savedContext':plan.get('context')},ensure_ascii=False),ask,save,8000)
     if not isinstance(primer,dict) or any(not isinstance(primer.get(k),str) or len(primer[k])>6000 for k in ('business','howToRead','charlieContext','limitations')):raise ValueError('Invalid reading primer.')
     state['primer']=primer;state.setdefault('explanations',{})
     for i,batch in enumerate(groups):
@@ -114,8 +114,9 @@ Use {"sentences":[{"id":"S1","importance":"key|routine","plain":"one-line plain 
 "context":"educational context; do not simply paraphrase","implication":"conditional investor relevance",
 "caveat":"what this does not establish, ambiguity or needed check","terms":[{"term":"...","definition":"..."}]}]}.
 Use empty strings/lists where details add no value. Do not force bullish/bearish judgments.
-Source neighbors are context ONLY; explain just targets. Background is not verified current data.\n'''
-        value=saved_call(state,f'Explain batch {i+1} of {len(groups)}',prompt+json.dumps({'targets':batch,'before':before,'after':after,'savedContext':plan.get('context')},ensure_ascii=False),ask,save)
+Source neighbors and the document opening are context ONLY; explain just targets.
+The document title and ticker are user-supplied labels, not independent factual evidence. Background is not verified current data.\n'''
+        value=saved_call(state,f'Explain batch {i+1} of {len(groups)}',prompt+json.dumps({'targets':batch,'before':before,'after':after,'documentOpening':units[:3],'documentTitle':plan.get('documentTitle'),'ticker':plan.get('ticker'),'savedContext':plan.get('context')},ensure_ascii=False),ask,save)
         rows=validate_rows(value,batch)
         state['explanations'].update({r['id']:r for r in rows});state['coverage']={'explained':len(state['explanations']),'total':len(units)};save(state)
     state['progress']='Every reading unit explained; educational draft, not investor acceptance';save(state)

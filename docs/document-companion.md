@@ -65,7 +65,7 @@ skipped. Importance is model judgment and can be inspected by opening any row.
 
 ## Local validation checkpoint — December 2, T421 prepared
 
-19 focused model-free tests pass, including fake-storage approval/idempotency, stale context,
+20 focused model-free tests pass, including fake-storage approval/idempotency, stale context,
 unknown-call dispatch rejection and frozen source checks. The safe broader suite passed
 2,027 tests; frontend suite passed 310. Compile and required frontend build passed.
 Synthetic browser checks at 1,300px and 390px exercised partial failure, key/routine collapse,
@@ -74,3 +74,6 @@ Native two-page PDF, scanned PDF and screenshot OCR were checked using synthetic
 OCR has a 40-second overall allowance and 15-second subprocess bounds to fit the API proxy;
 partial extraction limitations remain visible for source review. These are local tests, not
 live model quality evidence or production verification. T420 deployment waits for ETN first.
+
+Later batches and follow-ups retain the original opening plus user-supplied company/title
+labels as context. They explain only their target units and do not treat labels as facts.

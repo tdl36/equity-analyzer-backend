@@ -214,7 +214,7 @@ def create_blueprint(get_db,authenticated,lab,credentials,budget_blocked=lambda:
             if not context or body.get('contextHash')!=digest(context):raise ValueError('Charlie context changed or is absent. Reload and review it first.')
         if len(json.dumps(context))>20000:raise ValueError('Saved thesis context is too long for this reader. Continue without context.')
         source_text=json.dumps(row['pages'],ensure_ascii=False)
-        plan={'recipe':reader.MODE,'documentId':ident,'sourceHash':reader.sha(source_text),'pages':row['pages'],'context':context,'ticker':row['ticker'],'task':'read'}
+        plan={'recipe':reader.MODE,'documentId':ident,'sourceHash':reader.sha(source_text),'pages':row['pages'],'context':context,'ticker':row['ticker'],'documentTitle':row['title'],'task':'read'}
         models=[m['model'] for m in model_registry.picker_models() if m['provider']=='anthropic']
         model=body.get('model')
         if model not in models:raise ValueError('Select an active supported model.')
@@ -283,6 +283,7 @@ def create_blueprint(get_db,authenticated,lab,credentials,budget_blocked=lambda:
             text=json.dumps(row['pages'],ensure_ascii=False)
             plan={'task':'followup','recipe':reader.MODE,'documentId':ident,'sourceHash':reader.sha(text),
                   'parentRunId':parent['id'],'sentenceId':units[index]['id'],'question':question.strip(),
+                  'documentTitle':row['title'],'ticker':row['ticker'],'documentOpening':units[:3],
                   'sourceNeighbors':units[max(0,index-2):index+3],'context':parent['baseline'].get('context')}
             jid,new=enqueue(cur,row,plan,text,parent['model'],body.get('eventId',''))
         if new:lab.start_prepared(jid)
