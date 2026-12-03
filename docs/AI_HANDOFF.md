@@ -1,5 +1,25 @@
 # Charlie AI engineering handoff
 
+## December 2 — ETN complete; T420 verified; T421 prepared
+
+ETN job `7e8be474-0ac6-413d-be99-c9e2b536f794` completed at
+`2026-12-03T02:25:52Z`, status complete / Ready for review, with a saved note result
+and no error. It was not interrupted, retried or duplicated. Subsequent read-only checks
+showed no running Research Pipeline or audio job; queued collection and stale unfinished
+Lab records were preserved, not treated as permission to retry.
+
+T420 is VERIFIED LIVE: Render health reported exact revision
+`b71c03b30d52674b732081bced93166cc1bd1d7d`; frontend `/version` reported T420 and
+hosted app/service-worker bytes matched the built originals. No local-agent restart.
+No paid controlled-note quality evaluation or investor acceptance is claimed.
+
+Document Companion source is now on main (`8118e5c`, `3ebae79`), T421 prepared for
+separate deployment. 20 focused tests pass; broader 2,027 backend / 310 frontend tests,
+build and synthetic desktop/mobile and PDF/image extraction checks passed as recorded in
+`docs/document-companion.md`. Real model usefulness remains unvalidated; no paid reader
+QA was launched. Verify the exact backend revision and hosted T421 assets after release.
+
+
 ## December 2 — Document Companion queued behind ETN / T420
 
 Document Companion T421 is implemented and committed locally as `f5258b9` on
