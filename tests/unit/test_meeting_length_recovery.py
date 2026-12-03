@@ -23,3 +23,17 @@ class LongMeetingTests(unittest.TestCase):
   ask=Mock()
   with self.assertRaisesRegex(ValueError,'nothing was truncated'):c.generate('x'*(c.SOURCE_MAX_CHARS+1),{},ask,lambda _:None)
   ask.assert_not_called()
+
+class SavedResponseParsingTests(unittest.TestCase):
+ def test_unfenced_complete_object_after_preamble(self):
+  value={'issues':['check'],'corrected_inventory':{'exchanges':[],'facts':[]}}
+  import json
+  self.assertEqual(c.parse('Review observations.\nHere is the result:\n'+json.dumps(value)),value)
+ def test_never_choose_or_salvage_ambiguous_or_broken_objects(self):
+  for raw in ['Prose {} then {"a":1}', 'Prose {"outer": {"a":1}', 'Prose {"a":1} trailing commentary', 'Prose {not JSON} then {"a":1}']:
+   with self.subTest(raw=raw), self.assertRaises(ValueError):c.parse(raw)
+ def test_saved_preamble_response_can_resume_without_resubmission(self):
+  state={'calls':{'Inventory coverage review':{'status':'received','raw':'Review done.\n{"issues":[]}'}}}
+  self.assertTrue(c.resumable(state))
+  state['calls']['Inventory coverage review']['status']='submitted'
+  self.assertFalse(c.resumable(state))

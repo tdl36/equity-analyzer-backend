@@ -88,8 +88,21 @@ def parse(text):
         value = json.loads(text)
     except json.JSONDecodeError:
         blocks = re.findall(r'```(?:json)?[ \t]*\r?\n(.*?)```', text, re.S | re.I)
-        if len(blocks) != 1: raise ValueError('Expected one unambiguous JSON block in the saved response.')
-        value = json.loads(blocks[0].strip())
+        if blocks:
+            if len(blocks) != 1: raise ValueError('Expected one unambiguous JSON block in the saved response.')
+            value = json.loads(blocks[0].strip())
+        else:
+            # Some complete provider responses add prose before an unfenced object.
+            # Decode only the FIRST opening brace and require an empty suffix:
+            # never salvage a nested object from broken JSON or choose among objects.
+            start = text.find('{')
+            if start < 0: raise ValueError('Expected one unambiguous JSON block in the saved response.')
+            try:
+                value, end = json.JSONDecoder().raw_decode(text, start)
+            except json.JSONDecodeError as exc:
+                raise ValueError('Expected one unambiguous JSON block in the saved response.') from exc
+            if text[end:].strip():
+                raise ValueError('Expected one unambiguous JSON block in the saved response.')
     if not isinstance(value, dict): raise ValueError('Expected a structured object.')
     return value
 

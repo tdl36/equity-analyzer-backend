@@ -1,5 +1,27 @@
 # Charlie AI engineering handoff
 
+## December 3 — T424 saved-response format recovery for HUM
+
+T423 was verified live at `607e0d2515e3f0d11690be29c850c88ab77962d2`, with
+matching frontend T423 assets. User-authorized HUM restart submitted once (202).
+Full original and legacy baseline verified unchanged. Source inventory and coverage
+review completed ($1.072965 recorded), then strict JSON parsing rejected the coverage
+response's prose preamble. Both full responses were received and saved; none ambiguous.
+
+Parser now permits a complete unfenced object after a preamble, decoding only the
+first opening brace and requiring an empty suffix. Multiple objects, malformed outer
+objects, trailing commentary and ambiguous responses stay rejected. Saved HUM response
+validates without editing: 30 exchanges, 33 facts, valid source anchors. Resume must
+reuse both received responses and purchase only unsubmitted stages. No hand-edited
+model output, source truncation, changed source or replacement legacy note.
+
+T424 deployment and explicit HUM checkpoint resume pending. Keep following this same
+job through generation and complete the source/legacy/new comparison. Initial inventory
+still contains factual risks (parity wording, mixed Group MA units); do not equate model
+review with correctness or close acceptance. Private snapshots and response hashes are
+in `/Users/tonydlee/.codex/private/hum-review-20261203`. Do not deploy while it runs.
+
+
 ## December 3 — T423 HUM full-source recovery
 
 HUM CFO December 3 controlled job `4969002f-fb8f-5583-b2ae-4eea277bb1fe`
