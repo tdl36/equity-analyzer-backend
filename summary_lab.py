@@ -1120,6 +1120,42 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         threading.Thread(target=run,args=(jid,key),daemon=True).start()
         return jsonify(id=jid),202
 
+    @bp.post('/api/summary-lab/<jid>/revise-claims')
+    def revise_controlled_claims(jid):
+        import meeting_revision
+        ensure();body=request.get_json(silent=True) or {};key=provider_credentials.get('anthropic')
+        if not isinstance(key,str) or not key.strip():return jsonify(error='Add a research API key in Settings.'),400
+        with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s FOR UPDATE',(jid,))
+            row=cur.fetchone()
+            if not row:return jsonify(error='Experiment not found.'),404
+            state=row.get('state') or {}
+            if state.get('claimCorrectionId')==meeting_revision.digest(body):return jsonify(id=jid,reused=True),200
+            if state.get('workflowProfile')!=controlled_meeting.PROFILE or row.get('status') not in ('failed','complete','needs_review'):
+                return jsonify(error='Wait for the controlled package to stop.'),409
+            try:meeting_revision.correct_claims(state,row['source'],body)
+            except ValueError as exc:return jsonify(error=str(exc)),409
+            cur.execute("UPDATE summary_lab_experiments SET state=%s::jsonb,status='queued',error=NULL,cancel_requested=FALSE,updated_at=NOW() WHERE id=%s",(json.dumps(state),jid))
+        threading.Thread(target=run,args=(jid,key),daemon=True).start()
+        return jsonify(id=jid),202
+
+    @bp.post('/api/summary-lab/<jid>/editorial-corrections')
+    def correct_controlled(jid):
+        import meeting_revision
+        ensure(); body=request.get_json(silent=True) or {}
+        with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s FOR UPDATE',(jid,))
+            row=cur.fetchone()
+            if not row: return jsonify(error='Experiment not found.'),404
+            state=row.get('state') or {}
+            if state.get('workflowProfile')!=controlled_meeting.PROFILE or row.get('status') not in ('failed','complete','needs_review'):
+                return jsonify(error='Corrections require a stopped controlled meeting package.'),409
+            try: changed=meeting_revision.editorial_corrections(state,row['source'],body)
+            except ValueError as exc:return jsonify(error=str(exc)),409
+            if changed:
+                cur.execute('UPDATE summary_lab_experiments SET state=%s::jsonb,updated_at=NOW() WHERE id=%s',(json.dumps(state),jid))
+        return jsonify(saved=True,reused=not changed)
+
     @bp.post('/api/summary-lab/<jid>/feedback')
     def feedback(jid):
         ensure(); value=(request.get_json(silent=True) or {}).get('feedback','')

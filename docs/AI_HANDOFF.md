@@ -1,5 +1,35 @@
 # Charlie AI engineering handoff
 
+## December 3 — T426 recorded editorial and claim corrections
+
+T425 verified live at `6f4ca60b346ae6b68fb4eb3897ae540dba2e8f7d`, hosted assets
+byte-matched. Explicit HUM revision `d1fb08c1ab8ebf54e637` completed supporting
+views/all 30 Q&A exchanges and corrected participant attribution. It stopped
+`needs_review` before writing: checker requested a standalone phase-in condition
+already present in F13. Its all-supported verdict also missed factual claim errors.
+Do not treat model checks as truth. Cost through this checkpoint $7.52296 total,
+including the prior run. Receipts/source/legacy and first-draft history unchanged.
+
+T426 adds explicit source-anchored editorial corrections with stale-draft guards,
+immutable pre-edit snapshots and canonical Q&A synchronization. No model call or
+acceptance occurs for these edits. UI labels editorial intervention and identifies
+model observations as pre-edit; revised audits replace obsolete baseline-mixed audit
+in the reader. Explicit claim corrections preserve extraction receipts, source/context
+and required materiality; added source-backed claims undergo the same schema checks.
+Only source checking/writing/final consistency get fresh call identities. No full
+supporting rerun or ambiguous paid-call retry. Participant disclosure restrictions
+cannot be removed. Checker instructions no longer demand standalone duplicates of
+conditions already present in qualifications.
+
+2075 safe backend tests, 312 frontend tests and build passed; focused claim/revision
+checks cover the additional source-bound claim path. Deployment pending while HUM is
+stopped. Then apply the private source-reviewed section corrections and submit the
+private claim correction request once, follow note writing to completion and compare.
+Private inputs: `/Users/tonydlee/.codex/private/hum-review-20261203/`:
+`editorial-corrections-request.json`, `claim-corrections-request.json`.
+Final quality report must distinguish raw generated improvements from assistant edits.
+No originals, legacy outputs, approved views or acceptance records are modified.
+
 ## December 3 — T425 explicit controlled revision and participant attribution
 
 Adds a source-bound `revise-controlled` action to the existing Lab worker. Explicit

@@ -63,3 +63,47 @@ class RevisionTests(unittest.TestCase):
         self.assertEqual(note.saved_call(s,'Investor note atomic claims','prompt',ask,lambda _:None,100),{'new':True})
         note.saved_call(s,'Investor note atomic claims','prompt',ask,lambda _:None,100)
         ask.assert_called_once();self.assertEqual(s['calls']['Investor note atomic claims']['result'],{'old':True})
+
+class EditorialCorrectionTests(unittest.TestCase):
+    def state(self):return {'sections':{'qa_concise':'Q01\nAnswer: a hypothetical example','meeting_assessment':'Margin floor'},'qaEntries':[{'id':'Q01','concise':'a hypothetical example'}],'calls':{'original':{'raw':'unchanged'}}}
+    def body(self,s):return {'sourceHash':r.digest('It is hypothetical, not a target.'),'sectionsHash':r.digest(s['sections']),'patches':[{'section':'qa_concise','before':'a hypothetical example','after':'an illustration, not a target','reason':'Preserve conditional status','sourceAnchor':'hypothetical, not a target'}]}
+    def test_preserves_receipts_and_coverage_with_stale_and_duplicate_guards(self):
+        s=self.state();b=self.body(s);old=copy.deepcopy(s)
+        self.assertTrue(r.editorial_corrections(s,'It is hypothetical, not a target.',b))
+        self.assertFalse(r.editorial_corrections(s,'It is hypothetical, not a target.',b))
+        self.assertEqual(s['calls'],old['calls']);self.assertEqual(s['qaEntries'][0]['id'],'Q01')
+        self.assertIn(s['qaEntries'][0]['concise'],s['sections']['qa_concise'])
+        self.assertEqual(s['sections']['meeting_assessment'],'Margin floor')
+        self.assertEqual(s['editorialCorrections'][0]['beforeSections'],old['sections'])
+        b=copy.deepcopy(b);b['patches'][0]['reason']='different'
+        with self.assertRaisesRegex(ValueError,'Draft changed'):r.editorial_corrections(s,'It is hypothetical, not a target.',b)
+    def test_failed_batch_is_atomic_and_cannot_erase_answer(self):
+        s=self.state();b=self.body(s);b['patches'][0]['after']='';old=copy.deepcopy(s)
+        with self.assertRaisesRegex(ValueError,'remove an answer'):r.editorial_corrections(s,'It is hypothetical, not a target.',b)
+        self.assertEqual(s,old)
+
+class ClaimCorrectionTests(unittest.TestCase):
+    def state(self):
+        return {'atomicClaims':claims.inventory(fixture_claims(),EVIDENCE),'claimEvidence':EVIDENCE,
+                'calls':{'original':{'status':'received','result':fixture_claims()}},'supportingComplete':True,
+                'investorComplete':True,'sections':{'qa_concise':'Full Q&A','meeting_assessment':'Separate assessment'}}
+    def body(self,s):return {'sourceHash':r.digest('Current capex is 40 million.'),'claimsHash':r.digest(s['atomicClaims']),
+        'patches':[{'id':'F1','changes':{'qualification':'Only current capex, not future spending.'},'reason':'Preserve period','sourceAnchor':'Current capex is 40'}]}
+    def test_corrected_claims_need_new_check_without_rebuying_inventory_or_qa(self):
+        s=self.state();old=copy.deepcopy(s);b=self.body(s)
+        self.assertTrue(r.correct_claims(s,'Current capex is 40 million.',b));self.assertFalse(r.correct_claims(s,'Current capex is 40 million.',b))
+        self.assertEqual(s['sections'],old['sections']);self.assertEqual(s['calls'],old['calls']);self.assertNotIn('investorComplete',s)
+        ask=Mock(return_value='{"decisions":[]}')
+        note.saved_call(s,'Investor note claim source check','check',ask,lambda _:None,100)
+        self.assertTrue(any('correction ' in k for k in s['calls']))
+    def test_cannot_drop_materiality_or_claim_approval(self):
+        for changes in ({'required':False},{'supported':True},{'restricted':False}):
+            s=self.state();b=self.body(s);b['patches'][0]['changes']=changes;old=copy.deepcopy(s)
+            with self.assertRaises(ValueError):r.correct_claims(s,'Current capex is 40 million.',b)
+            self.assertEqual(s,old)
+    def test_source_bound_addition_gets_schema_checked_and_preserved(self):
+        s=self.state();b=self.body(s);extra=copy.deepcopy(fixture_claims()['claims'][0]);extra['id']='F3'
+        b['additions']=[{'claim':extra,'sourceAnchor':'Current capex is 40','reason':'Explicit condition'}]
+        self.assertTrue(r.correct_claims(s,'Current capex is 40 million.',b));self.assertEqual(s['claimAdditions']['F3'],extra)
+        s=self.state();b=self.body(s);extra['evidenceIds']=['missing'];b['additions']=[{'claim':extra,'sourceAnchor':'Current capex is 40','reason':'Explicit condition'}]
+        with self.assertRaisesRegex(ValueError,'unknown evidence'):r.correct_claims(s,'Current capex is 40 million.',b)

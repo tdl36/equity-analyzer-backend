@@ -249,6 +249,8 @@ def identity(summary_id, source_hash, context_hash, recipe=RECIPE):
 
 
 def saved_call(state, name, prompt, ask, save, tokens):
+    if state.get('claimCorrectionId') and name in ('Investor note claim source check','Investor note claim-linked writing','Investor note claim consistency check'):
+        name += ': correction '+state['claimCorrectionId']
     if state.get('revision'):
         name = 'Revision '+state['revision']['id']+': '+name
     state['progress'] = name

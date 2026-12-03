@@ -119,3 +119,96 @@ def revise(source, state, ask, save):
     state['supportingIssues'] = issues
     state['revisionSupportingComplete'] = True
     save(state)
+
+
+def editorial_corrections(state, source, body):
+    """Apply explicit, source-anchored editorial patches; never investor acceptance.
+
+    Receipts stay immutable. Exact old text and source fingerprints guard stale edits.
+    Q&A patches update the canonical entries and all rendered variants together.
+    """
+    if body.get('sourceHash') != digest(source):
+        raise ValueError('Source fingerprint differs; no edit applied.')
+    patches=body.get('patches')
+    if not isinstance(patches,list) or not 1<=len(patches)<=100:
+        raise ValueError('Provide 1–100 exact editorial corrections.')
+    ident=digest(body)
+    if any(v.get('id')==ident for v in state.get('editorialCorrections',[])):
+        return False
+    if body.get('sectionsHash')!=digest(state.get('sections',{})):
+        raise ValueError('Draft changed; reread before applying corrections.')
+    sections=copy.deepcopy(state['sections']);entries=copy.deepcopy(state.get('qaEntries',[]))
+    before=copy.deepcopy(sections)
+    for patch in patches:
+        if not isinstance(patch,dict) or any(not isinstance(patch.get(k),str) for k in ('section','before','after','reason','sourceAnchor')):
+            raise ValueError('Each correction needs exact text, reason and source anchor.')
+        key=patch['section'];old=patch['before'];new=patch['after']
+        if key not in sections or not old or not patch['reason'].strip() or len(patch['sourceAnchor'])<8 or patch['sourceAnchor'] not in source:
+            raise ValueError('Correction is not bound to this source and view.')
+        if sections[key].count(old)!=1:
+            raise ValueError('Correction target is absent or ambiguous.')
+        sections[key]=sections[key].replace(old,new,1)
+        view={'qa_concise':'concise','qa_detailed':'detailed','qa_working':'working'}.get(key)
+        if view:
+            matches=[v for v in entries if old in v.get(view,'')]
+            if len(matches)!=1 or matches[0][view].count(old)!=1:
+                raise ValueError('Q&A correction must target one answer, not a question or exchange ID.')
+            matches[0][view]=matches[0][view].replace(old,new,1)
+            if not matches[0][view].strip(): raise ValueError('Cannot remove an answer.')
+        if not sections[key].strip(): raise ValueError('Cannot remove a view.')
+    state.setdefault('editorialCorrections',[]).append({'id':ident,'kind':'assistant_source_review',
+        'patches':copy.deepcopy(patches),'beforeSections':before,'beforeQaEntries':copy.deepcopy(state.get('qaEntries',[]))})
+    state['sections']=sections;state['qaEntries']=entries
+    state['reviewStatus']='needs_review'
+    # Earlier model judgments describe pre-edit text; keep them, never imply revalidation.
+    state['editorialReviewNotice']='Includes source-checked editorial corrections. Original model drafts retained; investor approval still required.'
+    state['issues']=['Editorial corrections applied after generation; earlier model observations describe the prior draft.']+state.get('issues',[])
+    return True
+
+
+def correct_claims(state, source, body):
+    """Freeze explicit source-review corrections, then recheck them with the model.
+
+    This cannot mark a claim accepted/supported or remove required materiality.
+    Original extraction and checks remain immutable; only the affected downstream
+    stages get new call identities. Supporting Q&A is never regenerated here.
+    """
+    if body.get('sourceHash') != digest(source) or not c.resumable(state):
+        raise ValueError('Changed source or uncertain paid call; no correction submitted.')
+    ident=digest(body)
+    if state.get('claimCorrectionId')==ident:return False
+    if body.get('claimsHash')!=digest(state.get('atomicClaims',{})):
+        raise ValueError('Claims changed; reread the saved inventory.')
+    patches=body.get('patches')
+    if not isinstance(patches,list) or not 1<=len(patches)<=50:
+        raise ValueError('Provide explicit claim corrections.')
+    allowed={'statement','subject','metric','value','unit','period','status','attribution','qualification','restricted'}
+    overrides=copy.deepcopy(state.get('claimCorrections',{}))
+    for p in patches:
+        if not isinstance(p,dict) or p.get('id') not in state['atomicClaims'] or not isinstance(p.get('changes'),dict) or not p['changes'] or set(p['changes'])-allowed:
+            raise ValueError('Unknown claim or prohibited correction field.')
+        if not isinstance(p.get('reason'),str) or not p['reason'].strip() or not isinstance(p.get('sourceAnchor'),str) or len(p['sourceAnchor'])<8 or p['sourceAnchor'] not in source:
+            raise ValueError('Claim correction requires a source anchor and reason.')
+        if 'restricted' in p['changes'] and p['changes']['restricted'] is not True:
+            raise ValueError('Cannot remove a disclosure restriction.')
+        overrides.setdefault(p['id'],{}).update(p['changes'])
+    additions=copy.deepcopy(state.get('claimAdditions',{}))
+    for item in body.get('additions',[]):
+        if not isinstance(item,dict) or not isinstance(item.get('claim'),dict) or not isinstance(item.get('sourceAnchor'),str) or len(item['sourceAnchor'])<8 or item['sourceAnchor'] not in source or not isinstance(item.get('reason'),str) or not item['reason'].strip():
+            raise ValueError('Additional claim needs an exact source anchor and reason.')
+        claim=item['claim'];cid=claim.get('id')
+        if not isinstance(cid,str) or cid in state['atomicClaims'] or cid in additions:
+            raise ValueError('Additional claim ID already exists.')
+        additions[cid]=copy.deepcopy(claim)
+    # Reuse the same schema/evidence checks; no direct support verdict can be supplied.
+    import investor_note_claims
+    combined={**state['atomicClaims'],**additions}
+    trial={'claims':[dict(row,**overrides.get(k,{})) for k,row in combined.items()]}
+    investor_note_claims.inventory(trial,state['claimEvidence'])
+    state.setdefault('claimCorrectionHistory',[]).append({'id':ident,'patches':copy.deepcopy(patches),
+        'beforeClaims':copy.deepcopy(state['atomicClaims']),'beforeGate':copy.deepcopy(state.get('qualityGate'))})
+    state['claimCorrections']=overrides;state['claimAdditions']=additions;state['claimCorrectionId']=ident
+    state.pop('investorComplete',None);state.pop('revisionComplete',None)
+    if state.get('sections',{}).get('investor_note'):
+        state['claimCorrectionHistory'][-1]['beforeNote']=state['sections'].pop('investor_note')
+    return True

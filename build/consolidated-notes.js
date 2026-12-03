@@ -231,7 +231,9 @@ export function ConsolidatedNotes({
   }, row.error), canResume && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", null, "This run can safely continue: no calls were submitted, or every submitted response was saved. Only stages not yet submitted may use model credits."), /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: () => requestAction(`${base}/${row.id}/retry`, {}, 'Resume requested using saved responses.')
-  }, "Resume saved stages")), finished && /*#__PURE__*/React.createElement("p", null, issues.length ? 'Drafts need review before sharing.' : 'Drafts ready for your review.', " ", issues.length > 0 && /*#__PURE__*/React.createElement("a", {
+  }, "Resume saved stages")), state.editorialReviewNotice && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, state.editorialReviewNotice), finished && /*#__PURE__*/React.createElement("p", null, issues.length ? 'Drafts need review before sharing.' : 'Drafts ready for your review.', " ", issues.length > 0 && /*#__PURE__*/React.createElement("a", {
     href: "#supporting-note-review"
   }, "See review details below")), email && /*#__PURE__*/React.createElement("form", {
     className: "preview-email",
@@ -333,7 +335,7 @@ export function ConsolidatedNotes({
     className: "p-4"
   }, /*#__PURE__*/React.createElement("p", null, "Automated observations, not a verified error count. Some observations may be incorrect or simply confirm what the notes say. They do not change your notes."), views.map(([key, label]) => {
     var checks = issues.filter(x => typeof x === 'string' && x.startsWith(key + ':')).map(x => x.slice(key.length + 1).trim());
-    var observations = (state.audit?.issues || []).filter(x => x.section === key && typeof x.detail === 'string');
+    var observations = ((state.revisionAudit || state.audit)?.issues || []).filter(x => x.section === key && typeof x.detail === 'string');
     if (!checks.length && !observations.length) return null;
     return /*#__PURE__*/React.createElement("details", {
       key: key,
@@ -342,7 +344,7 @@ export function ConsolidatedNotes({
       className: "p-4"
     }, checks.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, "Formatting and number checks"), /*#__PURE__*/React.createElement("ul", null, checks.map((x, i) => /*#__PURE__*/React.createElement("li", {
       key: i
-    }, x)))), observations.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, "Model review observations"), /*#__PURE__*/React.createElement("ul", null, observations.map((x, i) => /*#__PURE__*/React.createElement("li", {
+    }, x)))), observations.length > 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("strong", null, state.editorialCorrections?.length ? 'Model observations on the pre-edit draft' : 'Model review observations'), /*#__PURE__*/React.createElement("ul", null, observations.map((x, i) => /*#__PURE__*/React.createElement("li", {
       key: i
     }, x.detail))))));
   }), issues.filter(x => typeof x === 'string' && !x.startsWith('Source review:') && !views.some(([k]) => x.startsWith(k + ':'))).map((x, i) => /*#__PURE__*/React.createElement("p", {
@@ -355,8 +357,10 @@ export function ConsolidatedNotes({
     inventory: state.inventory,
     inventoryReview: state.inventoryReview,
     anchorBindings: state.anchorBindings,
-    audit: state.audit,
-    checks: state.issues
+    audit: state.revisionAudit || state.audit,
+    checks: state.issues,
+    editorialCorrections: state.editorialCorrections,
+    revisionHistory: state.revisionHistory
   }, null, 2)), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Original source \u2014 unchanged"), /*#__PURE__*/React.createElement("pre", null, row.source || 'Original loads with the next saved-status refresh.')))), /*#__PURE__*/React.createElement("label", null, "Review feedback", /*#__PURE__*/React.createElement("textarea", {
     rows: 4,
     value: feedback,

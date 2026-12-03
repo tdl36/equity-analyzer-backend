@@ -84,3 +84,12 @@ class ControlledRevisionRouteTests(RouteTests):
   row['status']='failed';row['state']['calls']['pending']={'status':'submitted'}
   self.assertEqual(self.client.post(path,json={'findings':'fix'}).status_code,409)
   self.worker.assert_not_called()
+ def test_editorial_patch_does_not_start_model_and_refuses_running(self):
+  import meeting_revision as revision
+  row=self.revision_row();row['state']['sections']={'quick_take':'Old wording'}
+  body={'sourceHash':revision.digest('original'),'sectionsHash':revision.digest(row['state']['sections']),
+        'patches':[{'section':'quick_take','before':'Old wording','after':'New wording','reason':'Source review','sourceAnchor':'original'}]}
+  path='/api/summary-lab/revision-test/editorial-corrections'
+  row['status']='running';self.assertEqual(self.client.post(path,json=body).status_code,409)
+  row['status']='failed';self.assertEqual(self.client.post(path,json=body).status_code,200)
+  self.assertEqual(row['state']['sections']['quick_take'],'New wording');self.worker.assert_not_called()
