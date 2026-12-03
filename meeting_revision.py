@@ -206,7 +206,9 @@ def correct_claims(state, source, body):
     trial={'claims':[dict(row,**overrides.get(k,{})) for k,row in combined.items()]}
     investor_note_claims.inventory(trial,state['claimEvidence'])
     state.setdefault('claimCorrectionHistory',[]).append({'id':ident,'patches':copy.deepcopy(patches),
-        'beforeClaims':copy.deepcopy(state['atomicClaims']),'beforeGate':copy.deepcopy(state.get('qualityGate'))})
+        'beforeClaims':copy.deepcopy(state['atomicClaims']),'beforeGate':copy.deepcopy(state.get('qualityGate')),
+        'beforeCheck':copy.deepcopy(state.get('claimSourceCheck')) if state.get('investorComplete') else None,
+        'beforeCheckedClaimsHash':digest(state['atomicClaims']) if state.get('investorComplete') else None})
     state['claimCorrections']=overrides;state['claimAdditions']=additions;state['claimCorrectionId']=ident
     state.pop('investorComplete',None);state.pop('revisionComplete',None)
     if state.get('sections',{}).get('investor_note'):

@@ -164,6 +164,23 @@ def reusable_claim_calls(prior,source,context,api):
     return {k:copy.deepcopy(calls[k]) for k in names}
 
 
+def incremental_check(prior, claims, evidence):
+    """Reuse judgments only for byte-equivalent claim objects in the frozen source.
+
+    The caller already verifies the immutable source/context fingerprint. Missing or
+    malformed prior checks fall back to the full check. A false prior verdict remains
+    false; this never upgrades a judgment or clears a missing-evidence finding.
+    """
+    before=prior.get('beforeClaims',{});checked=prior.get('beforeCheck')
+    if not isinstance(checked,dict) or prior.get('beforeCheckedClaimsHash')!=digest(before):return claims,{},[]
+    try:
+        adjudicate(checked,before,evidence)
+    except (ValueError,KeyError,TypeError):return claims,{},[]
+    unchanged={k for k,v in claims.items() if before.get(k)==v}
+    reused={d['id']:copy.deepcopy(d) for d in checked['decisions'] if d['id'] in unchanged}
+    return {k:v for k,v in claims.items() if k not in unchanged},reused,checked.get('omissions',[])
+
+
 def generate(source,state,ask,save,api):
     context=state['investorContext']
     evidence={p['id']:{'origin':'meeting','text':p['text']} for p in api.evidence_passages(source)}
@@ -183,7 +200,20 @@ def generate(source,state,ask,save,api):
             row.update(state['claimCorrections'].get(row.get('id'),{}))
         raw['claims'].extend(copy.deepcopy(list(state.get('claimAdditions',{}).values())))
     claims=inventory(raw,evidence);state['atomicClaims']=claims;save(state)
-    checked=api.saved_call(state,'Investor note claim source check',CHECK+'\n'+revision_directions+'\nCLAIMS:\n'+json.dumps(claims)+'\nORIGINAL EVIDENCE:\n'+json.dumps(evidence),ask,save,14000)
+    changed,reused,prior_omissions=incremental_check((state.get('claimCorrectionHistory') or [{}])[-1],claims,evidence)
+    incremental=('\nCHECK ONLY the CLAIMS TO CHECK IDs below. Judgments for byte-identical claims are reused separately. For coverage, consider the unchanged inventory too; do not list already-covered qualifications as omissions. Reconsider prior omissions against the full current inventory.\nUNCHANGED INVENTORY:\n'+json.dumps({k:claims[k] for k in reused})+'\nPRIOR OMISSIONS:\n'+json.dumps(prior_omissions)) if reused else ''
+    checked=api.saved_call(state,'Investor note claim source check',CHECK+'\n'+revision_directions+incremental+'\nCLAIMS TO CHECK:\n'+json.dumps(changed)+'\nORIGINAL EVIDENCE:\n'+json.dumps(evidence),ask,save,14000)
+    if reused:
+        rows=checked.get('decisions',[])
+        if not isinstance(rows,list) or any(not isinstance(d,dict) for d in rows):
+            raise ValueError('Incremental source check has invalid decisions.')
+        returned={d.get('id') for d in rows}
+        if len(returned)!=len(rows) or not set(changed)<=returned or not returned<=set(claims):
+            raise ValueError('Incremental source check must cover every changed claim without unknown or duplicate IDs.')
+        # If the model also checked unchanged claims, keep those fresh judgments.
+        reused={k:v for k,v in reused.items() if k not in returned}
+        checked={**copy.deepcopy(checked),'decisions':list(reused.values())+copy.deepcopy(rows)}
+        state['claimSourceCheckReuse']={'unchangedClaimIds':list(reused),'checkedClaimIds':sorted(returned),'basis':'exact unchanged claims, same frozen source/context; prior model judgments retained'}
     allowed,issues,blocked=adjudicate(checked,claims,evidence)
     state['claimSourceCheck']=checked;state['allowedClaims']=allowed;state['allowedClaimsHash']=digest(allowed)
     state['qualityGate']={'claimStructureChecked':True,'sourceCheckedByModel':True,'sourceTruthVerified':False,'writingBlocked':blocked,'investorAccepted':False}
@@ -227,6 +257,7 @@ Return {"claims":[{"id":"F1","statement":"one proposition","subject":"one busine
 "attribution":"management|investor|meeting_participant|third_party","qualification":"all material conditions, offsets and nonanswers, or none",
 "required":true,"restricted":false,"evidenceIds":["S1"],"conflictsWith":[]}]}.
 Use at most 100 claims, enough to preserve the selected note's major investment drivers, risks and investor stance.
+A supported observation that an ask was not answered has status actual (the absence is observed); do not label that observation unclear merely because the requested number remains unknown. Keep unknown numerical claims unclear.
 One claim must NOT bundle different years, business scopes, metrics, speakers or actuals and forecasts. Split spending amount from spending mix.
 Split existing flows from newly starting flows and prospective projects; separate prior/current crop years. Keep pilot economics separate from realized earnings.
 A conditional return illustration remains conditional; do not derive savings or upgrade a target to actual. Calculated investor estimates are not quoted guidance.

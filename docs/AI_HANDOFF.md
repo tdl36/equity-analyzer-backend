@@ -1,5 +1,32 @@
 # Charlie AI engineering handoff
 
+## December 3 — T427 exact-claim check reuse and observed nonanswers
+
+T426 verified at `39b4b3332e104621ea3cc7cbbd4bdf88b9c72def`; assets byte-matched.
+HUM supporting editorial corrections saved with provenance, no acceptance or new
+model call. All 30 Q&A entries and separate assessment preserved. Source-reviewed
+claim correction f798e3e... completed a full check: no failed dimensions or omissions.
+Writing was still blocked because the extractor marked two supported nonanswer
+observations (F50/F52) `unclear`, which the deterministic gate excludes. These are
+actual observations about missing answers, not uncertain numerical assertions.
+
+Default extraction now explains that distinction. Explicit three-claim correction
+also removes stale expanded-indication metadata from F46; source/required materiality
+remain unchanged. Recheck only changed claims when the previous completed package's
+full checked inventory hash matches, retaining exact unchanged judgments against the
+same frozen source/context. Prior false judgments remain false. Unknown, omitted or
+duplicate IDs stop; fresh judgments on additionally checked unchanged IDs are accepted
+only through the full schema/coverage validation. No invented provider receipts.
+
+2078 safe backend tests, 312 frontend tests and build passed; focused integration
+proves extraction/Q&A are reused while only changed checking/writing/final checks are
+purchased. T427 deployment and next HUM resume pending. Saved request:
+`/Users/tonydlee/.codex/private/hum-review-20261203/claim-status-corrections-request.json`.
+Cost through the preceding full source check: $8.117395 across all controlled stages.
+After exact deployment, submit once, follow to saved Investor Note and compare the
+actual final text. Do not deploy while generating. Private comparison and editorial
+history must distinguish raw generated output from recorded assistant source edits.
+
 ## December 3 — T426 recorded editorial and claim corrections
 
 T425 verified live at `6f4ca60b346ae6b68fb4eb3897ae540dba2e8f7d`, hosted assets

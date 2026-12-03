@@ -107,3 +107,27 @@ class ClaimCorrectionTests(unittest.TestCase):
         self.assertTrue(r.correct_claims(s,'Current capex is 40 million.',b));self.assertEqual(s['claimAdditions']['F3'],extra)
         s=self.state();b=self.body(s);extra['evidenceIds']=['missing'];b['additions']=[{'claim':extra,'sourceAnchor':'Current capex is 40','reason':'Explicit condition'}]
         with self.assertRaisesRegex(ValueError,'unknown evidence'):r.correct_claims(s,'Current capex is 40 million.',b)
+
+class IncrementalSourceCheckTests(unittest.TestCase):
+    def test_reuses_only_identical_claims_and_never_upgrades_prior_failures(self):
+        before=claims.inventory(fixture_claims(),EVIDENCE);checked=decisions();checked['decisions'][0]['checks']['scope']=False
+        current=copy.deepcopy(before);current['F2']['qualification']='Target remains conditional.'
+        changed,reused,omissions=claims.incremental_check({'beforeClaims':before,'beforeCheck':checked,'beforeCheckedClaimsHash':r.digest(before)},current,EVIDENCE)
+        self.assertEqual(set(changed),{'F2'});self.assertEqual(set(reused),{'F1'});self.assertFalse(reused['F1']['checks']['scope'])
+        changed,reused,_=claims.incremental_check({'beforeClaims':before,'beforeCheck':{'decisions':[],'omissions':[]},'beforeCheckedClaimsHash':r.digest(before)},current,EVIDENCE)
+        self.assertEqual(changed,current);self.assertEqual(reused,{})
+    def test_live_path_reuses_unchanged_decisions_and_purchases_only_changed_check_and_writer(self):
+        from test_investor_note_claims import SOURCE,CONTEXT,draft,final
+        s={'generationRecipe':note.RECIPE,'investorContext':copy.deepcopy(CONTEXT),'sections':{}}
+        note.generate(SOURCE,s,Mock(side_effect=[json.dumps(v) for v in [fixture_claims(),decisions(),draft(),final()]]),lambda _:None)
+        s['investorComplete']=True
+        body={'sourceHash':r.digest(SOURCE),'claimsHash':r.digest(s['atomicClaims']),
+              'patches':[{'id':'F1','changes':{'qualification':'Current period only.'},'reason':'Preserve period','sourceAnchor':'Current capex is 40'}]}
+        r.correct_claims(s,SOURCE,body)
+        check=decisions();check['decisions']=check['decisions'][:1]
+        ask=Mock(side_effect=[json.dumps(v) for v in [check,draft(),final()]])
+        note.generate(SOURCE,s,ask,lambda _:None)
+        self.assertEqual(ask.call_count,3)
+        self.assertEqual(s['claimSourceCheckReuse']['unchangedClaimIds'],['F2'])
+        self.assertEqual(s['claimSourceCheckReuse']['checkedClaimIds'],['F1'])
+        self.assertEqual(len(s['claimSourceCheck']['decisions']),2)
