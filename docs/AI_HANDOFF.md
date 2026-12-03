@@ -17,8 +17,12 @@ progress, private claim checks and failures remain visible. Existing outputs pre
 Validation: 2,044 safe backend tests; 310 frontend tests; 16 focused automatic-package
 checks and 87 Lab tests; required build; synthetic desktop/mobile comparison and
 collapse/expand/no-overflow checks. No paid run or generated-content quality acceptance.
-Deployment verification pending. Next: verify exact T422 revision/assets, then user
-reviews a genuinely new audio package side by side before any legacy retirement.
+VERIFIED LIVE: backend health reported `fd02067fa4d72acb833cec0d0765cf90e5f21b2a`;
+hosted frontend reports T422 and app/service-worker bytes match the required build.
+Authenticated saved-meeting comparison API returned 200. Mac agent remained running;
+no restart required. An additional 64 investor-note tests passed after enforcing the
+source-only policy across all four model stages. Next: user reviews a genuinely new
+audio package side by side before any legacy retirement. No paid validation run started.
 See docs/controlled-meeting-rollout.md for behavior and limits.
 
 
