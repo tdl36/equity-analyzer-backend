@@ -1,5 +1,29 @@
 # Charlie AI engineering handoff
 
+## December 2 — T421 Document Companion verified live
+
+Document Companion is VERIFIED LIVE in Explain it to me, ahead of the preserved legacy
+quick explainer. Render health reported exact revision
+`2133cfdf1dcbcc4fa14737803a7c0a9811415faf`; hosted `/version` reported T421 and hosted
+`dist/app.js` / `service-worker.js` matched the main checkout's required build byte for
+byte. The authenticated reader API returned HTTP 200, with 10 offered models and its
+default present in that list. Original main build normalized the committed source map;
+source maps are not a published Worker asset. No local-agent restart was required.
+
+ETN completed successfully before either release. T420 controlled claim generation was
+separately verified before T421. Existing Summary/Research Pipeline outputs and approval
+states were not regenerated or changed. No paid reader or controlled-note QA was run.
+
+Core reader, source review, dated Charlie context, saved glossary, explicit follow-ups,
+source comparison and Word/browser-PDF export are implemented. Validation: 20 focused
+reader tests; 2,027 broader safe backend and 310 frontend tests; required builds; synthetic
+mobile/desktop, native PDF, scanned PDF and screenshot checks. This is implementation and
+deployment proof, not evidence of live model quality or investor acceptance. Next: use an
+explicitly approved real-document run to assess explanatory usefulness and factual fidelity.
+Verified outside research and automated semantic cross-document change analysis remain
+follow-on work, as described in `docs/document-companion.md`.
+
+
 ## December 2 — ETN complete; T420 verified; T421 prepared
 
 ETN job `7e8be474-0ac6-413d-be99-c9e2b536f794` completed at

@@ -77,3 +77,11 @@ live model quality evidence or production verification. T420 deployment waits fo
 
 Later batches and follow-ups retain the original opening plus user-supplied company/title
 labels as context. They explain only their target units and do not treat labels as facts.
+
+## Production verification — T421
+
+Released after ETN completed successfully and T420 was separately verified. Render health
+matched `2133cfdf1dcbcc4fa14737803a7c0a9811415faf`; hosted T421 app and service-worker
+bytes matched the main release build. Authenticated reader listing returned 200, including
+the offered default model. Source maps are not publicly hosted. No paid generation or
+investor acceptance was performed as part of this verification.
