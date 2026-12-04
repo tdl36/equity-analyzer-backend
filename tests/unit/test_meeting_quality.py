@@ -96,6 +96,35 @@ class AutomaticNoteQualityTests(unittest.TestCase):
                 q.fix_claims(original,decisions(),{'S1':{'origin':'meeting','text':SOURCE}},s,ask,lambda _:None,api,c)
             self.assertEqual(ask.call_count,1)
 
+    def test_malformed_source_check_uses_bounded_correction_not_unknown_claim(self):
+        bad=decisions();extra=copy.deepcopy(bad['decisions'][0]);extra['id']='unknown_revisit'
+        bad['decisions'].append(extra)
+        s=self.state();ask=invoke([claims(),bad,claims(),decisions(),draft(),final()])
+        api.generate(SOURCE,s,ask,lambda _:None)
+        self.assertEqual(ask.call_count,6)
+        self.assertFalse(s['qualityGate']['writingBlocked'])
+        self.assertNotIn('unknown_revisit',s['allowedClaims'])
+        self.assertIn('initial',s['claimCheckSchemaFailures'])
+        self.assertEqual(s['calls']['Investor note claim source check']['result'],bad)
+        api.generate(SOURCE,s,ask,lambda _:None)
+        self.assertEqual(ask.call_count,6)
+
+    def test_malformed_recheck_withholds_note_without_another_repair(self):
+        for kind in ('missing','duplicate','unknown'):
+            bad=decisions()
+            if kind=='missing':bad['decisions'].pop()
+            elif kind=='duplicate':bad['decisions'].append(copy.deepcopy(bad['decisions'][0]))
+            else:bad['decisions'][0]['id']='unknown'
+            s=self.state();ask=invoke([claims(),bad,claims(),bad])
+            api.generate(SOURCE,s,ask,lambda _:None)
+            self.assertEqual(ask.call_count,4)
+            self.assertTrue(s['qualityGate']['writingBlocked'])
+            self.assertFalse(s['qualityGate']['sourceCheckedByModel'])
+            self.assertFalse(s['allowedClaims'])
+            self.assertNotIn('investor_note',s['sections'])
+            api.generate(SOURCE,s,ask,lambda _:None)
+            self.assertEqual(ask.call_count,4)
+
     def test_claims_still_unsupported_after_recheck_do_not_buy_writer(self):
         bad=decisions();bad['decisions'][0]['checks']['evidence']=False
         s=self.state();ask=invoke([claims(),bad,claims(),bad])

@@ -1,5 +1,23 @@
 # Charlie AI engineering handoff
 
+## December 4 — T431 bounded recovery for malformed claim checks
+
+HUM's source checker returned all 50 claim IDs plus an unsupported F41_revisit ID.
+Strict adjudication rejected the response; no claim was silently mapped or accepted.
+New automatic-policy runs now route malformed full source checks through the existing
+single claim correction/source-recheck pair. A malformed recheck permits zero claims,
+keeps writing blocked with visible schema findings, and buys no further repair/writer.
+Old frozen policy paths retain strict exception behavior. Original model receipts stay
+immutable. Supporting complete Q&A and separate Meeting Assessment are untouched.
+
+19 focused quality tests pass, including unknown/missing/duplicate check IDs,
+correction recovery, failed recheck withholding, unchanged receipts and resume cost.
+2,101 backend and 312 frontend tests and production build pass. Exact deployment
+verification pending. Continue the authorized
+private HUM benchmark from received source-check response, without manual note edits.
+T430 backend 2f75b8c6f92df19af2076a1e82cbaabeaf25dad0 and hosted assets verified.
+Legacy outputs and saved manual HUM package preserved; no quality parity claimed.
+
 ## December 4 — T430 quarantine invalid automatic edits
 
 HUM passed T429 source-inventory validation, then exposed a separate failure:

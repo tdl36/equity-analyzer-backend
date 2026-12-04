@@ -219,14 +219,26 @@ def generate(source,state,ask,save,api):
         reused={k:v for k,v in reused.items() if k not in returned}
         checked={**copy.deepcopy(checked),'decisions':list(reused.values())+copy.deepcopy(rows)}
         state['claimSourceCheckReuse']={'unchangedClaimIds':list(reused),'checkedClaimIds':sorted(returned),'basis':'exact unchanged claims, same frozen source/context; prior model judgments retained'}
-    allowed,issues,blocked=adjudicate(checked,claims,evidence)
+    def assess(value, current_claims, stage):
+        try:
+            return (*adjudicate(value,current_claims,evidence), True)
+        except ValueError as exc:
+            if not automatic: raise
+            # A malformed check authorizes no claims. Keep the original receipt;
+            # the existing bounded correction/recheck pair is the only recovery.
+            state.setdefault('claimCheckSchemaFailures', {})[stage] = str(exc)
+            return {}, ['Source-check schema: '+str(exc)], True, False
+    allowed,issues,blocked,check_valid=assess(checked,claims,'initial')
     if automatic and blocked:
         import sys
-        claims, checked = quality.fix_claims({'claims':list(claims.values())}, checked, evidence, state, ask, save, api, sys.modules[__name__])
+        correction_findings = copy.deepcopy(checked)
+        if not check_valid:
+            correction_findings['schemaIssues'] = issues
+        claims, checked = quality.fix_claims({'claims':list(claims.values())}, correction_findings, evidence, state, ask, save, api, sys.modules[__name__])
         state['atomicClaims']=claims
-        allowed,issues,blocked=adjudicate(checked,claims,evidence)
+        allowed,issues,blocked,check_valid=assess(checked,claims,'corrected')
     state['claimSourceCheck']=checked;state['allowedClaims']=allowed;state['allowedClaimsHash']=digest(allowed)
-    state['qualityGate']={'claimStructureChecked':True,'sourceCheckedByModel':True,'sourceTruthVerified':False,'writingBlocked':blocked,'investorAccepted':False}
+    state['qualityGate']={'claimStructureChecked':True,'sourceCheckedByModel':check_valid,'sourceTruthVerified':False,'writingBlocked':blocked,'investorAccepted':False}
     state['issues']=issues;save(state)
     if blocked:
         state['reviewStatus']='needs_review';state['progress']='Writing stopped: material evidence needs review. No draft or rewrite was purchased.'
