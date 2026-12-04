@@ -222,7 +222,7 @@ def editorial_issues(sections, broker_names=()):
         if len(re.findall(r'[“"]([^”"\n]{1,100})[”"]',text))>4:
             issues.append(key+': heavy quotation requires review.')
     for key,low,high in [('quick_take',120,200),('expanded_brief',400,650)]:
-        if key in sections and not low<=len(sections[key].split())<=high:
+        if key in sections and not low<=len(re.sub(r'(?m)^\s*[-*]\s+', '', sections[key]).split())<=high:
             issues.append(key+': outside requested word range.')
     return issues
 
@@ -241,6 +241,20 @@ def numeric_issues(sections, source):
         if extra:
             issues.append(key+': numerical values absent from original require review: '+', '.join(sorted(extra)))
     return issues
+
+
+def format_quick_take(text):
+    """Layout-only bullets. Never ask a model to rewrite qualified assertions for styling."""
+    if not isinstance(text, str) or re.search(r'(?m)^\s*(?:[-*]|#{1,6}|\d+\.)\s', text):
+        return text
+    sentences = re.split(r'(?<=[.!?])\s+(?=[A-Z])', text.strip())
+    # Aim for six compact bullets without inventing sentences in a short brief.
+    width = max(1, (len(sentences) + 5) // 6)
+    blocks = [' '.join(sentences[i:i+width]) for i in range(0, len(sentences), width)]
+    formatted = '\n'.join('- '+re.sub(r'\s+', ' ', block).strip() for block in blocks)
+    if re.sub(r'\s+', ' ', text).strip() != ' '.join(line[2:] for line in formatted.splitlines()):
+        raise ValueError('Quick Take formatting changed words.')
+    return formatted
 
 
 def generate(source, state, ask, save, baseline=None, packets=None):
@@ -293,6 +307,9 @@ def generate(source, state, ask, save, baseline=None, packets=None):
         sections=result.get('sections',{})
         if not isinstance(sections,dict) or set(sections)!=set(instructions) or any(not isinstance(v,str) or not v.strip() for v in sections.values()):
             raise ValueError('A required '+name+' section is missing; saved response needs review.')
+        sections=copy.deepcopy(sections)
+        if 'quick_take' in sections:
+            sections['quick_take']=format_quick_take(sections['quick_take'])
         state['sections'].update(sections);state.setdefault('factCoverage',{})[name]=result.get('fact_coverage',{});save(state)
     result=call('Complete Q&A','For EVERY inventory exchange in the SAME order, produce all three answers. Return {"exchanges":[{"id":"Q01","question":"faithful shortened question retaining all asks","concise":"Compact answer, usually 30–70 words and at most 110 unless essential to preserve a complex answer; retain every material figure/qualification and explicitly state nonanswers","detailed":"Complete answer, explanations, examples and caveats without filler","working":"Compact human shorthand Markdown bullets; preserve substance"}]}. No merged or invented exchanges. Every independently re-asked followup remains visible. Use exact inventory IDs.'+context,40000)
     entries=result.get('exchanges',[]);expected=[x['id'] for x in corrected['exchanges']]

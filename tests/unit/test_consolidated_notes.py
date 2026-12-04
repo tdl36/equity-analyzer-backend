@@ -30,6 +30,18 @@ class ConsolidationTests(unittest.TestCase):
   self.assertTrue(all('LEGACY_CONTAMINATION_SENTINEL' not in p for p in prompts[:-1]))
   self.assertIn('LEGACY_CONTAMINATION_SENTINEL',prompts[-1])
 
+ def test_quick_take_layout_preserves_expectation_numbers_and_qualification(self):
+  text='Management expects a potentially wider range. The 3.5% figure is conditional.\n\nCosts could be $4.2 million. No period was specified.'
+  result=c.format_quick_take(text)
+  self.assertEqual(' '.join(line[2:] for line in result.splitlines()),' '.join(text.split()))
+  self.assertEqual(c.format_quick_take(result),result)
+  self.assertEqual(c.format_quick_take('## Heading\nText.'),'## Heading\nText.')
+
+ def test_bullet_markers_do_not_trigger_spurious_word_limit_repair(self):
+  text=' '.join(['Word']*200)+'.'
+  formatted=c.format_quick_take(text)
+  self.assertNotIn('quick_take: outside requested word range.',c.editorial_issues({'quick_take':formatted}))
+
  def test_all_views_and_shared_q_order(self):
   state,ask=self.run_case();self.assertEqual(set(state['sections']),set(c.LABELS));self.assertEqual(ask.call_count,7)
   for key in ('qa_concise','qa_detailed','qa_working'):self.assertIn('### Q01',state['sections'][key])

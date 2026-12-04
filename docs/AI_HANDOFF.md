@@ -1,5 +1,31 @@
 # Charlie AI engineering handoff
 
+## December 4 — T434 word-preserving Quick Take; HUM comparison complete
+
+Quick Take bullet formatting is now deterministic and asserts normalized word
+preservation. Existing bullets/headings are retained; list markers do not count
+against the word limit. This prevents a formatting-only model rewrite weakening
+"expects" to "may", which the subscription benchmark source recheck caught.
+27 focused consolidation tests, 16 controlled-workflow tests, compile and build
+pass; relevant broader suites pass. Exact deployment verification follows release.
+
+Private HUM comparison contains a 992-word Investor Note, five-bullet Quick Take,
+44 Q&A entries mapped to all 30 edited reference groups, and separate 416-word
+Meeting Assessment. No manual prose edits: a fresh source-only subscription run,
+five generated enrollment corrections with exact-source guards and successful
+source/coverage recheck, plus word-preserving formatting. The failed formatting
+rewrite remains saved. No paid API tests, source mutations, investor acceptance,
+legacy retirement or production research writes. All saved local reference hashes
+unchanged. This is NOT a full production Claude pipeline rerun or parity proof.
+
+Residuals: generic respondent phrasing in Q&A, one non-substantive Q38 answer
+anchor mismatch, and ambiguous drug figures surfaced privately rather than given
+invented scope publicly. Exact exchange mapping is not exhaustive semantic proof.
+Review report: `/Users/tonydlee/.codex/private/hum-pro-quality-20261204/HUM-quality-comparison.html`.
+Preserve manual and legacy packages. Next: validate these improvements in the
+production provider only if an explicit paid-test budget is authorized; otherwise
+continue offline/subscription evaluation with unchanged source and references.
+
 ## December 4 — T433 uncertain enrollment labels stay unexpanded
 
 Subscription-backed HUM candidate exposed plausible but unsupported decoding of
