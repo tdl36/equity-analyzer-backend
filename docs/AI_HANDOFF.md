@@ -1,5 +1,27 @@
 # Charlie AI engineering handoff
 
+## December 4 — T430 quarantine invalid automatic edits
+
+HUM passed T429 source-inventory validation, then exposed a separate failure:
+several automatic correction targets omitted Markdown/quotes or referenced the
+wrong view. Exact patch guards correctly rejected them, but aborted the package.
+Automatic supporting correction now quarantines invalid patches individually,
+records each reason/proposed patch, applies only valid exact source-bound edits to
+a private candidate, and requires the existing coverage/assessment source recheck.
+Rejected edits remain visible needs-review findings. No fuzzy target repair, no
+manual wording substitutions, no paid retry, no weakening of question/answer guards.
+Provider receipts remain unchanged; valid edits and rejected edits are separately
+recorded. Legacy outputs, original source and manual HUM package remain untouched.
+
+17 focused automatic-quality tests pass, including mixed valid/invalid batches,
+question-ID protection, source rejection, recheck refusal and no duplicate calls.
+2,099 backend and 312 frontend tests and production build pass. Deployment and HUM
+saved-checkpoint continuation pending.
+T429 exact backend revision 4aed67320c9901fea953866a1ebd0640a0a9ee18 and hosted
+app/service-worker bytes verified. HUM comparison remains private and unedited;
+no automatic quality parity claimed. Resume from received correction response,
+not from new extraction. Keep complete saved Q&A and separate Meeting Assessment.
+
 ## December 4 — T429 source inventory span binding
 
 Long source anchors can now resolve an added leading article or collapsed repeated

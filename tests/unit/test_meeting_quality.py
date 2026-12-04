@@ -138,8 +138,34 @@ class SupportingQualityTests(unittest.TestCase):
     def test_cannot_remove_answer_or_patch_unknown_source(self):
         for field,value in [('after',''),('sourceAnchor','invented evidence')]:
             s=self.state();before=copy.deepcopy(s);patch=self.patches();patch['patches'][0][field]=value
-            with self.assertRaises(ValueError):q.supporting(self.source,s,invoke([patch]),lambda _:None,api)
+            q.supporting(self.source,s,invoke([patch,self.review()]),lambda _:None,api)
             self.assertEqual(s['sections'],before['sections'])
+            self.assertEqual(len(s['automaticSupportingReview']['rejectedPatches']),1)
+            self.assertTrue(any('withheld' in x for x in s['supportingIssues']))
+
+    def test_bad_patch_does_not_discard_valid_patch_or_hide_failure(self):
+        s=self.state();patch=self.patches();bad=copy.deepcopy(patch['patches'][0])
+        bad['before']='Nonexistent target'
+        patch['patches'].insert(0,bad)
+        ask=invoke([patch,self.review()])
+        q.supporting(self.source,s,ask,lambda _:None,api)
+        self.assertEqual(s['qaEntries'][0]['concise'],'Partial-month data is available.')
+        self.assertEqual(s['sections']['meeting_assessment'],'A separate assessment.')
+        self.assertEqual(len(s['automaticSupportingReview']['appliedPatches']),1)
+        self.assertEqual(s['automaticSupportingReview']['rejectedPatches'][0]['index'],0)
+        self.assertEqual(s['calls']['Automatic supporting corrections']['result'],patch)
+        self.assertTrue(any('withheld' in x for x in s['supportingIssues']))
+        q.supporting(self.source,s,ask,lambda _:None,api)
+        self.assertEqual(ask.call_count,2)
+
+    def test_question_edit_is_quarantined_and_later_answer_edit_can_apply(self):
+        s=self.state();patch=self.patches();bad=copy.deepcopy(patch['patches'][0])
+        bad.update(before='Q01',after='Q02')
+        patch['patches'].insert(0,bad)
+        q.supporting(self.source,s,invoke([patch,self.review()]),lambda _:None,api)
+        self.assertEqual(s['qaEntries'][0]['id'],'Q01')
+        self.assertTrue(s['sections']['qa_concise'].startswith('Q01'))
+        self.assertEqual(len(s['automaticSupportingReview']['rejectedPatches']),1)
 
     def test_changed_input_cannot_reuse_correction_receipt(self):
         s=self.state();ask=invoke([self.patches(),TimeoutError()])

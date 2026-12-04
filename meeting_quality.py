@@ -128,9 +128,20 @@ def supporting(source, state, ask, save, api):
     if not isinstance(result.get('patches'), list) or not isinstance(result.get('unresolved'), list) or any(not isinstance(v,str) for v in result['unresolved']):
         raise ValueError('Automatic corrections omitted structured findings.')
     candidate = copy.deepcopy(state)
-    if result['patches']:
-        editorial_corrections(candidate, source, {'sourceHash':digest(source),
-                             'sectionsHash':digest(before), 'patches':result['patches']})
+    if len(result['patches']) > 100:
+        raise ValueError('Automatic correction exceeded the patch limit.')
+    applied_patches, rejected_patches = [], []
+    for index, patch in enumerate(result['patches']):
+        trial = copy.deepcopy(candidate)
+        try:
+            editorial_corrections(trial, source, {'sourceHash':digest(source),
+                'sectionsHash':digest(candidate['sections']), 'patches':[patch]})
+        except ValueError as exc:
+            # Never guess at the intended target or weaken source/answer guards.
+            rejected_patches.append({'index':index, 'reason':str(exc), 'patch':copy.deepcopy(patch)})
+            continue
+        candidate = trial
+        applied_patches.append(copy.deepcopy(patch))
     if [x['id'] for x in entries] != [x['id'] for x in candidate.get('qaEntries', [])]:
         raise ValueError('Automatic corrections changed question coverage.')
     review = api.saved_call(state, 'Automatic supporting source recheck', RULES+
@@ -142,6 +153,7 @@ def supporting(source, state, ask, save, api):
         'Set coveragePreserved false if useful material was lost; assessmentSeparate false '
         'if the independent Meeting Assessment was removed or merged into summary prose.\nBEFORE:\n'+
         json.dumps(before)+'\nAFTER:\n'+json.dumps(candidate['sections'])+
+        '\nREJECTED EDITS (not applied; check whether their defects remain):\n'+json.dumps(rejected_patches)+
         '\nORIGINAL SOURCE:\n'+source, ask, save, 16000)
     if (not isinstance(review.get('issues'), list) or any(not isinstance(v,str) for v in review['issues'])
         or type(review.get('coveragePreserved')) is not bool or type(review.get('assessmentSeparate')) is not bool):
@@ -151,12 +163,14 @@ def supporting(source, state, ask, save, api):
         state['sections'] = candidate['sections']
         state['qaEntries'] = candidate.get('qaEntries', [])
     state['automaticSupportingReview'] = {'beforeSections':before, 'beforeQaEntries':entries,
-        'patches':result['patches'], 'unresolved':result['unresolved'], 'review':review, 'applied':safe}
+        'patches':result['patches'], 'appliedPatches':applied_patches if safe else [],
+        'rejectedPatches':rejected_patches, 'unresolved':result['unresolved'], 'review':review, 'applied':safe}
     current = c.editorial_issues(state['sections'], state.get('inventory', {}).get('broker_names', []))
     current += c.numeric_issues(state['sections'], source)
     if len(state['sections'].get('quick_take', '').split()) > 200:
         current.append('Quick Take still exceeds 200 words after automatic correction.')
-    state['supportingIssues'] = (current + result['unresolved'] + review['issues'] if safe
+    state['supportingIssues'] = (current + result['unresolved'] + review['issues'] +
+        ['Automatic correction '+str(p['index']+1)+' withheld: '+p['reason'] for p in rejected_patches] if safe
                                  else findings + ['Automatic correction withheld: coverage or separate assessment failed recheck.'])
     state['automaticSupportingComplete'] = True
     save(state)
