@@ -19,13 +19,18 @@ A regulatory prediction, legal interpretation or description of an unseen memo r
 attributed opinion, not independently established law. Preserve phase-in, benefit flexibility,
 company-specific conditions and all other prerequisites. Do not change 'may' to 'will'.
 Do not infer drug approval, indication or regulatory timing from loose arrival/adoption wording.
+Do not expand unclear product, channel, program or company names by phonetic similarity or
+industry plausibility. If the label is uncertain, keep the supported broad observation and
+put the exact unclear phrase in private review; do not invent a segment-specific claim.
 Keep nonanswers explicit without inventing confirmation or calling every nonanswer evasive.
 Shareable sections contain no transcript, recording, source-based synthesis, processing or
 unclear-speaker labels; keep diagnostics in the distinct private review. Investment uncertainty
 belongs in the note. Corrections Log and private review may discuss the source freely.
 Natural investor prose: short point-making headings, concise bullets, minimal attribution
 when already clear; avoid adversarial 'will they ever' rhetoric, filler quotes and dashes.
-Paraphrase routine language. Do not erase useful examples or caveats to meet word limits.
+Paraphrase routine language. Avoid generic labels such as respondent or financial speaker;
+write direct statements when attribution is clear, and use confirmed roles only when needed.
+Do not erase useful examples or caveats to meet word limits.
 Quick Take is 120–200 words. Concise Q&A usually 30–70 words per answer, at most 110
 unless essential to preserve substance. Complete detailed Q&A and separate Meeting Assessment
 must remain distinct. Never invent owner conviction, personal attendance or approved estimates.

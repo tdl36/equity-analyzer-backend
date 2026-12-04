@@ -1,5 +1,23 @@
 # Charlie AI engineering handoff
 
+## December 4 — T433 uncertain enrollment labels stay unexpanded
+
+Subscription-backed HUM candidate exposed plausible but unsupported decoding of
+unclear product/program names. Shared generation and correction rules now prohibit
+phonetic or industry-plausibility expansion: retain supported broad observations and
+keep exact unclear phrases private. Prefer direct statements to generic respondent
+labels. No model or billing route changed. T432 exact backend/frontend verified;
+2,105 backend and 312 frontend tests passed. T433 prompt-only follow-up passes 22
+focused tests and compile/build. No additional paid API call.
+
+Fresh full-source subscription candidate produced a 996-word note, 44 Q&A entries
+and separate 416-word assessment without manual/legacy inputs. Eight targeted model
+corrections address unclear enrollment expansions and Quick Take bullets, applied
+using the production exact-target/source guards to a separate private copy. Source
+recheck and final comparison pending; no candidate is investor-approved or published
+over saved notes. This is not a production Claude rerun. Keep legacy/manual outputs.
+Private artifacts: `/Users/tonydlee/.codex/private/hum-pro-quality-20261204`.
+
 ## December 4 — T432 HUM quality corrections; subscription-only benchmark
 
 Stable content-bound paragraph/answer IDs now address automatic supporting edits,
