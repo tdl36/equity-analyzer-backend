@@ -487,7 +487,7 @@ def prepare_controlled_audio_branch(cur, summary_id, job_id, title, source, base
     return cur.fetchone()['id']
 
 
-def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=None, models=None):
+def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=None, models=None, invalidate_summaries=None):
     bp = Blueprint('summary_lab', __name__)
     schema_lock = threading.Lock()
     ready = False
@@ -1164,6 +1164,8 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             cur.execute('UPDATE summary_lab_experiments SET feedback=%s WHERE id=%s RETURNING id',(value,jid))
             if not cur.fetchone(): return jsonify(error='Experiment not found.'),404
         return jsonify(saved=True)
+    import meeting_review_import
+    meeting_review_import.register(bp,get_db,ensure,invalidate_summaries)
     investor_meeting_note.register(bp,get_db,ensure,run,VERSION,MODEL,provider_credentials)
     bp.enqueue_working_qa = enqueue_working_qa
     bp.enqueue = enqueue

@@ -29189,6 +29189,7 @@ import summary_lab
 summary_lab_bp = summary_lab.create_blueprint(
     get_db, _generate_summary_docx_bytes, _safe_filename,
     record_usage=record_llm_usage,
+    invalidate_summaries=lambda: cache.invalidate('summaries'),
     models=[m for m in PICKER_MODELS if m['provider'] == 'anthropic'])
 app.register_blueprint(summary_lab_bp)
 summary_lab_bp.start_recovery()

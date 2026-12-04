@@ -1,5 +1,29 @@
 # Charlie AI engineering handoff
 
+## December 4 — T435 separate saved review import for HUM
+
+A no-generation import endpoint validates the frozen original hash, all required
+sections, unique Q&A IDs, three answer views and exact question/answer anchors.
+It atomically creates a new saved Summary and controlled review package; never
+updates originals, enqueues generation, or enables recovery. Content-derived IDs
+make repeated identical submissions idempotent. Imported drafts remain needs_review
+and unaccepted. Summaries cache invalidates after commit. A reviewSummary link opens
+the saved review directly; imported entries default to their prepared outputs and
+link back to the original meeting and all its versions.
+
+HUM publication candidate removes generic respondent/financial-view language,
+retains all 44 questions and separate assessment, and repairs Q38's exact source
+anchor. Two short answers received longer exact context anchors. All 88 anchors
+match the unchanged original. 71 sentence edits were subscription-assisted, with
+six explicit assistant editorial refinements; no claim that this edited version is
+an untouched model run. Every previous local version and saved Charlie version is
+preserved. No paid API tests or research acceptance. Private ledger/package under
+`/Users/tonydlee/.codex/private/hum-pro-quality-20261204/publication-*`.
+
+Focused import/route tests, frontend tests and build pass; broader suite and exact
+release verification follow. Publish only after verified deployment and verify the
+new saved state through GET, plus original manual and legacy equality checks.
+
 ## December 4 — T434 word-preserving Quick Take; HUM comparison complete
 
 Quick Take bullet formatting is now deterministic and asserts normalized word

@@ -106,7 +106,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-04T434';
+        const BUILD_VERSION = '2026-12-04T435';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -3377,6 +3377,17 @@ Regulatory, execution, or macro risks that could derail the thesis:
             const [newTopicName, setNewTopicName] = useState('');
             const [newTopicType, setNewTopicType] = useState('ticker'); // 'ticker' | 'macro' | 'industry' | 'other'
             const [summaryViewMode, setSummaryViewMode] = useState('list'); // 'list' | 'detail' | 'input'
+            const openedReviewSummary = useRef('');
+            useEffect(() => {
+                const requested = new URLSearchParams(window.location.search).get('reviewSummary');
+                if (!requested || openedReviewSummary.current === requested) return;
+                const saved = savedSummaries.find(item => item.id === requested);
+                if (!saved) return;
+                openedReviewSummary.current = requested;
+                setCurrentSummary(saved);
+                setSummaryViewMode('detail');
+            }, [savedSummaries]);
+
             const [summaryFiles, setSummaryFiles] = useState([]);
             const [summaryFileUploading, setSummaryFileUploading] = useState(false);
             const [summaryUploadProgress, setSummaryUploadProgress] = useState('');

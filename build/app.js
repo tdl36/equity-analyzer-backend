@@ -31,7 +31,7 @@ window.onerror=function(msg,url,line,col,error){var text=String(msg||'');if(BENI
 // session takes the mismatch branch below: unregister service workers,
 // delete all caches, reload once. That silently disables PWA caching, so
 // bump this together with worker.js and service-worker.js on every deploy.
-var BUILD_VERSION='2026-12-04T434';// Backend API URL — use same-origin proxy in production, direct URL for local dev
+var BUILD_VERSION='2026-12-04T435';// Backend API URL — use same-origin proxy in production, direct URL for local dev
 var _isLocalHost=window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1';// Local dev: point the frontend at the local backend on :5000 instead of prod.
 // Toggle without the console via URL:  ?local=1  (on, persists)  or  ?local=0  (off).
 // Guarded by localhost so prod is always a no-op.
@@ -746,7 +746,7 @@ var[takeawaysExpanded,setTakeawaysExpanded]=useState(true);var[briefExpanded,set
 var[questionsExpanded,setQuestionsExpanded]=useState(true);var[editingTakeaways,setEditingTakeaways]=useState(false);var[editingQuestions,setEditingQuestions]=useState(false);var[editTakeawaysValue,setEditTakeawaysValue]=useState('');var[editQuestionsValue,setEditQuestionsValue]=useState('');var[showSaveConfirmModal,setShowSaveConfirmModal]=useState(null);// 'takeaways' | 'questions' | 'assessment' | null
 var[showAddTopicModal,setShowAddTopicModal]=useState(false);var[newTopicName,setNewTopicName]=useState('');var[newTopicType,setNewTopicType]=useState('ticker');// 'ticker' | 'macro' | 'industry' | 'other'
 var[summaryViewMode,setSummaryViewMode]=useState('list');// 'list' | 'detail' | 'input'
-var[summaryFiles,setSummaryFiles]=useState([]);var[summaryFileUploading,setSummaryFileUploading]=useState(false);var[summaryUploadProgress,setSummaryUploadProgress]=useState('');var[showSummaryInputModal,setShowSummaryInputModal]=useState(false);var[summaryInputType,setSummaryInputType]=useState('paste');// 'paste' | 'upload' | 'audio' | 'youtube'
+var openedReviewSummary=useRef('');useEffect(()=>{var requested=new URLSearchParams(window.location.search).get('reviewSummary');if(!requested||openedReviewSummary.current===requested)return;var saved=savedSummaries.find(item=>item.id===requested);if(!saved)return;openedReviewSummary.current=requested;setCurrentSummary(saved);setSummaryViewMode('detail');},[savedSummaries]);var[summaryFiles,setSummaryFiles]=useState([]);var[summaryFileUploading,setSummaryFileUploading]=useState(false);var[summaryUploadProgress,setSummaryUploadProgress]=useState('');var[showSummaryInputModal,setShowSummaryInputModal]=useState(false);var[summaryInputType,setSummaryInputType]=useState('paste');// 'paste' | 'upload' | 'audio' | 'youtube'
 var[summaryYoutubeUrl,setSummaryYoutubeUrl]=useState('');var[summaryYoutubeTicker,setSummaryYoutubeTicker]=useState('');var[summaryYoutubeStatus,setSummaryYoutubeStatus]=useState(null);// {phase, message, jobId, videoId, title, author}
 // Korean key takeaways toggle — runs a separate analyst-style
 // Korean prompt against the same transcript when checked. Default
