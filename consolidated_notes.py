@@ -1,4 +1,5 @@
 """Source-bound consolidated meeting preview. No legacy writes or automatic retries."""
+import copy
 import hashlib
 import json
 import re
@@ -126,19 +127,52 @@ def validate_inventory(value, source):
     return issues
 
 
+def _speech_tokens(text):
+    """Token positions retain original bytes; only repeated speech fillers collapse."""
+    tokens = []
+    for match in re.finditer(r"\w+|[^\w\s]", text):
+        word = match.group().casefold()
+        if tokens and word in {'the', 'i', 'we', 'it', 'uh', 'um'} and tokens[-1][0] == word:
+            tokens[-1] = (word, tokens[-1][1], match.end())
+        else:
+            tokens.append((word, match.start(), match.end()))
+    return tokens
+
+
 def bind_inventory(value, source):
-    """Bind only unique case/whitespace variants to original bytes, never fuzzy text."""
+    """Resolve unique literal spans, never semantic paraphrases or changed facts.
+
+    Long anchors may omit an initial 'the' or normalize repeated speech fillers.
+    All other words, numbers and punctuation must match. Multiple source spans
+    remain blocked. The proposed text and exact source offsets are audited.
+    """
     bindings = []
+    source_tokens = None
     for group, fields in [('exchanges', ('question_anchor', 'answer_anchor')), ('facts', ('anchor',))]:
         for row in value.get(group, []):
             for field in fields:
                 anchor = row.get(field)
                 if not isinstance(anchor, str) or len(anchor.strip()) < 8 or anchor in source: continue
-                pattern = r'\s+'.join(re.escape(word) for word in anchor.split())
+                pattern = r'(?<!\w)' + r'\s+'.join(re.escape(word) for word in anchor.split()) + r'(?!\w)'
                 matches = list(re.finditer(pattern, source, re.I))
-                if len(matches) == 1:
-                    exact = matches[0].group()
-                    bindings.append({'id': row.get('id'), 'field': field, 'proposed': anchor, 'exact': exact})
+                spans = [(m.start(), m.end()) for m in matches]
+                method = 'case-whitespace'
+                if not spans and len(anchor) >= 40:
+                    words = [t[0] for t in _speech_tokens(anchor)]
+                    if words and words[0] == 'the': words = words[1:]
+                    if len(words) >= 8:
+                        if source_tokens is None: source_tokens = _speech_tokens(source)
+                        width = len(words)
+                        spans = [(source_tokens[i][1], source_tokens[i + width - 1][2])
+                                 for i in range(len(source_tokens) - width + 1)
+                                 if source_tokens[i][0] == words[0] and
+                                 [t[0] for t in source_tokens[i:i + width]] == words]
+                        method = 'speech-filler-binding'
+                if len(spans) == 1:
+                    start, end = spans[0]
+                    exact = source[start:end]
+                    bindings.append({'id': row.get('id'), 'field': field, 'proposed': anchor,
+                                     'exact': exact, 'start': start, 'end': end, 'method': method})
                     row[field] = exact
     return bindings
 
@@ -233,14 +267,14 @@ def generate(source, state, ask, save, baseline=None, packets=None):
         result=parse(raw);calls[name]['result']=result;save(state)
         return result
     original='\nORIGINAL SOURCE:\n'+source
-    inv=call('Source inventory',INVENTORY+original,26000)
+    inv=copy.deepcopy(call('Source inventory',INVENTORY+original,26000))
     state.setdefault('anchorBindings', []).extend(bind_inventory(inv, source))
     state['inventory']=inv
     issues=validate_inventory(inv,source)
     state['issues']=issues;save(state)
     if issues: raise ValueError('Source inventory has invalid anchors. Saved for review; no draft generated.')
     review=call('Inventory coverage review','Independently reread the ORIGINAL against this inventory. Find every omitted question, separately re-asked followup, missing material fact, incorrect figure/unit/period, missing caveat or nonanswer. Return {"issues":["specific issue and exact original anchor"],"corrected_inventory":{...complete corrected inventory, same schema...}}. Return complete corrected inventory even when no issues. Retain every existing exact question_anchor unchanged; add missed exchanges without dropping anchored questions. Do not rubber stamp.\nINVENTORY:\n'+json.dumps(inv)+original,30000)
-    corrected=review.get('corrected_inventory')
+    corrected=copy.deepcopy(review.get('corrected_inventory'))
     if not isinstance(corrected,dict): raise ValueError('Coverage review did not return its inventory.')
     state.setdefault('anchorBindings', []).extend(bind_inventory(corrected, source))
     issues=validate_inventory(corrected,source)

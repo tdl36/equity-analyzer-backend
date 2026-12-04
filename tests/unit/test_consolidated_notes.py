@@ -75,6 +75,38 @@ class ConsolidationTests(unittest.TestCase):
  def test_ambiguous_normalized_anchor_is_not_bound(self):
   inv=copy.deepcopy(INV);inv['facts'][0]['anchor']='REVENUE ROSE'
   self.assertEqual(c.bind_inventory(inv,'Revenue rose twice. revenue rose again.'),[])
+ def test_long_speech_anchor_binds_original_span_without_changing_content(self):
+  source='We discussed overall cost expectations for the coming financial year. I think where the the the tension on the cost side remains.'
+  inv={'facts':[{'id':'F1','anchor':'the overall cost expectations for the coming financial year'},
+                {'id':'F2','anchor':'I think where the the tension on the cost side'}]}
+  bindings=c.bind_inventory(inv,source)
+  self.assertEqual(len(bindings),2)
+  for binding in bindings:
+   self.assertEqual(binding['exact'],source[binding['start']:binding['end']])
+   self.assertEqual(binding['method'],'speech-filler-binding')
+  self.assertIn('the the the',inv['facts'][1]['anchor'])
+ def test_speech_binding_rejects_substantive_changes_and_short_anchors(self):
+  for anchor in ['We expect revenue to grow 5 percent over the next year',
+                 'We expect revenue to not grow 4 percent over the next year',
+                 'We expect revenue to grow 4 percent over the prior year',
+                 'the cost is higher']:
+   inv={'facts':[{'anchor':anchor}]}
+   self.assertFalse(c.bind_inventory(inv,'We expect revenue to grow 4 percent over the next year. cost is higher.'))
+   self.assertEqual(inv['facts'][0]['anchor'],anchor)
+ def test_repeated_speech_candidates_remain_ambiguous(self):
+  source='I think where the the tension on the cost side remains. I think where the the the tension on the cost side remains.'
+  inv={'facts':[{'anchor':'I think where the tension on the cost side remains'}]}
+  self.assertFalse(c.bind_inventory(inv,source))
+ def test_binding_preserves_received_inventory_and_resume_cost(self):
+  data=responses();data[0]['facts'][0]['anchor']='revenue rose 4 percent but margins fell'
+  state,ask=self.run_case(data)
+  self.assertEqual(state['calls']['Source inventory']['result']['facts'][0]['anchor'],
+                   'revenue rose 4 percent but margins fell')
+  before=copy.deepcopy(state['qaEntries'])
+  never=Mock(side_effect=AssertionError('Paid resubmission'))
+  c.generate(SOURCE,state,never,lambda _:None)
+  never.assert_not_called();self.assertEqual(state['qaEntries'],before)
+  self.assertIn('meeting_assessment',state['sections'])
  def test_meeting_assessment_obeys_editorial_policy(self):
   self.assertTrue(c.editorial_issues({'meeting_assessment':'The garbled transcript says speaker 1.'}))
  def test_single_json_block_with_preamble(self):

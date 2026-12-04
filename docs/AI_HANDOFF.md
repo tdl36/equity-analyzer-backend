@@ -1,5 +1,21 @@
 # Charlie AI engineering handoff
 
+## December 4 — T429 source inventory span binding
+
+Long source anchors can now resolve an added leading article or collapsed repeated
+speech fillers back to one exact original span. All remaining tokens, punctuation,
+numbers and qualifiers must match; short or ambiguous candidates stay blocked.
+Bindings record proposed text, exact text, source offsets and method. Provider
+inventory/coverage receipts remain unchanged (binding operates on deep copies).
+No Q&A IDs, answer content, separate Meeting Assessment or legacy output changed.
+
+24 focused inventory tests and 312 frontend tests pass; production build passes.
+2,097 safe backend tests pass. Exact deployment verification pending at commit time.
+HUM's prior received extraction passes the corrected validator without manual edits.
+Next: resume that saved extraction in a separate private benchmark, run automatic
+correction end to end, compare untouched output with the manual package. Do not
+retire legacy or claim automatic quality parity before real source review.
+
 ## December 3 — T428 automatic meeting quality correction
 
 New controlled audio packages and newly requested Investor Meeting Notes freeze
