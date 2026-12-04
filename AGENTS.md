@@ -36,6 +36,25 @@ Charlie is a decision-support platform for professional equity analysts and port
 - Agent-driven iCloud, audio, catalyst, and collection features normally execute against production even when the UI is local.
 - Avoid paid/model-backed production runs solely for QA. Use existing safe unit tests and synthetic fixtures; label mock validation accurately.
 
+## Cost-aware model testing
+
+- Default development/testing spend is zero additional model API calls. Use safe unit
+  tests and offline replay of existing immutable provider receipts first. Never use a
+  live end-to-end generation merely to retest parsing, validation, rendering or recovery.
+- Use the investor's existing signed-in ChatGPT/Codex workflow for source review,
+  prompt design and small quality experiments where appropriate. That consumes plan
+  allowance; it is not proof that a different production provider/model will behave identically.
+- A replay is old recorded output processed by new code, not fresh model generation
+  or evidence that a changed prompt improved quality. Label it accordingly.
+- Paid benchmarks must target changed stages with frozen inputs, preserve reusable
+  upstream results, and have an explicit scope and maximum spend authorized by the user.
+  A request to fix code does not authorize a paid rerun. Do not bypass existing budgeted
+  benchmark tools with ad hoc unbounded provider scripts; no fallback from replay or
+  subscription access to billed API access. Never retry ambiguous submissions.
+- Preserve source bytes and all original output versions. Private research, receipts,
+  rubrics and generated comparison artifacts stay outside the repository.
+- See `docs/testing-cost-policy.md` for the agreed testing sequence and current tooling.
+
 ## Release procedure
 
 1. Inspect `git status` and preserve unrelated files.
