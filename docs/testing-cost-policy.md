@@ -31,17 +31,38 @@
   with zero API calls. A missing-response test also stopped without paid fallback.
   This is local development tooling, not a deployed Charlie feature or fresh quality proof.
 
-## Subscription use and remaining setup
+## Subscription-backed testing setup
 
 ChatGPT sign-in is a supported Codex access route; API-key sessions are separately
 billed. Official non-interactive Codex supports saved authentication, final JSON schemas
-and file outputs. Any future subscription-backed test runner must explicitly verify
-ChatGPT sign-in, prohibit API-key fallback, and use normal supported clients. It still
+and file outputs. The private subscription-backed test runner explicitly verifies
+ChatGPT sign-in, prohibits API-key fallback, and uses the supported Codex CLI. It still
 consumes plan allowance. Do not scrape sessions or proxy hidden endpoints.
 
-The local globally installed Codex CLI currently fails before starting due to a missing
-native executable. No CLI model run was attempted. Existing interactive review can be
-used immediately; batch CLI setup remains unimplemented until repaired and verified.
+Both local CLI installations were repaired to 0.174.0. ChatGPT authentication and a
+single synthetic subscription-backed generation were verified on December 4, 2026.
+
+Use `/Users/tonydlee/.codex/private/charlie-cost-controls/charlie-test`:
+
+- Default: `--recording <saved-response-directory> --output <new-private-directory>`.
+  This runs offline replay, never a live model. HUM replay completed in 0.248 seconds,
+  retaining 26 Q&A entries and the blocked writing gate with zero API calls.
+- For small fresh model tests: `--mode pro --prompt <text-file> --output <new-private-directory>`.
+  Uses normal ChatGPT authentication, rejects API-key login, removes inherited provider
+  credentials and endpoint overrides, ignores user configuration, disables shell/apps/browser
+  tools and web search, and never falls back to an API. Inputs are capped at 16,000 characters.
+  Saves frozen prompts, final answer, event usage and a receipt. Existing output directories
+  are rejected; failed/ambiguous runs are not automatically resubmitted by the launcher.
+- There is no paid API mode. Before any separate paid test, explain the affected stage,
+  provider/model, estimated cost and conservative maximum, then obtain explicit authorization.
+  A previous run authorization is not an unlimited allowance for follow-up testing.
+
+The synthetic test preserved attribution, approximation, timing and qualification.
+Its CLI overhead was 17,125 input tokens (10,368 cached), with 21 output tokens: subscription
+usage is not free or unlimited. Prefer replay and review in the existing conversation;
+combine related small assertions into a single bounded case when a fresh CLI test is needed.
+This proves the access path and one small behavior, not HUM quality or Claude equivalence.
+Production generation routing and existing outputs are unchanged.
 
 Eligible subscription API-credit benefits are separate from included Codex usage and
 must be activated for the correct API organization. They cover eligible OpenAI API

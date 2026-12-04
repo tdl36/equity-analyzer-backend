@@ -92,3 +92,7 @@ draft privately, then submit and return its specific review link. Never approve 
 Keep private workspaces outside this repository and watched source folders. The helper
 uses existing Mac credentials and no model API; folder inventory is not evidence of
 review. Chats without local access must use the manual file workflow.
+
+### Local testing entry point
+
+Use `/Users/tonydlee/.codex/private/charlie-cost-controls/charlie-test` for model-workflow testing. Default mode is offline replay; explicit `--mode pro` is the default fresh-model route and requires verified ChatGPT authentication. Never silently fall back to API billing. Before any paid API test, tell the user its estimated cost and conservative maximum and obtain explicit authorization. See `docs/testing-cost-policy.md`.
