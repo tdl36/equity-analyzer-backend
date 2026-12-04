@@ -20,9 +20,16 @@ an untouched model run. Every previous local version and saved Charlie version i
 preserved. No paid API tests or research acceptance. Private ledger/package under
 `/Users/tonydlee/.codex/private/hum-pro-quality-20261204/publication-*`.
 
-Focused import/route tests, frontend tests and build pass; broader suite and exact
-release verification follow. Publish only after verified deployment and verify the
-new saved state through GET, plus original manual and legacy equality checks.
+Release T435 verified: 2,110 backend tests, 312 frontend tests and production build
+passed. Backend revision 059cfdcadba4c454c1e6bb7aab9aea5126c2e20d and exact hosted
+app/service-worker bytes verified. Published HUM as separate summary
+ff8ed90b-d66c-5a17-bed6-170f5db2560c (experiment 3317d158-a4eb-589c-8dad-37cb70cc3dbe).
+Production GET matches the prepared state; original manual, Legacy Original and
+Legacy Improved compare unchanged to before-import snapshots. Hosted review link
+visibly opens all prepared sections, 44 Q&A entries and separate Meeting Assessment.
+No paid API calls; no investor acceptance. Private publication-verification.json
+records the checks. First import response was non-JSON; read-only reconciliation
+confirmed no saved row before one idempotent retry successfully imported the package.
 
 ## December 4 — T434 word-preserving Quick Take; HUM comparison complete
 
