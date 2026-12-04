@@ -7,7 +7,9 @@ preservation. Existing bullets/headings are retained; list markers do not count
 against the word limit. This prevents a formatting-only model rewrite weakening
 "expects" to "may", which the subscription benchmark source recheck caught.
 27 focused consolidation tests, 16 controlled-workflow tests, compile and build
-pass; relevant broader suites pass. Exact deployment verification follows release.
+pass; 2,106 broader backend tests and 312 frontend tests pass. Backend revision
+2a0f2ed05a730a8b6418d3d88a972eeab74e9689 and exact hosted app/service-worker
+bytes verified. No paid API test was run.
 
 Private HUM comparison contains a 992-word Investor Note, five-bullet Quick Take,
 44 Q&A entries mapped to all 30 edited reference groups, and separate 416-word

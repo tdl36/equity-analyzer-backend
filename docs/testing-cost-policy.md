@@ -50,7 +50,9 @@ Use `/Users/tonydlee/.codex/private/charlie-cost-controls/charlie-test`:
 - For small fresh model tests: `--mode pro --prompt <text-file> --output <new-private-directory>`.
   Uses normal ChatGPT authentication, rejects API-key login, removes inherited provider
   credentials and endpoint overrides, ignores user configuration, disables shell/apps/browser
-  tools and web search, and never falls back to an API. Inputs are capped at 16,000 characters.
+  tools and web search, and never falls back to an API. Default inputs are capped at 16,000 characters. An explicitly requested full-meeting
+  comparison can opt into `--full-source` (300,000-character ceiling, 15-minute deadline);
+  this consumes subscription allowance and is not the default debugging loop.
   Saves frozen prompts, final answer, event usage and a receipt. Existing output directories
   are rejected; failed/ambiguous runs are not automatically resubmitted by the launcher.
 - There is no paid API mode. Before any separate paid test, explain the affected stage,
