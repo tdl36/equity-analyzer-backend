@@ -145,6 +145,31 @@ class SupportingQualityTests(unittest.TestCase):
                            'reason':'Preserve partial period.','sourceAnchor':'A partial month of data is available.'}],'unresolved':[]}
     def review(self):return {'issues':[],'coveragePreserved':True,'assessmentSeparate':True}
 
+    def test_addressed_patch_preserves_markdown_and_canonical_answers(self):
+        s=self.state();targets=q.correction_targets(s['sections'],s['qaEntries'])
+        ident=next(k for k,v in targets.items() if v['section']=='qa_concise')
+        patch=self.patches();patch['patches'][0].pop('section');patch['patches'][0].pop('before')
+        patch['patches'][0]['targetId']=ident
+        original=copy.deepcopy(patch)
+        q.supporting(self.source,s,invoke([patch,self.review()]),lambda _:None,api)
+        self.assertEqual(s['qaEntries'][0]['concise'],'Partial-month data is available.')
+        self.assertEqual(s['qaEntries'][0]['question'],'How much data?')
+        self.assertEqual(s['sections']['meeting_assessment'],'A separate assessment.')
+        self.assertEqual(s['calls']['Automatic supporting corrections']['result'],original)
+
+    def test_unknown_or_conflicting_address_never_changes_content(self):
+        s=self.state();targets=q.correction_targets(s['sections'],s['qaEntries'])
+        ident=next(iter(targets))
+        for patch in ({'targetId':[]}, {'targetId':'unknown'}, {'targetId':ident,'before':'wrong'}, {'targetId':ident,'section':'wrong'}):
+            with self.assertRaises(ValueError):q.resolve_correction_target(patch,targets)
+
+    def test_duplicate_targets_omitted_and_content_changes_change_address(self):
+        self.assertEqual(q.correction_targets({'meeting_notes':'Same\n\nSame'},[]),{})
+        a=q.correction_targets({'meeting_notes':'**Margin.** Partial period.'},[])
+        b=q.correction_targets({'meeting_notes':'**Margin.** Full period.'},[])
+        self.assertFalse(set(a)&set(b))
+        self.assertEqual(next(iter(a.values()))['before'],'**Margin.** Partial period.')
+
     def test_exact_correction_updates_canonical_answer_and_preserves_every_view(self):
         s=self.state();before=copy.deepcopy(s);ask=invoke([self.patches(),self.review()])
         q.supporting(self.source,s,ask,lambda _:None,api)

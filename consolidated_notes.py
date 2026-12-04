@@ -273,7 +273,7 @@ def generate(source, state, ask, save, baseline=None, packets=None):
     issues=validate_inventory(inv,source)
     state['issues']=issues;save(state)
     if issues: raise ValueError('Source inventory has invalid anchors. Saved for review; no draft generated.')
-    review=call('Inventory coverage review','Independently reread the ORIGINAL against this inventory. Find every omitted question, separately re-asked followup, missing material fact, incorrect figure/unit/period, missing caveat or nonanswer. Return {"issues":["specific issue and exact original anchor"],"corrected_inventory":{...complete corrected inventory, same schema...}}. Return complete corrected inventory even when no issues. Retain every existing exact question_anchor unchanged; add missed exchanges without dropping anchored questions. Do not rubber stamp.\nINVENTORY:\n'+json.dumps(inv)+original,30000)
+    review=call('Inventory coverage review','Independently reread the ORIGINAL against this inventory. Find every omitted question, separately re-asked followup, missing material fact, incorrect figure/unit/period, missing caveat or nonanswer. Return {"issues":["specific issue and exact original anchor"],"corrected_inventory":{...complete corrected inventory, same schema...}}. Return complete corrected inventory even when no issues. Retain every existing exact question_anchor unchanged; add missed exchanges without dropping anchored questions. Enumerate the source questions independently before comparing inventory coverage. Count separately asked short clarifiers even when their answers are already included in another answer. Inspect the final substantive discussion before farewells, including questions asked after the formal closing. Exclude only logistics and mechanically duplicated passages. Do not rubber stamp.\nINVENTORY:\n'+json.dumps(inv)+original,30000)
     corrected=copy.deepcopy(review.get('corrected_inventory'))
     if not isinstance(corrected,dict): raise ValueError('Coverage review did not return its inventory.')
     state.setdefault('anchorBindings', []).extend(bind_inventory(corrected, source))
@@ -289,7 +289,7 @@ def generate(source, state, ask, save, baseline=None, packets=None):
     context='\nSHARED INVENTORY:\n'+json.dumps(corrected)+original
     for name,instructions in (PACKETS if packets is None else packets).items():
         result=call('Draft '+name,'Generate these sections, all required: '+json.dumps(instructions)+
-                    '\nReturn {"sections":{"key":"Markdown text"},"fact_coverage":{"F01":["section key where represented"]}}. Map every fact included; do not claim coverage without retaining its meaning. Use inventory to prevent omission; source governs truth. Relevant previous notes are comparison targets, not evidence:\n'+json.dumps(baseline or {})+context,28000)
+                    '\nReturn {"sections":{"key":"Markdown text"},"fact_coverage":{"F01":["section key where represented"]}}. Map every fact included; do not claim coverage without retaining its meaning. Use inventory to prevent omission; source governs truth. Do not imitate previous summaries; generate only from the original and inventory.\n'+context,28000)
         sections=result.get('sections',{})
         if not isinstance(sections,dict) or set(sections)!=set(instructions) or any(not isinstance(v,str) or not v.strip() for v in sections.values()):
             raise ValueError('A required '+name+' section is missing; saved response needs review.')

@@ -316,7 +316,7 @@ annual floor. For uncertain numerical details, extract the supported qualitative
 exact ambiguity in qualification; do not make the unresolvable numerical formulation a required claim.
 Ignore meeting logistics and broker conference references. Explicit nonanswers belong in qualifications.
 C1/C2 contain dated investor estimates/views, not management evidence. C3 is historical thesis context; do not silently prefer stale figures or draft proposals.
-Mark conflicting claims explicitly by ID. Do not adjudicate inconsistent achieved/target wording by choosing the more confident interpretation.
+Different attributed opinions can coexist: extract the fact that each person holds that view, not the disputed proposition as established truth. Do not mark such attributed reports as conflicts or reconcile their views. Mark genuinely mutually exclusive factual claims explicitly by ID. Do not adjudicate inconsistent achieved/target wording by choosing the more confident interpretation.
 Mark indispensable investment points required; minor detail may be optional because complete Q&A is separately preserved.
 Mark off-record/restricted specifics restricted regardless of any repeated style example. Preserve semantic uncertainty, never invent precision.
 Use only supplied evidence IDs, including surrounding qualifications. The output is a proposed inventory, not accepted research.'''
@@ -327,7 +327,7 @@ Return {"decisions":[{"id":"F1","verdict":"supported|withheld","checks":{"atomic
 "omissions":[{"required":true,"reason":"important source point missing from inventory","evidenceIds":["S2"]}]}.
 Each check is required. Withhold a bundled/misframed claim rather than repairing it silently. Check numeric period, population and gross/net basis separately.
 Check the entire source for material omissions, counterevidence and offsets. A point already preserved in a claim qualification is covered: do not demand it be a standalone claim or label it a required omission merely because it could be a separate point. Do not demand every exchange in this selected note; Q&A stays separate.
-Resolve conflicting versions only when the evidence supports which is applicable, stating why; otherwise withhold both. Never treat inventory text as evidence.
+Reports of differing attributed opinions are compatible if the original supports each attribution; do not demand agreement or choose which opinion is true. Resolve genuinely conflicting factual versions only when the evidence supports which is applicable, stating why; otherwise withhold both. Never treat inventory text as evidence.
 C1/C2 investor estimates cannot corroborate management guidance. Old C3 thesis claims do not replace newer dated views; first-person views require investor context.
 Off-record details and unresolved precision must be withheld. Do not downgrade successful pilots to failure because earnings are delayed.
 Supported means a model judgment for this workflow, not investor approval. No invented quotes or facts.'''

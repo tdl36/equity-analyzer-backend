@@ -23,6 +23,13 @@ class ConsolidationTests(unittest.TestCase):
   ask=Mock(side_effect=[json.dumps(x) for x in (data or responses())]);state=state if state is not None else {}
   c.generate(SOURCE,state,ask,lambda _:None)
   return state,ask
+ def test_legacy_prose_only_enters_final_comparison_not_generation(self):
+  ask=Mock(side_effect=[json.dumps(x) for x in responses()])
+  c.generate(SOURCE,{},ask,lambda _:None,{'brief':'LEGACY_CONTAMINATION_SENTINEL'})
+  prompts=[x.args[1] for x in ask.call_args_list]
+  self.assertTrue(all('LEGACY_CONTAMINATION_SENTINEL' not in p for p in prompts[:-1]))
+  self.assertIn('LEGACY_CONTAMINATION_SENTINEL',prompts[-1])
+
  def test_all_views_and_shared_q_order(self):
   state,ask=self.run_case();self.assertEqual(set(state['sections']),set(c.LABELS));self.assertEqual(ask.call_count,7)
   for key in ('qa_concise','qa_detailed','qa_working'):self.assertIn('### Q01',state['sections'][key])

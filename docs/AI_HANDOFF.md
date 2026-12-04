@@ -1,5 +1,27 @@
 # Charlie AI engineering handoff
 
+## December 4 — T432 HUM quality corrections; subscription-only benchmark
+
+Stable content-bound paragraph/answer IDs now address automatic supporting edits,
+so the model no longer needs to reproduce Markdown spans. Unknown, ambiguous,
+conflicting or stale targets cannot authorize edits; source binding, canonical Q&A
+protection and the independent recheck remain. Legacy exact-span receipts replay
+unchanged. Draft generation no longer receives legacy prose; prior notes remain
+available only to the final comparison. Inventory review explicitly checks short
+clarifiers and closing substantive exchanges. Claim prompts distinguish attributed
+disagreement from factual contradiction and permit source-supported qualitative
+restatements of ambiguous required metrics, retaining IDs/materiality and uncertainty.
+No adjudication gates were relaxed; no production model was switched.
+
+47 focused tests and offline HUM replay pass with zero API calls. Replay correctly
+retains the old blocked result: it is not fresh quality evidence. Full safe suites and production build pass; deployment verification follows release. A separate full-source Codex
+ChatGPT-authenticated candidate is being generated privately, with no edited/manual
+or legacy prose supplied to the generator. This is subscription-backed comparative
+quality evidence, not an end-to-end run of the production Claude pipeline. Complete
+Q&A and separate Meeting Assessment are required; legacy/manual outputs stay intact.
+Private comparison: `/Users/tonydlee/.codex/private/hum-pro-quality-20261204`.
+No paid API tests authorized or performed.
+
 ## December 4 — T431 bounded recovery for malformed claim checks
 
 HUM's source checker returned all 50 claim IDs plus an unsupported F41_revisit ID.
