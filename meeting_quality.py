@@ -7,7 +7,7 @@ import json
 import re
 from thesis_imports import digest
 
-VERSION = 'source-correction-v2'
+VERSION = 'source-correction-v3'
 RULES = '''Use original evidence as authority, not earlier notes or the fact inventory.
 Preserve who asserted each proposition: a questioner's premise or post-meeting opinion is
 not management confirmation or an approved investor estimate. Silence is not confirmation.
@@ -57,7 +57,7 @@ must remain distinct. Never invent owner conviction, personal attendance or appr
 
 
 def enabled(state):
-    return state.get('automaticQualityPolicy') in ('source-correction-v1', VERSION)
+    return state.get('automaticQualityPolicy') in ('source-correction-v1', 'source-correction-v2', VERSION)
 
 
 def generic_attribution_findings(text):
@@ -196,6 +196,9 @@ def resolve_correction_target(patch, targets):
 
 def supporting(source, state, ask, save, api):
     """Repair exact spans only, preserving all question IDs and all answer views."""
+    if state.get('automaticQualityPolicy') == 'source-correction-v3':
+        import meeting_checks
+        return meeting_checks.supporting(source,state,ask,save,api,__import__(__name__))
     if state.get('automaticSupportingComplete'):
         return
     import consolidated_notes as c

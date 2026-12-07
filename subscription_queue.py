@@ -36,6 +36,23 @@ def checked_state(row,body):
     if status=='needs_review' and not result.get('investorComplete'):raise ValueError('Generation is not finished.')
     return result,status
 
+def saved_resume_state(row,parent,source):
+    if not owned(row) or row.get('status')!='needs_review' or row.get('cancel_requested') or row.get('archived_at'):
+        raise ValueError('Only a finished subscription draft can seed a preserved continuation.')
+    old=row['state']
+    if row.get('source')!=source or old.get('reviewImport',{}).get('parentSummaryId')!=parent:
+        raise ValueError('Saved source or original meeting differs.')
+    if not old.get('supportingComplete') or not old.get('atomicClaims') or not old.get('claimSourceCheck') or any(v.get('status')!='received' for v in old.get('calls',{}).values()):
+        raise ValueError('Saved responses are incomplete or uncertain.')
+    state=copy.deepcopy(old)
+    state['qualityResume']={'fromJobId':str(row['id']),'claims':{'inventory':copy.deepcopy(old['atomicClaims']),'check':copy.deepcopy(old['claimSourceCheck'])},'reusedCalls':len(old.get('calls',{}))}
+    state['automaticQualityPolicy']='source-correction-v3'
+    for key in ('investorComplete','subscriptionIdentity','subscriptionLease','independentSupportingComplete','coverageContract','scopedClaimReview'):
+        state.pop(key,None)
+    state['sections'].pop('investor_note',None)
+    return state
+
+
 def register(bp,get_db,ensure,version,invalidate=None):
     @bp.post('/api/summary-lab/subscription/<parent>')
     def enqueue_subscription(parent):
@@ -52,6 +69,14 @@ def register(bp,get_db,ensure,version,invalidate=None):
             cur.execute('SELECT id FROM summary_lab_experiments WHERE id=%s',(jid,));existing=cur.fetchone()
             if not existing:
                 state=controlled_meeting.initial_state(hashlib.sha256(source.encode()).hexdigest())
+                resume_id=(request.get_json(silent=True) or {}).get('resumeFromJobId')
+                if resume_id:
+                    if not request_id:return jsonify(error='A distinct requestId is required for a preserved continuation.'),400
+                    try:resume_id=str(uuid.UUID(resume_id))
+                    except (ValueError,TypeError,AttributeError):return jsonify(error='Invalid saved job ID.'),400
+                    cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s FOR SHARE',(resume_id,));prior=cur.fetchone()
+                    try:state=saved_resume_state(prior,parent,source)
+                    except ValueError as exc:return jsonify(error=str(exc)),409
                 state.update(generationProvider=PROVIDER,progress='Waiting for your Mac: awake, online and signed into ChatGPT. No API fallback.',reviewImport={'parentSummaryId':parent,'method':'subscription-generation','paidApiCalls':0})
                 title=original['title']+' — Subscription draft'
                 cur.execute("""INSERT INTO meeting_summaries (id,title,raw_notes,topic,topic_type,source_type,doc_type,source_meta)

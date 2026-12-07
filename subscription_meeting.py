@@ -12,7 +12,7 @@ import time
 
 CLI = '/opt/homebrew/bin/codex'
 IMPLEMENTATION = ('subscription_meeting.py', 'controlled_meeting.py', 'consolidated_notes.py',
-                  'meeting_quality.py', 'investor_meeting_note.py', 'investor_note_claims.py', 'meeting_revision.py')
+                  'meeting_quality.py', 'investor_meeting_note.py', 'investor_note_claims.py', 'meeting_revision.py', 'meeting_checks.py')
 
 class BeforeSubmission(RuntimeError):
     pass

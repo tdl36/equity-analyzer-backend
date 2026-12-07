@@ -36,7 +36,7 @@ class ControlledPackageTests(unittest.TestCase):
         state=m.initial_state(c.identity('s',SOURCE)[1])
         # A blocked claim inventory still leaves complete supporting notes reviewable.
         bad=decisions();bad['omissions']=[{'required':True,'reason':'Missing evidence','evidenceIds':['S1']}]
-        ask=Mock(side_effect=[json.dumps(x) for x in self.supporting_responses()+[claims(),bad,claims(),bad]])
+        ask=Mock(side_effect=[json.dumps(x) for x in self.supporting_responses()+[claims(),bad,{'updates':[],'additions':[]},{'decisions':[],'coverageChecks':[{'id':'R1','covered':False,'claimIds':[]}]}]])
         m.generate(SOURCE,state,ask,lambda _:None)
         self.assertEqual(state['reviewStatus'],'needs_review')
         self.assertNotIn('investor_note',state['sections'])

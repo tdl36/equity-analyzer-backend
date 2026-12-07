@@ -1,3 +1,22 @@
+## December 7 — T449 independent checks and fixed concise coverage
+
+New policy source-correction-v3 checks correction groups independently, grouping all
+answer variants for an exchange and preserving IDs/assessment. Valid source-bound edits
+can survive unrelated rejected groups. Cached v2 proposals are reusable without redrafting.
+Frozen source coverage precedes scoped repair; only failed required claims and known
+omissions are repaired/rechecked, while byte-identical source decisions are reused.
+Every fixed requirement needs supported claim links; new suggestions remain advisory,
+not silently expanding requirements. Factual checks still reject unsupported claims.
+A separate frozen concise-note plan (6–12 themes, <=45 supported claims) prevents the
+complete record's122required claims from becoming a mandatory short-note checklist.
+The full evidence inventory and Q&A remain intact. Mandatory repaired coverage must
+survive selection. Explicit resumeFromJobId creates a new idempotent subscription draft
+from a terminal same-source result, retaining old versions and received call journals.
+2161safe backend tests,312frontend tests, compile/build pass. HUM continuation request
+is frozen privately under ~/.codex/private/hum-independent-resume-20261207; deploy then
+submit via Mac agent. Reuses14responses, no paid calls or manual output edits. Old result
+and edited benchmark stay intact. Do not claim successful note generation until verified.
+
 ## December 7 — HUM v2 fresh comparison complete; no quality acceptance
 
 Job4a3954ab-1e30-56e3-aa0a-b81b24be8b6b finished needs_review through Mac agent.

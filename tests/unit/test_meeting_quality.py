@@ -16,7 +16,7 @@ def invoke(values):
 
 class AutomaticNoteQualityTests(unittest.TestCase):
     def state(self):
-        return {'automaticQualityPolicy':q.VERSION,'generationRecipe':api.RECIPE,
+        return {'automaticQualityPolicy':'source-correction-v2','generationRecipe':api.RECIPE,
                 'investorContext':copy.deepcopy(CONTEXT),'sections':{'qa_detailed':'Every exchange','meeting_assessment':'Separate assessment'}}
 
     def test_new_jobs_opt_in_old_frozen_jobs_do_not(self):

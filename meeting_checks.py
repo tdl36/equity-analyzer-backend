@@ -1,0 +1,164 @@
+"""Independent correction groups and frozen, source-bound note coverage.
+
+Uses the existing call journal. Never accepts research, retries or changes old receipts.
+"""
+import copy
+import json
+from thesis_imports import digest
+
+POLICY='source-correction-v3'
+
+
+def freeze(claims, checked, source_hash):
+    return {'sourceHash':source_hash,'requiredClaimIds':[k for k,v in claims.items() if v['required'] and not v['restricted']],
+            'requirements':[dict(copy.deepcopy(v),id='R'+str(i+1)) for i,v in enumerate(checked['omissions']) if v['required']]}
+
+
+def merge_check(claims, before, checked, changed, contract):
+    """Reuse only byte-identical decisions; coverage IDs must be fully accounted for."""
+    rows=checked.get('decisions',[])
+    if not isinstance(rows,list) or any(not isinstance(d,dict) for d in rows):raise ValueError('Invalid changed-claim decisions.')
+    ids=[d.get('id') for d in rows]
+    if len(ids)!=len(set(ids)) or set(ids)!=set(changed):raise ValueError('Changed claims must be checked exactly once.')
+    old={d['id']:d for d in before['decisions']}
+    combined=rows+[copy.deepcopy(old[k]) for k in claims if k not in changed]
+    supported={d['id'] for d in combined if d['verdict']=='supported' and all(d['checks'].values()) and not claims[d['id']]['restricted'] and claims[d['id']]['status']!='unclear'}
+    requirements={r['id']:r for r in contract['requirements']}
+    checks=checked.get('coverageChecks')
+    if not isinstance(checks,list) or any(not isinstance(v,dict) for v in checks):raise ValueError('Missing frozen coverage checks.')
+    ids=[v.get('id') for v in checks]
+    if len(ids)!=len(set(ids)) or set(ids)!=set(requirements):raise ValueError('Every frozen coverage requirement needs a decision.')
+    omissions=[]
+    for v in checks:
+        links=v.get('claimIds');covered=v.get('covered')
+        if type(covered) is not bool or not isinstance(links,list) or any(x not in claims for x in links):raise ValueError('Invalid coverage decision.')
+        if not covered or not links or not set(links)<=supported:
+            omissions.append({k:x for k,x in requirements[v['id']].items() if k!='id'})
+        else:
+            for ident in links:claims[ident]['required']=True
+    return {'decisions':combined,'omissions':omissions}
+
+
+def prepare_claims(source,state,ask,save,api,c,q):
+    baseline=state.get('qualityResume',{}).get('claims')
+    evidence=state['claimEvidence']
+    if baseline:
+        claims=copy.deepcopy(baseline['inventory']);checked=copy.deepcopy(baseline['check'])
+    else:
+        raw=api.saved_call(state,'Investor note atomic claims',c.EXTRACT+'\n'+q.RULES+'\nEVIDENCE:\n'+json.dumps(evidence),ask,save,20000)
+        claims=c.inventory(raw,evidence)
+        checked=api.saved_call(state,'Investor note claim source check',c.CHECK+'\n'+q.RULES+'\nCLAIMS:\n'+json.dumps(claims)+'\nEVIDENCE:\n'+json.dumps(evidence),ask,save,14000)
+    # Validate the baseline before freezing anything, including all prior decisions.
+    _,_,blocked=c.adjudicate(checked,claims,evidence)
+    contract=freeze(claims,checked,digest(source))
+    if state.get('coverageContract',contract)!=contract:raise ValueError('Frozen note coverage changed.')
+    state['coverageContract']=contract;save(state)
+    if not blocked:return claims,checked
+    failed={d['id']:d for d in checked['decisions'] if claims[d['id']]['required'] and not claims[d['id']]['restricted'] and (d['verdict']!='supported' or not all(d['checks'].values()))}
+    evidence_ids={x for k in failed for x in claims[k]['evidenceIds']}
+    evidence_ids.update(x for r in contract['requirements'] for x in r['evidenceIds'])
+    selected={k:v for k,v in evidence.items() if k in evidence_ids}
+    result=api.saved_call(state,'Scoped claim repairs v3',q.RULES+'\nRepair ONLY failed claims below and add ONLY claims needed for frozen requirements. Return {"updates":[complete original claim objects with the same IDs and flags],"additions":[complete new claim objects with unused IDs]}. No new coverage agenda, no rewriting unaffected claims. Original evidence governs. Preserve source uncertainty.\nFAILED:\n'+json.dumps({k:claims[k] for k in failed})+'\nFINDINGS:\n'+json.dumps(failed)+'\nFROZEN REQUIREMENTS:\n'+json.dumps(contract['requirements'])+'\nCLAIM SCHEMA:\n'+c.EXTRACT+'\nEXISTING IDS:\n'+json.dumps(list(claims))+'\nORIGINAL EVIDENCE:\n'+json.dumps(selected),ask,save,10000)
+    updates=result.get('updates');additions=result.get('additions')
+    if not isinstance(updates,list) or not isinstance(additions,list):raise ValueError('Missing scoped repairs.')
+    update_ids=[v.get('id') for v in updates];addition_ids=[v.get('id') for v in additions]
+    if len(update_ids)!=len(set(update_ids)) or set(update_ids)!=set(failed) or len(addition_ids)!=len(set(addition_ids)) or set(addition_ids)&set(claims):raise ValueError('Scoped repair changed claim identity.')
+    raw={**copy.deepcopy(claims),**{v['id']:v for v in updates+additions}}
+    validated=c.inventory({'claims':list(raw.values())},evidence)
+    changed={k:validated[k] for k in update_ids+addition_ids}
+    for k in failed:
+        if changed[k]['required']!=claims[k]['required'] or (claims[k]['restricted'] and not changed[k]['restricted']):raise ValueError('Claim protection weakened.')
+    after={**copy.deepcopy(claims),**changed};c.inventory({'claims':list(after.values())},evidence)
+    relevant={x for v in changed.values() for x in v['evidenceIds']}|evidence_ids
+    review=api.saved_call(state,'Scoped claim checks v3',c.CHECK+'\n'+q.RULES+'\nCheck only changed claims. Also return coverageChecks:[{id:R1,covered:true,claimIds:[F1]}] for EVERY frozen requirement. A covered requirement must be fully represented by supported claim text or qualification. No new required scope: put additional discoveries in advisoryFindings, not new requirements. Factual defects in changed claims still fail.\nCHANGED CLAIMS:\n'+json.dumps(changed)+'\nFROZEN REQUIREMENTS:\n'+json.dumps(contract['requirements'])+'\nORIGINAL EVIDENCE:\n'+json.dumps({k:v for k,v in evidence.items() if k in relevant}),ask,save,10000)
+    merged=merge_check(after,checked,review,changed,contract)
+    state['scopedClaimReview']={'beforeClaims':claims,'beforeCheck':checked,'changedIds':list(changed),'check':review,'advisoryFindings':review.get('advisoryFindings',[])}
+    save(state);return after,merged
+
+
+def supporting(source,state,ask,save,api,q):
+    import consolidated_notes as c
+    from meeting_revision import editorial_corrections
+    if state.get('independentSupportingComplete'):return
+    old=state.get('automaticSupportingReview') or {}
+    if not old and not state.get('supportingIssues') and not q.length_findings(state['sections']) and not c.editorial_issues(state['sections']):
+        state['independentSupportingComplete']=True;save(state);return
+    before=copy.deepcopy(old.get('beforeSections',state['sections']));entries=copy.deepcopy(old.get('beforeQaEntries',state.get('qaEntries',[])))
+    base=copy.deepcopy(state);base['sections']=before;base['qaEntries']=entries
+    targets=q.correction_targets(before,entries)
+    patches=old.get('patches')
+    if patches is None:
+        result=api.saved_call(state,'Propose independent corrections v3',q.RULES+'\nReturn {"patches":[{"targetId":"exact TARGETS ID","after":"complete replacement","reason":"defect fixed","sourceAnchor":"exact source substring"}]}. Fix listed defects only. Retain all material answer qualifications; do not invent questions or add discussion to the next answer.\nFINDINGS:\n'+json.dumps(state.get('supportingIssues',[])+q.length_findings(before))+'\nTARGETS:\n'+json.dumps(targets)+'\nSOURCE:\n'+source,ask,save,18000)
+        patches=result.get('patches')
+    if not isinstance(patches,list) or len(patches)>100:raise ValueError('Invalid correction proposals.')
+    groups={};rejected=[]
+    for i,p in enumerate(patches):
+        try:
+            r=q.resolve_correction_target(p,targets)
+            group=r.get('exchangeId')
+            if not group and r['section'].startswith('qa_'):
+                view={'qa_concise':'concise','qa_detailed':'detailed','qa_working':'working'}.get(r['section'])
+                matches=[e['id'] for e in entries if view and r['before'] in e[view]]
+                if len(matches)!=1:raise ValueError('Ambiguous Q&A patch.')
+                group=matches[0]
+            group=group or r['section']+':'+digest(r['before'])[:12]
+            groups.setdefault(group,[]).append(r)
+        except (ValueError,KeyError) as exc:rejected.append({'index':i,'reason':str(exc)})
+    def apply(target,patches):
+        for r in patches:
+            if r['section']=='qa_question':q.apply_question_correction(target,source,r)
+            else:editorial_corrections(target,source,{'sourceHash':digest(source),'sectionsHash':digest(target['sections']),'patches':[r]})
+    valid={}
+    for gid,items in groups.items():
+        try:trial=copy.deepcopy(base);apply(trial,items);valid[gid]=items
+        except ValueError as exc:rejected.append({'group':gid,'reason':str(exc)})
+    review=api.saved_call(state,'Independent correction checks v3',q.RULES+'\nReview EACH group independently. Return {"groups":[{"id":"group ID","sourceSupported":true,"coveragePreserved":true,"reason":"specific decision"}],"remainingIssues":["unfixed issue"]}. Approve only edits supported by source that preserve useful facts and qualifications. A defect in one group must not veto another. Each Q&A group includes linked answer variants; reject inconsistent edits together. Intentional removal of unsupported precision is not loss of supported content. An unrelated pre-existing defect belongs in remainingIssues, not a failed decision for a good patch. Every group needs exactly one decision.\nGROUPS:\n'+json.dumps(valid)+'\nBEFORE:\n'+json.dumps(before)+'\nSOURCE:\n'+source,ask,save,12000)
+    decisions=review.get('groups');ids=[d.get('id') for d in decisions] if isinstance(decisions,list) else []
+    if len(ids)!=len(set(ids)) or set(ids)!=set(valid):raise ValueError('Every correction group needs one decision.')
+    candidate=copy.deepcopy(base);accepted=[]
+    for d in decisions:
+        if any(type(d.get(k)) is not bool for k in ('sourceSupported','coveragePreserved')) or not isinstance(d.get('reason'),str):raise ValueError('Invalid independent correction decision.')
+        if d['sourceSupported'] and d['coveragePreserved']:
+            trial=copy.deepcopy(candidate)
+            try:apply(trial,valid[d['id']])
+            except ValueError as exc:rejected.append({'group':d['id'],'reason':str(exc)});continue
+            candidate=trial;accepted.append(d['id'])
+    if [e['id'] for e in candidate['qaEntries']]!=[e['id'] for e in entries] or not candidate['sections'].get('meeting_assessment'):raise ValueError('Required views lost.')
+    remaining=review.get('remainingIssues',[])
+    if not isinstance(remaining,list) or any(not isinstance(x,str) for x in remaining):raise ValueError('Invalid remaining issues.')
+    state['sections']=candidate['sections'];state['qaEntries']=candidate['qaEntries']
+    state['independentSupportingReview']={'groups':valid,'decisions':decisions,'acceptedGroups':accepted,'rejectedTargets':rejected,'remainingIssues':remaining,'beforeSections':before,'beforeQaEntries':entries}
+    state['supportingIssues']=remaining+[d['reason'] for d in decisions if d['id'] not in accepted]+[r['reason'] for r in rejected]+q.length_findings(state['sections'])+c.editorial_issues(state['sections'])
+    state['independentSupportingComplete']=True;save(state)
+
+
+def note_selection(allowed,state,ask,save,api):
+    """Prioritize the note, without changing the complete evidence inventory or Q&A."""
+    if state.get('noteCoveragePlan',{}).get('allowedClaimsHash',digest(allowed))!=digest(allowed):raise ValueError('Frozen note evidence changed.')
+    if sum(v['required'] for v in allowed.values())<=45:return copy.deepcopy(allowed)
+    required_links=set()
+    for row in state.get('scopedClaimReview',{}).get('check',{}).get('coverageChecks',[]):
+        if row.get('covered'):required_links.update(row.get('claimIds',[]))
+    prompt='''Plan a concise professional Investor Meeting Note from source-checked claims.
+The complete evidence inventory, all Q&A and separate Meeting Assessment remain available.
+Do not make the note repeat every detail. Return {"themes":[{"title":"decision-relevant theme","claimIds":["F1"]}],"omittedDetailRationale":"what remains in the complete record and why"}.
+Choose 6–12 themes and at most 45 distinct claims for a roughly 900–1400 word note.
+Balance earnings/guidance, operating drivers, policy/capital constraints, material downside,
+qualifications, explicit nonanswers and what remains unknown. Do not cherry-pick positives.
+Choose complete, supported propositions; retain qualifiers already in the claims. Preserve
+all mandatory coverage links below. No new facts or claims. This is an editorial coverage
+plan, not investor acceptance. Once frozen, later writing may not expand its requirements.
+'''
+    plan=api.saved_call(state,'Freeze concise note coverage v3',prompt+'\nMANDATORY COVERAGE LINKS:\n'+json.dumps(sorted(required_links))+'\nCHECKED CLAIMS:\n'+json.dumps(allowed),ask,save,5000)
+    themes=plan.get('themes')
+    if not isinstance(themes,list) or not 6<=len(themes)<=12:raise ValueError('Expected 6–12 note themes.')
+    ids=[]
+    for theme in themes:
+        if not isinstance(theme,dict) or not isinstance(theme.get('title'),str) or not theme['title'].strip() or not isinstance(theme.get('claimIds'),list) or not theme['claimIds'] or any(k not in allowed for k in theme['claimIds']):raise ValueError('Note plan cites absent or unsupported claims.')
+        ids.extend(theme['claimIds'])
+    chosen=set(ids)
+    if len(chosen)>45 or not required_links<=chosen:raise ValueError('Note plan exceeds scope or drops mandatory coverage.')
+    state['noteCoveragePlan']={'plan':plan,'allowedClaimsHash':digest(allowed),'selectedClaimIds':sorted(chosen),'completeEvidencePreserved':True}
+    result={k:copy.deepcopy(v) for k,v in allowed.items() if k in chosen}
+    for value in result.values():value['required']=True
+    save(state);return result
