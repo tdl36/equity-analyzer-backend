@@ -1,3 +1,25 @@
+## December 7 — HUM editorial version saved and verified
+
+T456 code deployed and verified at 2f1ea26 (backend revision and hosted asset equality).
+2,173 backend tests and 312 frontend tests passed; compile/build passed.
+HUM review summary f67ee8a0-f2aa-594c-8749-4732724d8702, job
+db40b811-375d-53b5-8ddc-6c96ef3a6eef, is saved in production. Remote state equals
+local saved output. Investor Note is 983 words (1176 before; edited benchmark 988).
+Meeting Notes is 1680 (1920 before; benchmark 1167). Complete 60-exchange Q&A in
+all variants and separate Meeting Assessment are byte-identical to prior version.
+Prior baseline, edited benchmark, candidates and repair/fallback versions verified unchanged.
+Five new subscription calls across editorial evaluation, zero paid API calls; final save
+replayed all 37 received responses with zero new model calls. No manual prose edits.
+Private comparison/proof: ~/.codex/private/hum-editorial-20261207/.
+
+Both sections pass the frozen editorial preservation gate using changed-coverage checks
+and retained unchanged judgments. This is not factual truth certification or investor
+acceptance. Private review retains funding-attribution ambiguity and model disagreements;
+the raw fallback review predates heading restoration and contains an unchanged-P15 advisory.
+Meeting Notes is still fuller than the edited benchmark. Legacy output remains available.
+New controlled requests include bounded editing, independent coverage review, targeted
+repair and exact-original fallback. Existing legacy requests are not mass regenerated.
+
 ## December 7 — T456 stable editorial coverage, zero-call replay
 
 The fallback review reopened unchanged P15 after it had passed the preceding check.
