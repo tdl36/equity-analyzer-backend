@@ -15,11 +15,11 @@ class IndependentChecksTests(unittest.TestCase):
         def ask(system,prompt,tokens):
             groups=json.loads(prompt.split('GROUPS:\n')[1].split('\nBEFORE:')[0]);ids=list(groups)
             return json.dumps({'groups':[{'id':k,'sourceSupported':i==0,'coveragePreserved':True,'reason':'Independent decision'} for i,k in enumerate(ids)],'remainingIssues':['Unfixed second passage']})
-        model=Mock(side_effect=ask);m.supporting(source,state,model,lambda _:None,api,q)
+        model=Mock(side_effect=ask);m._supporting_pass(source,state,model,lambda _:None,api,q)
         self.assertEqual(len(state['independentSupportingReview']['acceptedGroups']),1)
         self.assertIn('New Old good paragraph',state['sections']['meeting_notes']);self.assertNotIn('New Old bad',state['sections']['meeting_notes'])
         self.assertEqual(state['sections']['meeting_assessment'],'Separate assessment')
-        m.supporting(source,state,model,lambda _:None,api,q);self.assertEqual(model.call_count,1)
+        m._supporting_pass(source,state,model,lambda _:None,api,q);self.assertEqual(model.call_count,1)
 
     def test_frozen_requirements_need_supported_links_and_cannot_expand(self):
         claims={'F1':{'restricted':False,'status':'actual','required':True},'F2':{'restricted':False,'status':'actual','required':False}}

@@ -47,7 +47,7 @@ def saved_resume_state(row,parent,source):
     state=copy.deepcopy(old)
     state['qualityResume']={'fromJobId':str(row['id']),'claims':{'inventory':copy.deepcopy(old['atomicClaims']),'check':copy.deepcopy(old['claimSourceCheck'])},'reusedCalls':len(old.get('calls',{}))}
     state['automaticQualityPolicy']='source-correction-v3'
-    for key in ('investorComplete','subscriptionIdentity','subscriptionLease','independentSupportingComplete','coverageContract','scopedClaimReview'):
+    for key in ('investorComplete','subscriptionIdentity','subscriptionLease','independentSupportingComplete','residualSupportingComplete'):
         state.pop(key,None)
     state['sections'].pop('investor_note',None)
     return state

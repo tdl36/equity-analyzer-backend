@@ -1,3 +1,17 @@
+## December 7 — bounded HUM residual continuation (T450)
+
+First preserved continuation83879209-31b7-5ad2-90bb-5368aeaceb46 reused14responses and
+made3subscription calls. Independent review retained18of21groups; all60Q&A preserved.
+Both frozen coverage gaps are now supported. F169still failed atomicity because repair
+added an unrelated earnings qualification. No Investor Note yet. No paid calls/prose edits.
+T450keeps coverageContract across preserved continuations, keys scoped repairs/checks by
+frozen inputs, instructs dimension-specific repair, and permits one bounded residual
+supporting pass with independent group checks. No open-ended retry loop. Good initial
+edits and receipts are reused; remaining source defects stay visible.2161backend tests,
+compile/build pass;312frontend passedT449. New preserved request and offline boundary
+proof are private under hum-independent-resume-20261207/final-request.json. Deploy then
+continue via Mac agent. Do not report successful writing until final checks complete.
+
 ## December 7 — T449 independent checks and fixed concise coverage
 
 New policy source-correction-v3 checks correction groups independently, grouping all

@@ -50,15 +50,16 @@ def prepare_claims(source,state,ask,save,api,c,q):
         checked=api.saved_call(state,'Investor note claim source check',c.CHECK+'\n'+q.RULES+'\nCLAIMS:\n'+json.dumps(claims)+'\nEVIDENCE:\n'+json.dumps(evidence),ask,save,14000)
     # Validate the baseline before freezing anything, including all prior decisions.
     _,_,blocked=c.adjudicate(checked,claims,evidence)
-    contract=freeze(claims,checked,digest(source))
-    if state.get('coverageContract',contract)!=contract:raise ValueError('Frozen note coverage changed.')
+    contract=copy.deepcopy(state.get('coverageContract') or freeze(claims,checked,digest(source)))
+    if contract['sourceHash']!=digest(source):raise ValueError('Frozen note source changed.')
     state['coverageContract']=contract;save(state)
     if not blocked:return claims,checked
     failed={d['id']:d for d in checked['decisions'] if claims[d['id']]['required'] and not claims[d['id']]['restricted'] and (d['verdict']!='supported' or not all(d['checks'].values()))}
     evidence_ids={x for k in failed for x in claims[k]['evidenceIds']}
     evidence_ids.update(x for r in contract['requirements'] for x in r['evidenceIds'])
     selected={k:v for k,v in evidence.items() if k in evidence_ids}
-    result=api.saved_call(state,'Scoped claim repairs v3',q.RULES+'\nRepair ONLY failed claims below and add ONLY claims needed for frozen requirements. Return {"updates":[complete original claim objects with the same IDs and flags],"additions":[complete new claim objects with unused IDs]}. No new coverage agenda, no rewriting unaffected claims. Original evidence governs. Preserve source uncertainty.\nFAILED:\n'+json.dumps({k:claims[k] for k in failed})+'\nFINDINGS:\n'+json.dumps(failed)+'\nFROZEN REQUIREMENTS:\n'+json.dumps(contract['requirements'])+'\nCLAIM SCHEMA:\n'+c.EXTRACT+'\nEXISTING IDS:\n'+json.dumps(list(claims))+'\nORIGINAL EVIDENCE:\n'+json.dumps(selected),ask,save,10000)
+    revision=digest({'claims':claims,'check':checked,'contract':contract})[:12]
+    result=api.saved_call(state,'Scoped claim repairs v3 '+revision,q.RULES+'\nRepair ONLY failed claims below and add ONLY claims needed for still-uncovered frozen requirements. Preserve unaffected fields; change rejected dimensions only. Do not append adjacent context or another claim to a qualification. Remove unrelated qualifications rather than rebundling them. Existing coverage candidates below may already fully cover requirements; do not duplicate them. Return {"updates":[complete original claim objects with the same IDs and flags],"additions":[complete new claim objects with unused IDs]}. No new coverage agenda, no rewriting unaffected claims. Original evidence governs. Preserve source uncertainty.\nFAILED:\n'+json.dumps({k:claims[k] for k in failed})+'\nFINDINGS:\n'+json.dumps(failed)+'\nFROZEN REQUIREMENTS:\n'+json.dumps(contract['requirements'])+'\nEXISTING COVERAGE CANDIDATES:\n'+json.dumps({k:v for k,v in claims.items() if set(v['evidenceIds']) & evidence_ids})+'\nCLAIM SCHEMA:\n'+c.EXTRACT+'\nEXISTING IDS:\n'+json.dumps(list(claims))+'\nORIGINAL EVIDENCE:\n'+json.dumps(selected),ask,save,10000)
     updates=result.get('updates');additions=result.get('additions')
     if not isinstance(updates,list) or not isinstance(additions,list):raise ValueError('Missing scoped repairs.')
     update_ids=[v.get('id') for v in updates];addition_ids=[v.get('id') for v in additions]
@@ -70,25 +71,27 @@ def prepare_claims(source,state,ask,save,api,c,q):
         if changed[k]['required']!=claims[k]['required'] or (claims[k]['restricted'] and not changed[k]['restricted']):raise ValueError('Claim protection weakened.')
     after={**copy.deepcopy(claims),**changed};c.inventory({'claims':list(after.values())},evidence)
     relevant={x for v in changed.values() for x in v['evidenceIds']}|evidence_ids
-    review=api.saved_call(state,'Scoped claim checks v3',c.CHECK+'\n'+q.RULES+'\nCheck only changed claims. Also return coverageChecks:[{id:R1,covered:true,claimIds:[F1]}] for EVERY frozen requirement. A covered requirement must be fully represented by supported claim text or qualification. No new required scope: put additional discoveries in advisoryFindings, not new requirements. Factual defects in changed claims still fail.\nCHANGED CLAIMS:\n'+json.dumps(changed)+'\nFROZEN REQUIREMENTS:\n'+json.dumps(contract['requirements'])+'\nORIGINAL EVIDENCE:\n'+json.dumps({k:v for k,v in evidence.items() if k in relevant}),ask,save,10000)
+    review=api.saved_call(state,'Scoped claim checks v3 '+revision,c.CHECK+'\n'+q.RULES+'\nCheck only changed claims. Also return coverageChecks:[{id:R1,covered:true,claimIds:[F1]}] for EVERY frozen requirement. A covered requirement must be fully represented by supported claim text or qualification. No new required scope: put additional discoveries in advisoryFindings, not new requirements. Factual defects in changed claims still fail.\nCHANGED CLAIMS:\n'+json.dumps(changed)+'\nFROZEN REQUIREMENTS:\n'+json.dumps(contract['requirements'])+'\nEXISTING COVERAGE CANDIDATES:\n'+json.dumps({k:v for k,v in claims.items() if set(v['evidenceIds']) & evidence_ids})+'\nORIGINAL EVIDENCE:\n'+json.dumps({k:v for k,v in evidence.items() if k in relevant}),ask,save,10000)
     merged=merge_check(after,checked,review,changed,contract)
     state['scopedClaimReview']={'beforeClaims':claims,'beforeCheck':checked,'changedIds':list(changed),'check':review,'advisoryFindings':review.get('advisoryFindings',[])}
     save(state);return after,merged
 
 
-def supporting(source,state,ask,save,api,q):
+def _supporting_pass(source,state,ask,save,api,q,residual=False):
     import consolidated_notes as c
     from meeting_revision import editorial_corrections
-    if state.get('independentSupportingComplete'):return
-    old=state.get('automaticSupportingReview') or {}
+    done='residualSupportingComplete' if residual else 'independentSupportingComplete'
+    report='residualSupportingReview' if residual else 'independentSupportingReview'
+    if state.get(done):return
+    old={} if residual else (state.get('automaticSupportingReview') or {})
     if not old and not state.get('supportingIssues') and not q.length_findings(state['sections']) and not c.editorial_issues(state['sections']):
-        state['independentSupportingComplete']=True;save(state);return
+        state[done]=True;save(state);return
     before=copy.deepcopy(old.get('beforeSections',state['sections']));entries=copy.deepcopy(old.get('beforeQaEntries',state.get('qaEntries',[])))
     base=copy.deepcopy(state);base['sections']=before;base['qaEntries']=entries
     targets=q.correction_targets(before,entries)
     patches=old.get('patches')
     if patches is None:
-        result=api.saved_call(state,'Propose independent corrections v3',q.RULES+'\nReturn {"patches":[{"targetId":"exact TARGETS ID","after":"complete replacement","reason":"defect fixed","sourceAnchor":"exact source substring"}]}. Fix listed defects only. Retain all material answer qualifications; do not invent questions or add discussion to the next answer.\nFINDINGS:\n'+json.dumps(state.get('supportingIssues',[])+q.length_findings(before))+'\nTARGETS:\n'+json.dumps(targets)+'\nSOURCE:\n'+source,ask,save,18000)
+        result=api.saved_call(state,('Residual correction proposals v3' if residual else 'Propose independent corrections v3'),q.RULES+'\nReturn {"patches":[{"targetId":"exact TARGETS ID","after":"complete replacement","reason":"defect fixed","sourceAnchor":"exact source substring"}]}. Fix listed defects only. Retain all material answer qualifications; do not invent questions or add discussion to the next answer.\nFINDINGS:\n'+json.dumps(state.get('supportingIssues',[])+q.length_findings(before))+'\nTARGETS:\n'+json.dumps(targets)+'\nSOURCE:\n'+source,ask,save,18000)
         patches=result.get('patches')
     if not isinstance(patches,list) or len(patches)>100:raise ValueError('Invalid correction proposals.')
     groups={};rejected=[]
@@ -112,7 +115,7 @@ def supporting(source,state,ask,save,api,q):
     for gid,items in groups.items():
         try:trial=copy.deepcopy(base);apply(trial,items);valid[gid]=items
         except ValueError as exc:rejected.append({'group':gid,'reason':str(exc)})
-    review=api.saved_call(state,'Independent correction checks v3',q.RULES+'\nReview EACH group independently. Return {"groups":[{"id":"group ID","sourceSupported":true,"coveragePreserved":true,"reason":"specific decision"}],"remainingIssues":["unfixed issue"]}. Approve only edits supported by source that preserve useful facts and qualifications. A defect in one group must not veto another. Each Q&A group includes linked answer variants; reject inconsistent edits together. Intentional removal of unsupported precision is not loss of supported content. An unrelated pre-existing defect belongs in remainingIssues, not a failed decision for a good patch. Every group needs exactly one decision.\nGROUPS:\n'+json.dumps(valid)+'\nBEFORE:\n'+json.dumps(before)+'\nSOURCE:\n'+source,ask,save,12000)
+    review=api.saved_call(state,('Residual correction checks v3' if residual else 'Independent correction checks v3'),q.RULES+'\nReview EACH group independently. Return {"groups":[{"id":"group ID","sourceSupported":true,"coveragePreserved":true,"reason":"specific decision"}],"remainingIssues":["unfixed issue"]}. Approve only edits supported by source that preserve useful facts and qualifications. A defect in one group must not veto another. Each Q&A group includes linked answer variants; reject inconsistent edits together. Intentional removal of unsupported precision is not loss of supported content. An unrelated pre-existing defect belongs in remainingIssues, not a failed decision for a good patch. Every group needs exactly one decision.\nGROUPS:\n'+json.dumps(valid)+'\nBEFORE:\n'+json.dumps(before)+'\nSOURCE:\n'+source,ask,save,12000)
     decisions=review.get('groups');ids=[d.get('id') for d in decisions] if isinstance(decisions,list) else []
     if len(ids)!=len(set(ids)) or set(ids)!=set(valid):raise ValueError('Every correction group needs one decision.')
     candidate=copy.deepcopy(base);accepted=[]
@@ -127,9 +130,9 @@ def supporting(source,state,ask,save,api,q):
     remaining=review.get('remainingIssues',[])
     if not isinstance(remaining,list) or any(not isinstance(x,str) for x in remaining):raise ValueError('Invalid remaining issues.')
     state['sections']=candidate['sections'];state['qaEntries']=candidate['qaEntries']
-    state['independentSupportingReview']={'groups':valid,'decisions':decisions,'acceptedGroups':accepted,'rejectedTargets':rejected,'remainingIssues':remaining,'beforeSections':before,'beforeQaEntries':entries}
+    state[report]={'groups':valid,'decisions':decisions,'acceptedGroups':accepted,'rejectedTargets':rejected,'remainingIssues':remaining,'beforeSections':before,'beforeQaEntries':entries}
     state['supportingIssues']=remaining+[d['reason'] for d in decisions if d['id'] not in accepted]+[r['reason'] for r in rejected]+q.length_findings(state['sections'])+c.editorial_issues(state['sections'])
-    state['independentSupportingComplete']=True;save(state)
+    state[done]=True;save(state)
 
 
 def note_selection(allowed,state,ask,save,api):
@@ -162,3 +165,9 @@ plan, not investor acceptance. Once frozen, later writing may not expand its req
     result={k:copy.deepcopy(v) for k,v in allowed.items() if k in chosen}
     for value in result.values():value['required']=True
     save(state);return result
+
+
+def supporting(source,state,ask,save,api,q):
+    _supporting_pass(source,state,ask,save,api,q)
+    # One bounded residual pass, never an open-ended reviewer loop.
+    _supporting_pass(source,state,ask,save,api,q,residual=True)
