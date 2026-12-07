@@ -299,6 +299,9 @@ def generate(source,state,ask,save,api):
     prompt = (quality.final_prompt(FINAL,assertions,selected,note,evidence) if automatic else
               FINAL+'\nASSERTIONS:\n'+json.dumps(assertions)+'\nALLOWED CLAIMS:\n'+json.dumps(selected)+'\nDELIVERED NOTE:\n'+note)
     final=copy.deepcopy(resumed_note['check']) if resumed_note else api.saved_call(state,'Investor note claim consistency check',prompt,ask,save,16000 if automatic else 14000)
+    if state.get('automaticQualityPolicy')=='source-correction-v3':
+        import sys
+        final,writing_issues=meeting_checks.reconcile_note_checks(assertions,final,writing_issues,writing_claims,evidence,state,ask,save,api,sys.modules[__name__])
     concerns=verify(final,assertions)
     first_person = context.get('sourceOnly') is True and re.search(r"\b(?:I|my|we|our)\b",note,re.I)
     findings=writing_issues+render_issues+concerns+(['Source-only note contains first-person language.'] if first_person else [])
@@ -312,6 +315,8 @@ def generate(source,state,ask,save,api):
             final=meeting_checks.incremental_note_check(before_assertions,before_check,assertions,note,selected,evidence,state,ask,save,api,sys.modules[__name__],quality)
         else:
             final=api.saved_call(state,'Automatic investor note source recheck',quality.final_prompt(FINAL,assertions,selected,note,evidence),ask,save,16000)
+        if state.get('automaticQualityPolicy')=='source-correction-v3':
+            final,writing_issues=meeting_checks.reconcile_note_checks(assertions,final,writing_issues,writing_claims,evidence,state,ask,save,api,sys.modules[__name__])
         concerns=verify(final,assertions)
     state.setdefault('sections',{})['investor_note']=note
     state['claimLedger']=ledger;state['noteAssertions']=assertions

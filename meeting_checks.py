@@ -210,3 +210,29 @@ def incremental_note_check(before,old_check,after,note,selected,evidence,state,a
     c.verify(merged,after)
     state['noteCheckReuse']={'checkedIds':sorted(changed_ids),'reusedIds':[a['id'] for a in after if a['id'] not in changed_ids]};save(state)
     return merged
+
+
+def reconcile_note_checks(assertions, checked, issues, claims, evidence, state, ask, save, api, c):
+    """Separate source fidelity from stale extracted-claim disagreements; retain audit."""
+    prior={r['id']:r for r in checked['checks']}
+    numeric={a['id']: next((x for x in issues if x.startswith(a['id']+': number not present')), None) for a in assertions}
+    targets=[a for a in assertions if numeric[a['id']] or not all(prior[a['id']][k] for k in ('meaningPreserved','qualificationsPreserved','attributionPreserved'))]
+    if not targets:return checked,issues
+    eids={e for a in targets for cid in a['claimIds'] for e in claims[cid]['evidenceIds']}
+    payload={'assertions':targets,'linkedClaims':{k:v for k,v in claims.items() if any(k in a['claimIds'] for a in targets)},'evidence':{e:evidence[e] for e in eids}}
+    prompt=c.FINAL+"\nOriginal evidence is authoritative. Evaluate whether the NOTE is correct against that evidence, not whether it repeats an error in an extracted claim. If the note corrects an extracted claim, assess the note as correct and explain the extraction discrepancy in reason. Do not introduce new coverage requirements or demand every adjacent fact. Material conditions on the assertion must remain. For numerical additions verify exact figure, referent, units, period and attribution against its linked original evidence; matching digits alone are insufficient. Preserve uncertainty when original attribution is unclear. No rewriting.\n"+json.dumps(payload)
+    result=api.saved_call(state,'Note source adjudication v1 '+digest(payload)[:12],prompt,ask,save,6000)
+    c.verify(result,targets)
+    changes={r['id']:r for r in result['checks']}
+    merged={'checks':[copy.deepcopy(changes.get(a['id'],prior[a['id']])) for a in assertions]}
+    clean=[];resolved=[]
+    for issue in issues:
+        match=next((a for a in targets if numeric[a['id']]==issue),None)
+        if match:
+            row=changes[match['id']]
+            source_numbers=c.numbers(' '.join(evidence[e]['text'] for cid in match['claimIds'] for e in claims[cid]['evidenceIds']))
+            if all(row[k] for k in ('meaningPreserved','qualificationsPreserved','attributionPreserved')) and c.numbers(match['text'])<=source_numbers:
+                resolved.append({'issue':issue,'reason':row['reason']});continue
+        clean.append(issue)
+    state['noteSourceAdjudication']={'beforeCheck':copy.deepcopy(checked),'check':result,'resolvedNumericLinks':resolved,'sourceTruthVerified':False};save(state)
+    return merged,clean

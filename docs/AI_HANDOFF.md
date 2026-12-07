@@ -1,3 +1,18 @@
+## December 7 — T452 source adjudication after targeted HUM corrections
+
+T451 deployed exactly at f17d1f25269fb39809cb52230b4a980876f48033. Two preserved
+continuations reused 26 then 28 responses and used two subscription calls each. Latest
+9760066a-2182-5f5b-81ae-b4b0cec6bdca saved a 1176-word Investor Note, all 60 Q&A and
+separate Assessment. Original versions are unchanged. Final checks exposed a validator
+conflict: correct source-based attribution failed because extracted F50 was wrong;
+source-supported 40% cost detail was absent from F53. T452 adds a separate source
+adjudication of flagged assertions, preserving prior judgments and extraction discrepancy
+in audit. Numeric reconciliation requires both a complete positive source judgment and
+exact digits in linked original evidence; it cannot clear unsupported figures. Scope
+cannot expand to unrelated adjacent facts. No prose editing, investor acceptance or paid
+API calls. Resume request prepared privately as adjudicated-request.json. Verify deployment
+and final saved model checks; do not claim full package editorial acceptance.
+
 ## December 7 — T451 targeted note correction, final HUM checkpoint
 
 HUM219ddd05-63ce-52f9-94f7-8181c569e33e now has an unedited1107-word Investor Note,

@@ -66,3 +66,24 @@ class IndependentChecksTests(unittest.TestCase):
         prior={'checks':[decision('B1:0',False),decision('B1:1',False)]};ask=Mock(return_value=json.dumps({'checks':[decision('B1:0',True)]}));state={'noteAllowedClaims':{'F1':{'evidenceIds':['S1']}}}
         result=m.incremental_note_check(before,prior,after,'Fixed Unchanged',{}, {'S1':{'text':'Evidence'}},state,ask,lambda _:None,api,c,q)
         self.assertEqual(len(c.verify(result,after)),1);self.assertEqual(state['noteCheckReuse']['reusedIds'],['B1:1'])
+
+class SourceAdjudicationTests(unittest.TestCase):
+    def test_source_supported_numeric_correction_keeps_extraction_disagreement_auditable(self):
+        import investor_note_claims as c
+        assertions=[{'id':'B1:0','text':'Cost was 40% higher.','claimIds':['F1']}]
+        claims={'F1':{'evidenceIds':['S1']}};evidence={'S1':{'text':'Cost was 40% higher.','origin':'meeting'}}
+        old={'checks':[{'id':'B1:0','meaningPreserved':False,'qualificationsPreserved':True,'attributionPreserved':True,'reason':'Extracted claim omitted figure'}]}
+        issue='B1:0: number not present in its linked claims: 40';state={}
+        answer={'checks':[dict(old['checks'][0],meaningPreserved=True,reason='Original supports exact cost comparison')]}
+        ask=Mock(return_value=json.dumps(answer))
+        checked,issues=m.reconcile_note_checks(assertions,old,[issue],claims,evidence,state,ask,lambda _:None,api,c)
+        self.assertEqual(issues,[]);self.assertTrue(checked['checks'][0]['meaningPreserved']);self.assertEqual(state['noteSourceAdjudication']['beforeCheck'],old)
+        self.assertFalse(state['noteSourceAdjudication']['sourceTruthVerified'])
+
+    def test_positive_model_judgment_cannot_clear_numeric_absent_from_original(self):
+        import investor_note_claims as c
+        a=[{'id':'B1:0','text':'Cost was 40% higher.','claimIds':['F1']}]
+        checked={'checks':[{'id':'B1:0','meaningPreserved':True,'qualificationsPreserved':True,'attributionPreserved':True,'reason':'Supported'}]}
+        issue='B1:0: number not present in its linked claims: 40'
+        _,issues=m.reconcile_note_checks(a,checked,[issue],{'F1':{'evidenceIds':['S1']}},{'S1':{'text':'Cost was higher.'}},{},Mock(return_value=json.dumps(checked)),lambda _:None,api,c)
+        self.assertEqual(issues,[issue])
