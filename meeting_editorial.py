@@ -27,6 +27,17 @@ def paragraphs(text):
     return {f'P{i+1}':v for i,v in enumerate(re.split(r'\n\s*\n',text.strip())) if v.strip()}
 
 
+def validate_review(review,blocks,keys):
+    rows=review.get('sections')
+    if not isinstance(rows,list) or len(rows)!=2 or {r.get('key') for r in rows}!=set(keys):raise ValueError('Both editorial sections require independent decisions.')
+    for row in rows:
+        k=row['key'];checks=row.get('coverageChecks')
+        fields=('meaningPreserved','materialDetailsPreserved','noNewClaims','editorialImproved')
+        if any(type(row.get(f)) is not bool for f in fields) or not isinstance(row.get('issues'),list) or any(not isinstance(x,str) for x in row['issues']):raise ValueError('Editorial decision incomplete.')
+        if not isinstance(checks,list) or len(checks)!=len(blocks[k]) or {x.get('beforeId') for x in checks}!=set(blocks[k]) or any(type(x.get('preserved')) is not bool or not isinstance(x.get('reason'),str) or not x['reason'].strip() for x in checks):raise ValueError('Every original paragraph needs an independent coverage judgment.')
+    return rows
+
+
 def generate(source,state,ask,save,api):
     if state.get('editorialPolicy')!=POLICY or state.get('editorialComplete'):return
     keys=('investor_note','meeting_notes')
@@ -56,7 +67,7 @@ BEFORE:\n'''+json.dumps(blocks),ask,save,12000)
         from investor_note_claims import numbers
         if numbers(text)-numbers(before[k]):issues.append(k+': editorial draft introduced a numerical token.')
         proposed[k]=text
-    review=api.saved_call(state,'Editorial preservation check '+fingerprint[:12],'''Independently assess each edited section. Do not rewrite or invent new coverage requirements.
+    review_prompt='''Independently assess each edited section. Do not rewrite or invent new coverage requirements.
 Return {"sections":[{"key":"investor_note","meaningPreserved":true,"materialDetailsPreserved":true,"noNewClaims":true,"editorialImproved":true,"coverageChecks":[{"beforeId":"P1","preserved":true,"reason":"specific comparison"}],"issues":[]}]} with both section keys and every original paragraph checked exactly once.
 Compare actual prose, not the editor's assurances or coverage explanations. Check numerical
 scope, attribution, timing, qualifications, uncertainty, disagreement, examples and meaningful
@@ -66,15 +77,31 @@ coverage is frozen to the original sections. Original evidence resolves whether 
 alters meaning. Flag new inaccuracies or newly lost qualifications; pre-existing issues do not
 become permission to add or fabricate facts. A section that loses substance must fail.
 Judge whether repetition and length materially improve while keeping the usable detail.
-'''+RULES+'\nBEFORE:\n'+json.dumps(blocks)+'\nPROPOSED:\n'+json.dumps(candidate)+'\nORIGINAL EVIDENCE:\n'+source,ask,save,10000)
-    rows=review.get('sections')
-    if not isinstance(rows,list) or len(rows)!=2 or {r.get('key') for r in rows}!=set(keys):raise ValueError('Both editorial sections require independent decisions.')
-    accepted=[]
+'''+RULES+'\nBEFORE:\n'+json.dumps(blocks)+'\nPROPOSED:\n'+json.dumps(candidate)+'\nORIGINAL EVIDENCE:\n'+source
+    review=api.saved_call(state,'Editorial preservation check '+fingerprint[:12],review_prompt,ask,save,10000)
+    rows=validate_review(review,blocks,keys)
+    targets={}
     for row in rows:
-        k=row['key'];checks=row.get('coverageChecks')
-        fields=('meaningPreserved','materialDetailsPreserved','noNewClaims','editorialImproved')
-        if any(type(row.get(f)) is not bool for f in fields) or not isinstance(row.get('issues'),list) or any(not isinstance(x,str) for x in row['issues']):raise ValueError('Editorial decision incomplete.')
-        if not isinstance(checks,list) or len(checks)!=len(blocks[k]) or {x.get('beforeId') for x in checks}!=set(blocks[k]) or any(type(x.get('preserved')) is not bool or not isinstance(x.get('reason'),str) or not x['reason'].strip() for x in checks):raise ValueError('Every original paragraph needs an independent coverage judgment.')
+        k=row['key'];bad={x['beforeId'] for x in row['coverageChecks'] if not x['preserved']}
+        ids={i for c in candidate['sections'][k]['coverage'] if c['beforeId'] in bad for i in c['afterIds']}
+        for para in candidate['sections'][k]['paragraphs']:
+            if para['id'] in ids or numbers(para['text'])-numbers(before[k]):targets[k+':'+para['id']]=para['text']
+    if targets:
+        repairs=api.saved_call(state,'Editorial targeted repair '+fingerprint[:12],RULES+'\nRepair ONLY these paragraph IDs; leave all other prose and all coverage links unchanged. Restore omitted material details and original strength/timing of claims. Keep existing cuts elsewhere. Use original numerical notation exactly, including abbreviated years. Do not resolve pre-existing source disputes by inventing attribution. Return {"edits":[{"id":"section:paragraph-id","text":"complete replacement paragraph"}]}, exactly one for every target.\nTARGETS:\n'+json.dumps(targets)+'\nBEFORE:\n'+json.dumps(blocks)+'\nCANDIDATE:\n'+json.dumps(candidate)+'\nFROZEN FINDINGS:\n'+json.dumps(review),ask,save,6500)
+        edits=repairs.get('edits')
+        if not isinstance(edits,list) or len(edits)!=len(targets) or any(not isinstance(x,dict) or x.get('id') not in targets or not isinstance(x.get('text'),str) or not x['text'].strip() for x in edits) or {x['id'] for x in edits}!=set(targets):raise ValueError('Targeted editorial repair must address exactly the flagged paragraphs.')
+        candidate=copy.deepcopy(candidate);lookup={x['id']:x['text'] for x in edits}
+        for k in keys:
+            for para in candidate['sections'][k]['paragraphs']:
+                para['text']=lookup.get(k+':'+para['id'],para['text'])
+            proposed[k]='\n\n'.join(p['text'] for p in candidate['sections'][k]['paragraphs'])
+        state['editorialRepair']={'targets':list(targets),'beforeReview':review,'edits':edits}
+        save(state)
+        review=api.saved_call(state,'Editorial repaired preservation check '+fingerprint[:12],review_prompt.split('\nPROPOSED:\n')[0]+'\nPROPOSED:\n'+json.dumps(candidate)+'\nORIGINAL EVIDENCE:\n'+source+'\nEarlier findings define the repair scope; do not expand coverage. Check the repaired text independently. Known source issues carried unchanged from the original are separate review warnings, not editorial regressions.\nEARLIER FINDINGS:\n'+json.dumps(review),ask,save,10000)
+        rows=validate_review(review,blocks,keys)
+        issues=[k+': editorial draft introduced a numerical token.' for k in keys if numbers(proposed[k])-numbers(before[k])]
+    accepted=[]
+    fields=('meaningPreserved','materialDetailsPreserved','noNewClaims','editorialImproved')
     for row in rows:
         k=row['key'];checks=row['coverageChecks']
         if all(row[f] for f in fields) and all(x['preserved'] for x in checks) and not any(i.startswith(k+':') for i in issues):

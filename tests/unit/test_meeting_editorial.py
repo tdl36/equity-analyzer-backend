@@ -29,7 +29,8 @@ class EditorialTests(unittest.TestCase):
 
     def test_positive_model_cannot_approve_new_number(self):
         state,candidate,review=self.fixture();candidate['sections']['investor_note']['paragraphs'][0]['text']='Growth will reach 50%.'
-        e.generate('source',state,Mock(side_effect=[json.dumps(candidate),json.dumps(review)]),lambda _:None,api)
+        repair={'edits':[{'id':'investor_note:N1','text':'Growth will reach 50%.'}]}
+        e.generate('source',state,Mock(side_effect=[json.dumps(x) for x in (candidate,review,repair,review)]),lambda _:None,api)
         self.assertNotIn('investor_note',state['editorialReview']['acceptedSections'])
 
     def test_missing_independent_coverage_does_not_replace_output(self):
@@ -49,3 +50,16 @@ class EditorialTests(unittest.TestCase):
         workflow.generate('source',resumed,ask,lambda _:None)
         self.assertEqual(ask.call_count,2);self.assertTrue(resumed['editorialComplete'])
         self.assertEqual(row['state'],state);self.assertEqual(resumed['qaEntries'],state['qaEntries'])
+
+    def test_bounded_repair_keeps_unflagged_section_and_checks_again(self):
+        state,candidate,review=self.fixture();failed=copy.deepcopy(review)
+        failed['sections'][0]['meaningPreserved']=False
+        failed['sections'][0]['coverageChecks'][0]['preserved']=False
+        repair={'edits':[{'id':'investor_note:N1','text':'Growth may reach 5%, conditional on funding holding.'}]}
+        ask=Mock(side_effect=[json.dumps(x) for x in (candidate,failed,repair,review)])
+        e.generate('source',state,ask,lambda _:None,api)
+        self.assertEqual(ask.call_count,4)
+        self.assertEqual(state['editorialReview']['acceptedSections'],['investor_note','meeting_notes'])
+        self.assertEqual(state['sections']['meeting_notes'],'Growth may reach 5% if funding holds.')
+        self.assertEqual(state['editorialRepair']['targets'],['investor_note:N1'])
+        e.generate('source',state,ask,lambda _:None,api);self.assertEqual(ask.call_count,4)

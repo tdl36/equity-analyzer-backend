@@ -1,3 +1,16 @@
+## December 7 — T454 bounded editorial repairs
+
+T453 HUM candidate improved length (Investor Note 964 vs 1176 words; Meeting Notes
+1619 vs 1920), but independent review found lost conditions and overstated headings.
+Both candidates were correctly withheld; prior outputs remain. No acceptance claim.
+T454 adds one bounded repair of paragraph IDs mapped to failed coverage checks or new
+numerical tokens, preserving every unflagged paragraph and coverage link. A separate
+review checks the repaired candidate; failure retains old text. No repeated full rewrite.
+Offline HUM replay reuses both recorded editorial calls and reaches only targeted repair.
+Resume request: ~/.codex/private/hum-editorial-20261207/repair-request.json. Deploy and
+run the saved-response continuation. Planned two additional subscription calls; no paid
+API calls. Q&A and separate Assessment remain outside editing scope.
+
 ## December 7 — T453 bounded editorial compression
 
 Adds meeting_editorial.py to the controlled workflow for new requests. It edits only
