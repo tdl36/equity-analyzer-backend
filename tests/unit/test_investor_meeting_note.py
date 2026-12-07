@@ -90,10 +90,13 @@ class NoteTests(unittest.TestCase):
   self.assertTrue(any('55 words' in x for x in issues))
   self.assertTrue(any('three short quotations' in x for x in issues))
  def test_bullet_markers_are_not_words_in_block_limit(self):
-  r=output();r['blocks'][-1]['text']='- '+' '.join(['word']*32)+'\n- '+' '.join(['word']*33)
+  r=output();r['blocks'][-1]['text']='- '+' '.join(['word']*40)+'\n- '+' '.join(['word']*40)
   note,_,issues=n.render_note(r,SOURCE,CONTEXT,concise=True)
-  self.assertNotIn('7: block exceeds 65 words.',issues)
+  self.assertNotIn('7: block exceeds 80 words.',issues)
   self.assertIn(r['blocks'][-1]['text'],note)
+  r['blocks'][-1]['text']+=' extra'
+  _,_,issues=n.render_note(r,SOURCE,CONTEXT,concise=True)
+  self.assertIn('7: block exceeds 80 words.',issues)
  def test_no_issue_audit_is_not_a_verified_defect(self):
   f={'kind':'unsupported','outputQuote':'Costs are falling','origin':'meeting','evidenceQuote':'savings will be reinvested','detail':'Minor style preference. No real issue here.'}
   valid,invalid=n.validate_audit({'findings':[f]},'Costs are falling.',SOURCE,CONTEXT)

@@ -1,3 +1,9 @@
+## December 7 — preserve conditional debate detail
+
+Investor Note debates allow up to 80 words instead of 65; the overall concise-note
+budget and source checks remain unchanged. This avoids dropping material conditions
+to satisfy an overly tight per-block limit. Boundary and bullet-count tests pass.
+
 ## December 7 — subscription agent connection and CP saved-response continuation
 
 Adds an explicit Generate a subscription draft action for saved meeting transcripts.

@@ -20,7 +20,7 @@ EDITORIAL_CONTRACT = '''Write 900–1,200 words, never more than 1,400 including
 Three things to know: headlines at most 16 words; bodies at most 55 words each.
 Conclusion: at most 100 words, put the investor's approved stance and estimates first.
 Details: 5–8 thematic blocks, 2–3 short bullets each; each body at most 100 words.
-Debates: 1–2 blocks, at most 65 words each. Do not repeat the opening in the details.
+Debates: 1–2 blocks, at most 80 words each. Do not repeat the opening in the details.
 No quotations in headings. At most THREE short direct quotations across the entire
 reader-facing note, at most 12 words each, only where the precise wording changes the
 investment interpretation. Paraphrase ordinary language and omit conversational filler.
@@ -324,7 +324,7 @@ def render_note(result, source, context, concise=False, strict_editorial=False, 
         if refs and kind=='meeting_evidence' and not any(r['origin']=='meeting' for r in refs):raise ValueError('Meeting claim lacks source evidence.')
         if kind=='new_interpretation':issues.append(ident+': new interpretation requires investor review.')
         if b['group']=='three_things' and b.get('signal') not in ('positive','mixed','negative'):raise ValueError('Ranked conclusions need a significance label.')
-        limit=({'three_things':55,'conclusion':100,'detail':100,'debates':65}[b['group']] if concise else 180)
+        limit=({'three_things':55,'conclusion':100,'detail':100,'debates':80}[b['group']] if concise else 180)
         if len(re.sub(r'(?m)^\s*[-*]\s+', '', text).split())>limit:issues.append(f'{ident}: block exceeds {limit} words.')
         if concise and b['group']=='three_things' and len(heading.split())>16:
             issues.append(ident+': opening headline exceeds 16 words.')
