@@ -30,7 +30,15 @@ def inventory(value, evidence):
             raise ValueError('Claim omitted a required dimension.')
         row=copy.deepcopy(raw);ident=row['id']
         if ident in result:raise ValueError('Duplicate claim ID.')
-        if row['status'] not in STATUSES or row['attribution'] not in ('management','investor','meeting_participant','third_party'):
+        # Process observations have no speaker. Keep them private, never relabel as management.
+        if row['attribution'] == 'source review': row['attribution'] = 'source_review'
+        if row['attribution'] == 'source_review' and not (
+            row['subject']=='private_review' and row['status']=='opinion'
+            and row.get('required') is False and row.get('restricted') is True
+            and row.get('conflictsWith')==[]):
+            raise ValueError('Source review observations must be private, nonmaterial process notes.')
+        if row['status'] not in STATUSES or row['attribution'] not in ('management','investor','meeting_participant','third_party','source_review'):
+
             raise ValueError('Invalid claim status or attribution.')
         if type(row.get('required')) is not bool or type(row.get('restricted')) is not bool:
             raise ValueError('Claim needs explicit materiality and disclosure status.')
@@ -299,13 +307,14 @@ EXTRACT='''Extract individual investment-relevant claims, including counterevide
 Return {"claims":[{"id":"F1","statement":"one proposition","subject":"one business/population",
 "metric":"one metric or qualitative subject","value":"literal value/range or not quantified","unit":"stated unit or unspecified",
 "period":"one stated period or unspecified","status":"actual|pilot|target|conditional|estimate|opinion|unclear",
-"attribution":"management|investor|meeting_participant|third_party","qualification":"all material conditions, offsets and nonanswers, or none",
+"attribution":"management|investor|meeting_participant|third_party|source_review","qualification":"all material conditions, offsets and nonanswers, or none",
 "required":true,"restricted":false,"evidenceIds":["S1"],"conflictsWith":[]}]}.
 Use at most 100 claims, enough to preserve the selected note's major investment drivers, risks and investor stance.
 A supported observation that an ask was not answered has status actual (the absence is observed); do not label that observation unclear merely because the requested number remains unknown. Keep unknown numerical claims unclear.
 One claim must NOT bundle different years, business scopes, metrics, speakers or actuals and forecasts. Split spending amount from spending mix.
 Split existing flows from newly starting flows and prospective projects; separate prior/current crop years. Keep pilot economics separate from realized earnings.
 A conditional return illustration remains conditional; do not derive savings or upgrade a target to actual. Calculated investor estimates are not quoted guidance.
+Use source_review only for private process observations, with subject private_review, status opinion, required false, restricted true and no conflicts. They never enter shareable prose.
 The attribution investor is RESERVED for owner-approved C1/C2/C3 context. Meeting questioners' premises,
 participant estimates and post-meeting discussion use meeting_participant, restricted=true. They are not
 approved owner views or management guidance, even if investment professionals said them. Management

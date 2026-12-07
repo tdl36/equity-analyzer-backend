@@ -72,7 +72,8 @@ def main():
         if not args.summary_id:p.error('prepare requires --summary-id')
         prepare(root,args.summary_id,args.title)
     elif args.action=='run':
-        local.run(root,args.max_calls);print((root/'status.json').read_text())
+        local.run(root,args.max_calls);status=json.loads((root/'status.json').read_text());print(json.dumps(status,indent=2))
+        if status['status']!='generated':raise SystemExit(2)
     elif args.action=='publish':publish(root)
     else:print((root/'status.json').read_text())
 

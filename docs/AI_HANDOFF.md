@@ -1,5 +1,40 @@
 # Charlie AI engineering handoff
 
+## December 7 — T439 subscription pilot result: source gate withheld CP note
+
+Fresh CP used 13 completed Codex subscription calls, zero paid model API calls,
+620,135 input tokens (121,984 cached) and 103,315 output tokens. These are subscription
+usage receipts, not dollar savings or unlimited capacity. All 18 Q&A exchanges have
+three saved views; Meeting Assessment remains separate. No output prose was manually
+edited. Source inventory, coverage, drafts and automatic checks ran end to end until
+the existing evidence gate correctly withheld the Investor Meeting Note.
+
+Supporting correction proposed 19 patches, but the independent coverage check found
+lost detail and withheld the patch set. Claim recheck still flags ambiguous paired
+monthly/quarterly readings, unsupported pilot labels for two AI uses, and three material
+omissions: receding truck supply from triangulated routes, multirail/three-country
+access at industrial sites, and the specific national-defense mobilization argument.
+Do not bypass these gates, label the package complete or switch production defaults.
+No review was imported; all originals and previously saved reviews remain untouched.
+The next generation-quality task is targeted correction and coverage preservation,
+using these saved receipts before any fresh full run. Do not loop or use paid fallback.
+
+Two compatibility issues were fixed using replay, without new calls for those stages:
+T438 keeps unsolicited packet views only in receipts. T439 recognizes source_review
+process observations only when private, nonmaterial, opinion, and nonconflicting;
+these can never reach the shareable writer. No management attribution is invented.
+The runner now reports withheld (exit code 2), not generated, for a blocked Investor
+Note; publication refuses incomplete packages. Private journal includes explicit
+implementation migrations and pre-migration snapshots; generated output is unedited.
+
+Validation: 2,131 backend tests plus an additional withheld-status regression, focused
+subscription/claim tests, compile and frontend build pass (312 frontend checks passed
+for this work). T438 exact backend 42995084cfb275b41013590942d0961faf8839bb and hosted
+assets verified. T439 deployment verification follows. Automatic audio generation
+still uses existing production providers; this release provides the local pilot route,
+not an automatic production cutover. Existing Mac-agent queue integration and fresh
+quality parity remain outstanding. See docs/subscription-meeting-pilot.md.
+
 ## December 7 — T438 packet compatibility and CP pilot continuation
 
 The fresh subscription pilot returned the requested Quick Take plus unsolicited

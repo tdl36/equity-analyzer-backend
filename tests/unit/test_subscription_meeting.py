@@ -67,3 +67,12 @@ class SubscriptionTests(unittest.TestCase):
   adapter=s.CodexSubscription(self.root,self.state,lambda _:None,process=Mock())
   with self.assertRaisesRegex(ValueError,'changed'):adapter.reconcile()
   self.assertEqual(self.state['calls']['one']['status'],'submitted')
+
+ def test_withheld_note_is_not_reported_as_generated_or_publishable(self):
+  s.save_json(self.root/'input.json',{'parentSummaryId':'a','source':'original'})
+  def withheld(source,state,ask,save):
+   state.update(investorComplete=True,reviewStatus='needs_review',progress='Note withheld')
+   save(state)
+  with patch('controlled_meeting.generate',side_effect=withheld):s.run(self.root)
+  self.assertEqual(json.loads((self.root/'status.json').read_text())['status'],'withheld')
+  with self.assertRaisesRegex(ValueError,'withheld'):s.package(self.root)

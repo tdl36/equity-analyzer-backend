@@ -162,7 +162,7 @@ def run(workspace, max_calls=20):
                        'reason':str(exc),'paidApiCalls':0})
             raise
         receipts=[json.loads(p.read_text()) for p in (root/'calls').glob('*/receipt.json')]
-        save_json(root/'status.json',{'status':'generated','reviewStatus':state.get('reviewStatus'),
+        save_json(root/'status.json',{'status':'generated' if state.get('sections',{}).get('investor_note') else 'withheld','reviewStatus':state.get('reviewStatus'),
                   'step':state.get('progress'),'receivedSteps':len(receipts),'paidApiCalls':0,
                   'subscriptionUsage':{k:sum(r.get('usage',{}).get(k,0) for r in receipts)
                                        for k in ('input_tokens','cached_input_tokens','output_tokens')}})

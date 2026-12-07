@@ -65,6 +65,15 @@ class ControlledClaimsTests(unittest.TestCase):
   inv=c.inventory(v,EVIDENCE);allowed,issues,blocked=c.adjudicate(decisions(),inv,EVIDENCE)
   self.assertNotIn('F2',allowed);self.assertFalse(blocked)
   with self.assertRaises(ValueError):c.bind_blocks(draft(),allowed,EVIDENCE)
+ def test_source_review_observation_never_reaches_writer(self):
+  v=claims();v['claims'][1].update(attribution='source review',subject='private_review',status='opinion',required=False,restricted=True)
+  original=copy.deepcopy(v);inv=c.inventory(v,EVIDENCE)
+  self.assertEqual(v,original);self.assertEqual(inv['F2']['attribution'],'source_review')
+  allowed,_,blocked=c.adjudicate(decisions(),inv,EVIDENCE)
+  self.assertNotIn('F2',allowed);self.assertFalse(blocked)
+  for field,value in [('restricted',False),('required',True),('subject','company'),('status','actual'),('conflictsWith',['F1'])]:
+   changed=copy.deepcopy(v);changed['claims'][1][field]=value
+   with self.assertRaisesRegex(ValueError,'private'):c.inventory(changed,EVIDENCE)
  def test_unresolved_conflict_cannot_be_silently_passed(self):
   v=claims();v['claims'][0]['conflictsWith']=['F2']
   allowed,issues,blocked=c.adjudicate(decisions(),c.inventory(v,EVIDENCE),EVIDENCE)
