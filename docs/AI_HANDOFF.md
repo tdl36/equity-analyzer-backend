@@ -1,3 +1,24 @@
+## December 7 — fresh HUM Mac-agent test completed, quality not accepted
+
+Job e3cf4959-aa29-5e1f-a34e-9aa90e44c6c5 finished needs_review through the existing Mac
+agent. Fresh summary 802305fd-dbb9-5cd5-8b12-3d41c1254dc9 has 50 extracted exchanges in
+all three Q&A views plus separate Meeting Assessment. All 15 submitted subscription
+calls received; no paid API calls, seeded prior responses, manual prose edits or approval.
+Investor Note was withheld after the bounded correction/recheck: bundled claims and
+material coverage omissions remain. Do not weaken the gate or report a completed note.
+Edited reference and earlier manual experiment were reread unchanged. Source hash is
+unchanged. Supporting comparison shows Quick Take comparable, but Meeting Notes 2768
+vs1167 words, Follow-ups1703vs151, Assessment1098vs416. Specific regressions include Q25
+questioner-premise promotion, Q49 invented referent and Q32 narrowed M&A scope. 50 vs44
+entries reflects grouping, not proof of completeness; concise/working Q02 omit a detail
+retained in detailed Q&A. Supporting automatic corrections were withheld by preservation
+checks. Full private comparison: ~/.codex/private/hum-mac-agent-fresh-20261207/HUM-comparison.html.
+Next: question-level source correction without losing exchanges; qualification preservation
+across concise views; split bundled claims and check material coverage before writing;
+shorten supporting views. Keep legacy and edited outputs. Do not rerun paid models.
+T446 runtime/schema fixes passed 2150 backend tests,312 frontend tests and build.
+Deployment verification follows separately; no generation-default or watcher cutover.
+
 ## December 7 — HUM secondhand-attribution validation fix (T446)
 
 Fourteen fresh subscription responses replay without another model call after preserving
