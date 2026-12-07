@@ -140,3 +140,28 @@ class ControlledClaimsTests(unittest.TestCase):
   with self.assertRaises(ValueError):c.reusable_claim_calls(state,SOURCE+' changed',CONTEXT,api)
   state['calls']['Investor note claim source check']['status']='submitted'
   with self.assertRaises(ValueError):c.reusable_claim_calls(state,SOURCE,CONTEXT,api)
+
+class AtomicSplitCapacityTests(unittest.TestCase):
+    def test_bounded_split_inventory_preserves_all_children(self):
+        base=claims()['claims'][0]
+        import copy
+        from investor_note_claims import inventory, MAX_CLAIMS
+        evidence={ident:{'text':'Original source evidence','origin':'meeting'} for ident in base['evidenceIds']}
+        rows=[]
+        for i in range(MAX_CLAIMS):
+            row=copy.deepcopy(base);row['id']='F'+str(i);row['conflictsWith']=[];row['attribution']='management';rows.append(row)
+        self.assertEqual(len(inventory({'claims':rows},evidence)),MAX_CLAIMS)
+        rows.append(dict(rows[0],id='overflow'))
+        with self.assertRaises(ValueError):inventory({'claims':rows},evidence)
+
+    def test_unclear_private_diagnostics_never_enter_allowed_claims(self):
+        import copy
+        from investor_note_claims import inventory, adjudicate, DIMENSIONS
+        row=copy.deepcopy(claims()['claims'][0]);row.update(subject='private_review',status='unclear',attribution='source_review',required=False,restricted=True,conflictsWith=[])
+        evidence={ident:{'text':'Original source evidence','origin':'meeting'} for ident in row['evidenceIds']}
+        rows=inventory({'claims':[row]},evidence)
+        check={'decisions':[{'id':row['id'],'verdict':'supported','checks':{k:True for k in DIMENSIONS},'reason':'Private ambiguity','evidenceIds':row['evidenceIds']}],'omissions':[]}
+        allowed,issues,blocked=adjudicate(check,rows,evidence)
+        self.assertEqual(allowed,{})
+        for change in ({'required':True},{'restricted':False},{'status':'actual'}):
+            with self.assertRaises(ValueError):inventory({'claims':[dict(row,**change)]},evidence)

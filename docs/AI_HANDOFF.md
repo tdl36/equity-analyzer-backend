@@ -1,3 +1,20 @@
+## December 7 — HUM v2 bounded split recovery, T448 pending release
+
+Fresh request a7acce5e-4fa2-4136-96dc-4e950f581775 created job
+4a3954ab-1e30-56e3-aa0a-b81b24be8b6b and review c2eb0786-1ce8-5afd-9689-2d7f65fff4d1
+through the existing Mac agent after T447 exact-revision deployment. No prior responses
+seeded. 60 extracted Q&A entries in all three views; Assessment469words and Followups246
+vs1098/1703 previously. Targeted Q02/Q28/Q35/Q60 meanings improved, but the supporting
+correction batch failed its preservation recheck and was withheld. Do not claim quality pass.
+Atomic splitting expanded100claims to175; the120limit rejected the complete saved result.
+T448 permits up to240 atomic claims (bounded, no truncation), and private nonrequired,
+restricted source_review observations may remain unclear as well as opinion. Neither
+form can enter allowed writing. All13saved responses replayed without a model call; hashes
+frozen privately. Explicit safe agent resume now checks corrected claims. No prose edits,
+paid APIs, automatic retries or investor acceptance.2157backend tests and build pass;
+312frontend tests passed for T447. Hold T448 push/deploy until generation terminates.
+Private artifacts: ~/.codex/private/hum-mac-agent-quality-v2-20261207.
+
 ## December 7 — T447 automatic meeting quality fixes
 
 New controlled jobs use source-correction-v2. Question corrections now have frozen

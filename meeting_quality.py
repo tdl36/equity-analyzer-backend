@@ -83,7 +83,7 @@ def wording_findings(text):
 def fix_claims(raw, checked, evidence, state, ask, save, api, claims_api):
     """One targeted inventory correction, followed by a new full source check."""
     prompt = (RULES + '\nCorrect the inventory defects listed by the source check. Return the complete '
-              'inventory in the original claims schema. Retain every existing ID, required flag '
+              'inventory in the original claims schema, at most 240 claims after atomic splits. Retain every existing ID, required flag '
               'and restricted protection; do not delete claims. Add missing material claims with new IDs. '
               'Split every bundled claim: retain its existing ID for ONE supported original proposition and add new IDs for the other propositions. Preserve required/restricted protection for each material child; never combine distinct observations into a causal mechanism merely because they were adjacent. Work through every omission individually, including risks, alternate-year outcomes and capital constraints. Do not count a generic related claim as covering a distinct missing proposition. Resolve only what the evidence supports; retain uncertainty rather than guessing. '
               'For ambiguous required numbers, preserve the same required ID as the supported qualitative '

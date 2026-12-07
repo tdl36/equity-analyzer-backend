@@ -11,6 +11,7 @@ from thesis_imports import digest
 
 DIMENSIONS=('atomicity','period','scope','status','attribution','qualifications','evidence')
 FIELDS=('id','statement','subject','metric','value','unit','period','status','attribution','qualification')
+MAX_CLAIMS=240  # Original 100 plus bounded atomic splits and omission repair.
 STATUSES={'actual','pilot','target','conditional','estimate','opinion','unclear'}
 
 
@@ -22,8 +23,8 @@ def refs(value, index):
 
 def inventory(value, evidence):
     rows=value.get('claims')
-    if not isinstance(rows,list) or not rows or len(rows)>120:
-        raise ValueError('Expected 1–120 individual source claims.')
+    if not isinstance(rows,list) or not rows or len(rows)>MAX_CLAIMS:
+        raise ValueError(f'Expected 1–{MAX_CLAIMS} individual source claims.')
     result={}
     for raw in rows:
         if not isinstance(raw,dict) or any(not isinstance(raw.get(k),str) or not raw[k].strip() for k in FIELDS):
@@ -45,7 +46,7 @@ def inventory(value, evidence):
                 row['attribution'] = 'management'
 
         if row['attribution'] == 'source_review' and not (
-            row['subject']=='private_review' and row['status']=='opinion'
+            row['subject']=='private_review' and row['status'] in ('opinion','unclear')
             and row.get('required') is False and row.get('restricted') is True
             and row.get('conflictsWith')==[]):
             raise ValueError('Source review observations must be private, nonmaterial process notes.')
@@ -326,7 +327,7 @@ A supported observation that an ask was not answered has status actual (the abse
 One claim must NOT bundle different years, business scopes, metrics, speakers or actuals and forecasts. Split spending amount from spending mix. Split independent qualitative observations too: adjacent remarks do not establish a causal link. Preserve each distinct year-specific downside and any capital/risk constraint; do not substitute a related but narrower point. Before returning, independently list the major drivers, downside cases and qualifications, then check each is actually represented.
 Split existing flows from newly starting flows and prospective projects; separate prior/current crop years. Keep pilot economics separate from realized earnings.
 A conditional return illustration remains conditional; do not derive savings or upgrade a target to actual. Calculated investor estimates are not quoted guidance.
-Use source_review only for private process observations, with subject private_review, status opinion, required false, restricted true and no conflicts. They never enter shareable prose.
+Use source_review only for private process observations, with subject private_review, status opinion or unclear, required false, restricted true and no conflicts. They never enter shareable prose.
 The attribution investor is RESERVED for owner-approved C1/C2/C3 context. Meeting questioners' premises,
 participant estimates and post-meeting discussion use meeting_participant, restricted=true. They are not
 approved owner views or management guidance, even if investment professionals said them. Management
