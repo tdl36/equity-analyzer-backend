@@ -121,6 +121,9 @@ def final_prompt(base, assertions, selected, note, evidence):
 
 
 def fix_note(written, selected, evidence, findings, state, ask, save, api, claims_api):
+    if state.get('automaticQualityPolicy')=='source-correction-v3':
+        import meeting_checks
+        return meeting_checks.targeted_note_fix(written,selected,evidence,findings,state,ask,save,api,__import__(__name__))
     return api.saved_call(state, 'Automatic investor note correction',
                          RULES+'\n'+claims_api.WRITE+'\n'+api.EDITORIAL_CONTRACT+
                          '\nCorrect the listed defects in this draft. Return the complete blocks schema. '

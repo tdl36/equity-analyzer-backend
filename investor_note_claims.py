@@ -279,7 +279,9 @@ def generate(source,state,ask,save,api):
     selected=copy.deepcopy(writing_claims)
     for claim in selected.values():claim.pop('evidenceIds');claim.pop('conflictsWith')
     policy = ('SOURCE-ONLY MODE: No investor views or estimates were supplied. Write an impersonal synthesis of the meeting evidence. Do not claim personal attendance, my/our investment stance, a change to an approved thesis, valuation or estimates. The conclusion is a source-based synthesis, not a recommendation. This overrides any instruction to lead with investor stance.\n' if context.get('sourceOnly') is True else '')
-    written=api.saved_call(state,'Investor note claim-linked writing',policy+WRITE+safeguards+'\n'+api.EDITORIAL_CONTRACT.split('Private references')[0]+'\n'+api.BENCHMARK+'\nALLOWED CLAIMS ONLY:\n'+json.dumps(selected),ask,save,14000)
+    resumed_note=state.get('qualityResume',{}).get('note')
+    if resumed_note and resumed_note['allowedClaimsHash']!=digest(writing_claims):raise ValueError('Saved note claim selection changed.')
+    written=copy.deepcopy(resumed_note['draft']) if resumed_note else api.saved_call(state,'Investor note claim-linked writing',policy+WRITE+safeguards+'\n'+api.EDITORIAL_CONTRACT.split('Private references')[0]+'\n'+api.BENCHMARK+'\nALLOWED CLAIMS ONLY:\n'+json.dumps(selected),ask,save,14000)
     def inspect(draft):
         result,assertions,writing_issues,missing=bind_blocks(draft,writing_claims,evidence)
         note,ledger,render_issues=api.render_note(result,source,context,concise=True,strict_editorial=True)
@@ -296,7 +298,7 @@ def generate(source,state,ask,save,api):
     state['issues']=issues+writing_issues+render_issues;save(state)
     prompt = (quality.final_prompt(FINAL,assertions,selected,note,evidence) if automatic else
               FINAL+'\nASSERTIONS:\n'+json.dumps(assertions)+'\nALLOWED CLAIMS:\n'+json.dumps(selected)+'\nDELIVERED NOTE:\n'+note)
-    final=api.saved_call(state,'Investor note claim consistency check',prompt,ask,save,16000 if automatic else 14000)
+    final=copy.deepcopy(resumed_note['check']) if resumed_note else api.saved_call(state,'Investor note claim consistency check',prompt,ask,save,16000 if automatic else 14000)
     concerns=verify(final,assertions)
     first_person = context.get('sourceOnly') is True and re.search(r"\b(?:I|my|we|our)\b",note,re.I)
     findings=writing_issues+render_issues+concerns+(['Source-only note contains first-person language.'] if first_person else [])
@@ -304,9 +306,12 @@ def generate(source,state,ask,save,api):
         import sys
         repaired=quality.fix_note(written,selected,evidence,findings,state,ask,save,api,sys.modules[__name__])
         state['automaticNoteCorrection']={'beforeDraft':copy.deepcopy(written),'beforeCheck':copy.deepcopy(final),'findings':findings}
+        before_assertions=copy.deepcopy(assertions);before_check=copy.deepcopy(final)
         note,ledger,assertions,writing_issues,missing,render_issues=inspect(repaired)
-        final=api.saved_call(state,'Automatic investor note source recheck',
-                            quality.final_prompt(FINAL,assertions,selected,note,evidence),ask,save,16000)
+        if state.get('automaticQualityPolicy')=='source-correction-v3':
+            final=meeting_checks.incremental_note_check(before_assertions,before_check,assertions,note,selected,evidence,state,ask,save,api,sys.modules[__name__],quality)
+        else:
+            final=api.saved_call(state,'Automatic investor note source recheck',quality.final_prompt(FINAL,assertions,selected,note,evidence),ask,save,16000)
         concerns=verify(final,assertions)
     state.setdefault('sections',{})['investor_note']=note
     state['claimLedger']=ledger;state['noteAssertions']=assertions

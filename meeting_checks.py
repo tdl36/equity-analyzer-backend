@@ -171,3 +171,42 @@ def supporting(source,state,ask,save,api,q):
     _supporting_pass(source,state,ask,save,api,q)
     # One bounded residual pass, never an open-ended reviewer loop.
     _supporting_pass(source,state,ask,save,api,q,residual=True)
+
+
+def targeted_note_fix(written,selected,evidence,findings,state,ask,save,api,q):
+    targets={}
+    for block in written['blocks']:
+        ident=block['id']
+        for key,text in [(ident+':heading',block['heading'])]+[(ident+':'+str(i),r['text']) for i,r in enumerate(block['sentences'])]:
+            if any(f.startswith(key+':') for f in findings):targets[key]=text
+    if not targets:return copy.deepcopy(written)
+    relevant=set()
+    for block in written['blocks']:
+        if any(k.startswith(block['id']+':') for k in targets):
+            for row in block['sentences']:
+                for cid in row['claimIds']:relevant.update(state['noteAllowedClaims'][cid]['evidenceIds'])
+    revision=digest({'draft':written,'findings':findings})[:12]
+    result=api.saved_call(state,'Targeted note edits v3 '+revision,q.RULES+'\nReturn {"edits":[{"id":"exact target assertion ID","text":"corrected full text"}]}. Return exactly one edit for every listed target and edit ONLY those targets. Preserve all original linked propositions, figures and qualifications. Fix the specific source defects without rewriting other text or introducing new facts. Original evidence overrides imprecise wording in extracted claims. No new claims or themes. Headings must retain planned/expected timing.\nTARGETS:\n'+json.dumps(targets)+'\nFINDINGS:\n'+json.dumps(findings)+'\nDRAFT:\n'+json.dumps(written)+'\nORIGINAL EVIDENCE:\n'+json.dumps({k:v for k,v in evidence.items() if k in relevant}),ask,save,6000)
+    edits=result.get('edits')
+    if not isinstance(edits,list) or any(not isinstance(v,dict) or v.get('id') not in targets or not isinstance(v.get('text'),str) or not v['text'].strip() for v in edits):raise ValueError('Invalid targeted note edit.')
+    if len({v['id'] for v in edits})!=len(edits) or {v['id'] for v in edits}!=set(targets):raise ValueError('Every targeted assertion needs exactly one edit.')
+    updated=copy.deepcopy(written);lookup={v['id']:v['text'] for v in edits}
+    for b in updated['blocks']:
+        b['heading']=lookup.get(b['id']+':heading',b['heading'])
+        for i,row in enumerate(b['sentences']):row['text']=lookup.get(b['id']+':'+str(i),row['text'])
+    state['targetedNoteEdits']={'inputHash':digest(written),'edits':edits,'result':copy.deepcopy(updated)}
+    save(state);return updated
+
+
+def incremental_note_check(before,old_check,after,note,selected,evidence,state,ask,save,api,c,q):
+    old={a['id']:a for a in before};prior={d['id']:d for d in old_check['checks']}
+    changed=[a for a in after if old.get(a['id'])!=a or a['id'] not in prior]
+    if not changed:return copy.deepcopy(old_check)
+    relevant={eid for a in changed for cid in a['claimIds'] for eid in state['noteAllowedClaims'][cid]['evidenceIds']}
+    result=api.saved_call(state,'Changed note source check v3 '+digest(changed)[:12],q.final_prompt(c.FINAL,changed,selected,note,{k:v for k,v in evidence.items() if k in relevant})+'\nCheck ONLY the supplied changed assertion IDs. Do not issue judgments for other text. Unchanged assertion decisions are preserved separately.',ask,save,8000)
+    c.verify(result,changed)
+    changed_ids={a['id'] for a in changed}
+    merged={'checks':copy.deepcopy(result['checks'])+[copy.deepcopy(prior[a['id']]) for a in after if a['id'] not in changed_ids]}
+    c.verify(merged,after)
+    state['noteCheckReuse']={'checkedIds':sorted(changed_ids),'reusedIds':[a['id'] for a in after if a['id'] not in changed_ids]};save(state)
+    return merged

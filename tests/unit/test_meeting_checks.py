@@ -50,3 +50,19 @@ class IndependentChecksTests(unittest.TestCase):
         m.note_selection(allowed,state,ask,lambda _:None,api);self.assertEqual(ask.call_count,1)
         other={'scopedClaimReview':{'check':{'coverageChecks':[{'covered':True,'claimIds':['F59']}]}}}
         with self.assertRaises(ValueError):m.note_selection(allowed,other,Mock(return_value=json.dumps(plan)),lambda _:None,api)
+
+    def test_targeted_note_edits_leave_unflagged_words_and_links_unchanged(self):
+        written={'blocks':[{'id':'B1','heading':'Safe heading','headingClaimIds':['F1'],'sentences':[{'text':'Flagged text','claimIds':['F1']},{'text':'Untouched text','claimIds':['F1']}]}]}
+        state={'noteAllowedClaims':{'F1':{'evidenceIds':['S1']}}};ask=Mock(return_value=json.dumps({'edits':[{'id':'B1:0','text':'Corrected text'}]}));old=copy.deepcopy(written)
+        revised=m.targeted_note_fix(written,{}, {'S1':{'text':'Source'}},['B1:0: actual defect'],state,ask,lambda _:None,api,q)
+        self.assertEqual(written,old);self.assertEqual(revised['blocks'][0]['sentences'][1],old['blocks'][0]['sentences'][1]);self.assertEqual(revised['blocks'][0]['heading'],'Safe heading');self.assertEqual(revised['blocks'][0]['sentences'][0]['claimIds'],['F1'])
+        bad=Mock(return_value=json.dumps({'edits':[{'id':'B1:1','text':'Unauthorized rewrite'}]}))
+        with self.assertRaises(ValueError):m.targeted_note_fix(written,{}, {'S1':{'text':'Source'}},['B1:0: actual defect'],{'noteAllowedClaims':state['noteAllowedClaims']},bad,lambda _:None,api,q)
+
+    def test_only_changed_assertions_are_rechecked_and_prior_false_stays_false(self):
+        import investor_note_claims as c
+        before=[{'id':'B1:0','text':'Old','claimIds':['F1']},{'id':'B1:1','text':'Unchanged','claimIds':['F1']}];after=copy.deepcopy(before);after[0]['text']='Fixed'
+        def decision(i,ok):return {'id':i,'meaningPreserved':ok,'qualificationsPreserved':True,'attributionPreserved':True,'reason':'Source judgment'}
+        prior={'checks':[decision('B1:0',False),decision('B1:1',False)]};ask=Mock(return_value=json.dumps({'checks':[decision('B1:0',True)]}));state={'noteAllowedClaims':{'F1':{'evidenceIds':['S1']}}}
+        result=m.incremental_note_check(before,prior,after,'Fixed Unchanged',{}, {'S1':{'text':'Evidence'}},state,ask,lambda _:None,api,c,q)
+        self.assertEqual(len(c.verify(result,after)),1);self.assertEqual(state['noteCheckReuse']['reusedIds'],['B1:1'])

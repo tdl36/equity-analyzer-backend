@@ -46,8 +46,16 @@ def saved_resume_state(row,parent,source):
         raise ValueError('Saved responses are incomplete or uncertain.')
     state=copy.deepcopy(old)
     state['qualityResume']={'fromJobId':str(row['id']),'claims':{'inventory':copy.deepcopy(old['atomicClaims']),'check':copy.deepcopy(old['claimSourceCheck'])},'reusedCalls':len(old.get('calls',{}))}
+    if old.get('sections',{}).get('investor_note') and old.get('claimConsistencyCheck') and old.get('noteAllowedClaims'):
+        from thesis_imports import digest
+        draft=(old.get('targetedNoteEdits') or {}).get('result')
+        if not draft:
+            stage='Automatic investor note correction' if old.get('automaticNoteCorrection') else 'Investor note claim-linked writing'
+            draft=old.get('calls',{}).get(stage,{}).get('result')
+        if not draft:raise ValueError('Saved note draft is missing.')
+        state['qualityResume']['note']={'draft':copy.deepcopy(draft),'check':copy.deepcopy(old['claimConsistencyCheck']),'allowedClaimsHash':digest(old['noteAllowedClaims'])}
     state['automaticQualityPolicy']='source-correction-v3'
-    for key in ('investorComplete','subscriptionIdentity','subscriptionLease','independentSupportingComplete','residualSupportingComplete'):
+    for key in ('investorComplete','subscriptionIdentity','subscriptionLease'):
         state.pop(key,None)
     state['sections'].pop('investor_note',None)
     return state

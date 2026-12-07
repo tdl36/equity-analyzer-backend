@@ -1,3 +1,19 @@
+## December 7 — T451 targeted note correction, final HUM checkpoint
+
+HUM219ddd05-63ce-52f9-94f7-8181c569e33e now has an unedited1107-word Investor Note,
+all60Q&A and separate Assessment. Source scope passed; frozen note plan selected45claims
+across9themes instead of122mandatory record claims. Automatic whole-note rewriting
+introduced new wording issues; final review flagged7assertions plus a block length advisory.
+T451replaces v3whole-note correction with assertion-targeted edits preserving every
+unflagged word and claim link, then checks only changed assertions and reuses exact
+unchanged decisions (including false ones). Existing complete drafts/checks can seed a
+preserved continuation with matching source/claim selection. No full-note rewrite needed.
+2163backend tests, compile/build pass;312frontend passedT449. Offline HUM replay reaches
+Targeted note edits directly, reusing26received responses. Request saved privately at
+hum-independent-resume-20261207/targeted-request.json. Deploy then let Mac agent perform
+targeted edit/check. Do not report clean factual review until those results are inspected.
+Allprior versions preserved; no paid API calls or manual prose edits.
+
 ## December 7 — bounded HUM residual continuation (T450)
 
 First preserved continuation83879209-31b7-5ad2-90bb-5368aeaceb46 reused14responses and
