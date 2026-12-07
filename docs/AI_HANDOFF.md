@@ -1,3 +1,25 @@
+## December 7 — HUM saved and verified after source adjudication
+
+Production T452 is verified at a79ccc7 (backend revision and hosted asset equality).
+2,165 safe backend tests, 312 frontend tests, compile and build passed. HUM job
+ab508a10-ad3e-5fb1-bc55-4e32ce344bac / review summary
+b208bdfe-cfe1-568c-a3f2-7e9c3c48d087 is terminal and saved in production.
+The unedited 1,176-word Investor Note passes required coverage, numeric links, model
+source/consistency and public-language checks. This is NOT investor acceptance or a
+claim of independently proven truth. All 60 Q&A retain concise/detailed/working answers;
+separate Meeting Assessment is preserved. Remote output equals local saved state.
+Adjudication did not change note prose, Q&A or Assessment. Prior benchmark and run
+states were verified unchanged. Final continuation reused 30 saved responses and made
+2 subscription-only calls with no API fallback; no paid API calls or manual prose edits.
+Private comparison/proofs: ~/.codex/private/hum-independent-resume-20261207/.
+
+Remaining: note has a long opening headline and two >100-word blocks; supporting notes
+remain verbose and have unresolved source/attribution warnings. Do not retire legacy or
+claim benchmark-level editorial quality. Avoid more full reruns. Next efficiency fix:
+length-only findings currently re-enter no-op correction and can repeat numeric source
+adjudication for unchanged text; reuse that exact adjudication or skip non-addressable
+findings. Preserve the evidence discrepancy audit when correcting extracted claims.
+
 ## December 7 — T452 source adjudication after targeted HUM corrections
 
 T451 deployed exactly at f17d1f25269fb39809cb52230b4a980876f48033. Two preserved
