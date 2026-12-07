@@ -10,10 +10,9 @@ edited. Source inventory, coverage, drafts and automatic checks ran end to end u
 the existing evidence gate correctly withheld the Investor Meeting Note.
 
 Supporting correction proposed 19 patches, but the independent coverage check found
-lost detail and withheld the patch set. Claim recheck still flags ambiguous paired
-monthly/quarterly readings, unsupported pilot labels for two AI uses, and three material
-omissions: receding truck supply from triangulated routes, multirail/three-country
-access at industrial sites, and the specific national-defense mobilization argument.
+lost detail and withheld the patch set. Claim recheck still flags ambiguous quantitative
+scope, unsupported deployment-status labels, and three material coverage omissions.
+Detailed source-specific findings remain only in the private pilot workspace.
 Do not bypass these gates, label the package complete or switch production defaults.
 No review was imported; all originals and previously saved reviews remain untouched.
 The next generation-quality task is targeted correction and coverage preservation,
