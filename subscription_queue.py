@@ -49,7 +49,7 @@ def saved_resume_state(row,parent,source,editorial_only=False):
         import meeting_editorial
         if not old.get('investorComplete') or not old.get('sections',{}).get('investor_note'):raise ValueError('Editorial continuation requires a complete saved note.')
         state['editorialPolicy']=meeting_editorial.POLICY
-        for key in ('editorialComplete','editorialInput','editorialReview','editorialIssues','subscriptionIdentity','subscriptionLease'):state.pop(key,None)
+        for key in ('editorialComplete','editorialReview','editorialIssues','subscriptionIdentity','subscriptionLease'):state.pop(key,None)
         state['qualityResume']={'fromJobId':str(row['id']),'reusedCalls':len(old.get('calls',{})),'editorialOnly':True}
         return state
     state['qualityResume']={'fromJobId':str(row['id']),'claims':{'inventory':copy.deepcopy(old['atomicClaims']),'check':copy.deepcopy(old['claimSourceCheck'])},'reusedCalls':len(old.get('calls',{}))}

@@ -63,3 +63,15 @@ class EditorialTests(unittest.TestCase):
         self.assertEqual(state['sections']['meeting_notes'],'Growth may reach 5% if funding holds.')
         self.assertEqual(state['editorialRepair']['targets'],['investor_note:N1'])
         e.generate('source',state,ask,lambda _:None,api);self.assertEqual(ask.call_count,4)
+
+    def test_failed_repair_restores_exact_original_passage_then_checks_surrounding_edit(self):
+        state,candidate,review=self.fixture();failed=copy.deepcopy(review)
+        failed['sections'][0]['meaningPreserved']=False
+        failed['sections'][0]['coverageChecks'][0]['preserved']=False
+        repair={'edits':[{'id':'investor_note:N1','text':'Funding guarantees growth.'}]}
+        ask=Mock(side_effect=[json.dumps(x) for x in (candidate,failed,repair,failed,{'sections':[review['sections'][0]]})])
+        e.generate('source',state,ask,lambda _:None,api)
+        self.assertEqual(ask.call_count,5)
+        self.assertEqual(state['sections']['investor_note'],'Growth may reach 5% if funding holds.')
+        self.assertEqual(state['editorialFallback']['method'],'exact_original_text')
+        self.assertEqual(state['editorialReview']['acceptedSections'],['investor_note','meeting_notes'])

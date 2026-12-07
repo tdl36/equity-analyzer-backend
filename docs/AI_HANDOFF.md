@@ -1,3 +1,19 @@
+## December 7 — T455 exact-text fallback for failed editorial passages
+
+T454 HUM repair accepted the 983-word Investor Note with all paragraph coverage preserved.
+Meeting Notes remained withheld: one funding/regulation paragraph added an unsupported
+above-headline outcome and overstated demonstration scope. Original output remains intact.
+T455 restores directly addressable failed passages from the original text, preserving all
+other compressed paragraphs, then checks only the changed section. No further generative
+repair or repeated review of the accepted Investor Note. Multi-paragraph ambiguous mappings
+remain withheld. Original editorial input survives saved continuation, so all four received
+editorial responses replay without new generation. Offline HUM reaches one final check,
+restoring only meeting_notes:M5. Pending request is fallback-request.json under private
+hum-editorial-20261207. No paid API calls. Complete Q&A/Assessment remain unchanged.
+T454 run encountered one checkpoint HTTP500 before any model submission; verified zero
+new receipts, used the owning Mac resume endpoint and existing handler under agent lock.
+No ambiguous model call was retried. Prior versions preserved.
+
 ## December 7 — T454 bounded editorial repairs
 
 T453 HUM candidate improved length (Investor Note 964 vs 1176 words; Meeting Notes

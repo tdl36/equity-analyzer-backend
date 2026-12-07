@@ -29,7 +29,7 @@ def paragraphs(text):
 
 def validate_review(review,blocks,keys):
     rows=review.get('sections')
-    if not isinstance(rows,list) or len(rows)!=2 or {r.get('key') for r in rows}!=set(keys):raise ValueError('Both editorial sections require independent decisions.')
+    if not isinstance(rows,list) or len(rows)!=len(keys) or {r.get('key') for r in rows}!=set(keys):raise ValueError('Both editorial sections require independent decisions.')
     for row in rows:
         k=row['key'];checks=row.get('coverageChecks')
         fields=('meaningPreserved','materialDetailsPreserved','noNewClaims','editorialImproved')
@@ -99,6 +99,29 @@ Judge whether repetition and length materially improve while keeping the usable 
         save(state)
         review=api.saved_call(state,'Editorial repaired preservation check '+fingerprint[:12],review_prompt.split('\nPROPOSED:\n')[0]+'\nPROPOSED:\n'+json.dumps(candidate)+'\nORIGINAL EVIDENCE:\n'+source+'\nEarlier findings define the repair scope; do not expand coverage. Check the repaired text independently. Known source issues carried unchanged from the original are separate review warnings, not editorial regressions.\nEARLIER FINDINGS:\n'+json.dumps(review),ask,save,10000)
         rows=validate_review(review,blocks,keys)
+        issues=[k+': editorial draft introduced a numerical token.' for k in keys if numbers(proposed[k])-numbers(before[k])]
+    restorations={}
+    for row in rows:
+        k=row['key'];bad={x['beforeId'] for x in row['coverageChecks'] if not x['preserved']}
+        links={x['beforeId']:x['afterIds'] for x in candidate['sections'][k]['coverage']}
+        # Conservative fallback is only defined for directly addressable paragraphs.
+        # Multi-paragraph restructuring remains withheld rather than guessed.
+        if bad and all(len(links[x])==1 for x in bad):
+            for ident in {links[x][0] for x in bad}:
+                restorations[k+':'+ident]='\n\n'.join(text for bid,text in blocks[k].items() if bid in bad and links[bid]==[ident])
+    if restorations:
+        candidate=copy.deepcopy(candidate)
+        for k in keys:
+            for para in candidate['sections'][k]['paragraphs']:
+                para['text']=restorations.get(k+':'+para['id'],para['text'])
+            proposed[k]='\n\n'.join(p['text'] for p in candidate['sections'][k]['paragraphs'])
+        state['editorialFallback']={'beforeReview':review,'restoredParagraphs':list(restorations),'method':'exact_original_text'};save(state)
+        changed_keys=[k for k in keys if any(x.startswith(k+':') for x in restorations)]
+        spec=review_prompt.split('\nBEFORE:\n')[0].replace('with both section keys','with only these section keys: '+', '.join(changed_keys))
+        checked=api.saved_call(state,'Editorial conservative fallback check '+fingerprint[:12],spec+'\nBEFORE:\n'+json.dumps({k:blocks[k] for k in changed_keys})+'\nPROPOSED:\n'+json.dumps({'sections':{k:candidate['sections'][k] for k in changed_keys}})+'\nORIGINAL EVIDENCE:\n'+source+'\nFailed passages were restored verbatim from the original. Verify that surrounding compression still preserves coverage. Do not require solving a pre-existing source issue to accept an editorial improvement. Report those separately in issues.',ask,save,10000)
+        updated={r['key']:r for r in validate_review(checked,blocks,changed_keys)}
+        rows=[updated.get(row['key'],row) for row in rows]
+        review={'sections':rows}
         issues=[k+': editorial draft introduced a numerical token.' for k in keys if numbers(proposed[k])-numbers(before[k])]
     accepted=[]
     fields=('meaningPreserved','materialDetailsPreserved','noNewClaims','editorialImproved')
