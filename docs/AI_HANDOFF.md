@@ -1,5 +1,35 @@
 # Charlie AI engineering handoff
 
+## December 6 — T436 automatic meeting wording and anchor safeguards
+
+New controlled meetings (including the automatic audio branch) use expanded shared
+writer/corrector rules: direct Q&A voice, no generic respondent/financial-view/speaker
+labels, supported attribution, named disagreements, conditional tense, and unresolved
+mixed-unit endpoints kept private. Deterministic checks now trigger the existing bounded
+supporting correction even if the model audit misses generic wording. Investor Note
+checks use the same detector. Residual issues remain visible; no research is accepted.
+
+Invalid source-inventory anchors get one journaled exact-span repair per inventory
+stage. Only the listed invalid fields may change; every replacement must be a unique
+verbatim source span. IDs, questions, points and facts are preserved. Invalid repairs
+stop generation. Ambiguous calls never resubmit; receipts replay without new calls.
+No speech/fact matching tolerance was widened, and saved originals are untouched.
+
+Validation: 2,118 safe backend tests, 312 frontend tests, focused regressions, compile
+and build pass. Network-blocked HUM receipt replay completes with zero model calls
+and preserves the earlier blocked-writing gate (old output, not fresh quality proof).
+Pro-only fresh five-excerpt test returned all ten exact anchors and no original generic
+labels, but exposed omitted dissent/conditional tense changes; a subsequent test exposed
+speaker labels and an unsupported mixed-unit endpoint. Shared rules/checks were tightened.
+Actual automatic-correction prompts and exact patch application/recheck are tested
+privately, including a coverage guard withholding an incomplete excerpt fixture.
+No output prose is manually cleaned during these tests. Evidence and all failed candidates:
+`/Users/tonydlee/.codex/private/hum-automatic-quality-20261206`.
+These are targeted subscription tests, not a fresh full production-provider run or
+proof that every future note will match the approved benchmark. No paid API tests,
+production model switch, HUM replacement or legacy retirement. Deployment verification
+and final bounded correction result follow in the release checkpoint.
+
 ## December 4 — T435 separate saved review import for HUM
 
 A no-generation import endpoint validates the frozen original hash, all required

@@ -30,6 +30,24 @@ Natural investor prose: short point-making headings, concise bullets, minimal at
 when already clear; avoid adversarial 'will they ever' rhetoric, filler quotes and dashes.
 Paraphrase routine language. Avoid generic labels such as respondent or financial speaker;
 write direct statements when attribution is clear, and use confirmed roles only when needed.
+Do not substitute "the financial view", "the financial discussion", "the answerer" or
+"the respondent" or "the speaker" for a person. In Q&A the answer already supplies the attribution:
+state the answer directly. Retain "management expects" where removing it would turn
+an expectation or opinion into fact. Never introduce an ambiguous he/she antecedent;
+use a supported name or a clear subject. Preserve tentative answers as tentative,
+conditional break-even comparisons as conditional, and the scope of who confirmed what.
+When named participants disagree, retain BOTH positions and their attribution in
+Detailed Q&A and Meeting Assessment; do not flatten the exchange into a single
+management view. Preserve conditional tense: "would be" is not "was" or "would have
+been" unless the source establishes that historical counterfactual. Do not introduce
+a new timeline while simplifying syntax.
+If a comparison switches between dollars and basis points without a comparable base,
+retain only supported qualitative improvement publicly; keep the incompatible endpoint
+private. Do not extract one endpoint as a standalone metric to evade this uncertainty.
+In a single-exchange answer, do not import the next question into that answer. Missing
+continuation in a bounded excerpt is not evidence that the full meeting left it unanswered.
+Before returning, check EVERY answer view and the separate Meeting Assessment for
+these defects, not only the headline note. Do not use the approved note as source evidence.
 Do not erase useful examples or caveats to meet word limits.
 Quick Take is 120–200 words. Concise Q&A usually 30–70 words per answer, at most 110
 unless essential to preserve substance. Complete detailed Q&A and separate Meeting Assessment
@@ -41,6 +59,16 @@ def enabled(state):
     return state.get('automaticQualityPolicy') == VERSION
 
 
+def generic_attribution_findings(text):
+    patterns = (
+        r"\b(?:the |a )?respondent\b",
+        r"\b(?:financial|finance) (?:speaker|view|perspective|discussion)\b",
+        r"\b(?:lead executive|unidentified speaker|answerer|the speaker)\b",
+    )
+    return (['Replace generic speaker/view labels with natural, source-supported attribution; preserve opinion and uncertainty.']
+            if any(re.search(p, text, re.I) for p in patterns) else [])
+
+
 def wording_findings(text):
     patterns = (
         (r"\bsource[- ]based synthesis\b", 'Remove process labels from shareable prose.'),
@@ -48,7 +76,7 @@ def wording_findings(text):
         (r"\blong[- ]run (?:margin )?floor\b", 'Distinguish an economic return requirement from an assured margin floor.'),
         (r"\bwill .{0,40} ever be disclosed\b", 'Use a neutral unresolved investment question rather than adversarial rhetoric.'),
     )
-    return [reason for pattern,reason in patterns if re.search(pattern,text,re.I)]
+    return generic_attribution_findings(text) + [reason for pattern,reason in patterns if re.search(pattern,text,re.I)]
 
 
 def fix_claims(raw, checked, evidence, state, ask, save, api, claims_api):
@@ -150,7 +178,9 @@ def supporting(source, state, ask, save, api):
         raise ValueError('Automatic supporting correction inputs changed; no calls submitted.')
     state['automaticSupportingInputHash']=fingerprint
     save(state)
-    findings = state.get('supportingIssues', [])
+    findings = list(state.get('supportingIssues', []))
+    findings += c.editorial_issues(state['sections'], state.get('inventory', {}).get('broker_names', []))
+    findings = list(dict.fromkeys(findings))
     if not findings:
         state['automaticSupportingComplete'] = True
         save(state)
