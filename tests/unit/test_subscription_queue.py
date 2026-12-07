@@ -53,3 +53,20 @@ class QueueTests(unittest.TestCase):
   reply=app.test_client().post('/api/summary-lab/subscription-agent/claim',headers={'Authorization':'ApiKey test'},json={'agentId':'mac-identity-123456'})
   self.assertEqual(reply.status_code,200);self.assertEqual(reply.json['job']['state']['subscriptionLease']['token'],'owner')
   self.assertFalse(any(x.lstrip().startswith('UPDATE ') for x in queries))
+ def test_explicit_resume_keeps_owner_and_rejects_uncertain_calls(self):
+  row=self.row();row['status']='failed';queries=[]
+  class Cursor:
+   def execute(self,sql,args):queries.append(sql)
+   def fetchone(self):return row
+  @contextmanager
+  def db(commit=False):yield None,Cursor()
+  app=Flask(__name__);bp=Blueprint('resume',__name__);q.register(bp,db,lambda:None,'v');app.register_blueprint(bp)
+  client=app.test_client();url='/api/summary-lab/subscription-agent/job/resume';headers={'Authorization':'ApiKey test'}
+  self.assertEqual(client.post(url,json={'token':'owner'}).status_code,403)
+  self.assertEqual(client.post(url,headers=headers,json={'token':'wrong'}).status_code,409)
+  row['state']['calls']={'uncertain':{'status':'submitted'}}
+  self.assertEqual(client.post(url,headers=headers,json={'token':'owner'}).status_code,409)
+  self.assertFalse(any(x.startswith('UPDATE') for x in queries))
+  row['state']['calls']={'received':{'status':'received'}}
+  self.assertEqual(client.post(url,headers=headers,json={'token':'owner'}).status_code,200)
+  self.assertEqual(row['state']['subscriptionLease']['token'],'owner')

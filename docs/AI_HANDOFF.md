@@ -1,3 +1,11 @@
+## December 7 — live Mac worker runtime recovery
+
+The CP live connection test found launchd inherited Python 3.9 library paths leaking
+into the workflow virtualenv. The child now ignores Python environment overrides and
+user-site packages. Reproduced the conflicting environment and verified clean imports.
+Explicit owner-only resume preserves the lease and rejects unreconciled submissions;
+no automatic retry or paid fallback. The failed startup made no model call.
+
 ## December 7 — preserve conditional debate detail
 
 Investor Note debates allow up to 80 words instead of 65; the overall concise-note

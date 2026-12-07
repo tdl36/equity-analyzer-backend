@@ -89,3 +89,17 @@ def register(bp,get_db,ensure,version,invalidate=None):
             error='Local subscription generation stopped. Saved receipts require review; no API fallback.' if status=='failed' else None
             cur.execute('UPDATE summary_lab_experiments SET state=%s::jsonb,status=%s,error=%s,updated_at=NOW() WHERE id=%s',(json.dumps(state),status,error,jid))
         return jsonify(saved=True,status=status)
+
+    @bp.post('/api/summary-lab/subscription-agent/<jid>/resume')
+    def resume_subscription():
+        if not request.headers.get('Authorization','').startswith('ApiKey '):return jsonify(error='Mac agent authentication required.'),403
+        ensure();body=request.get_json(silent=True) or {}
+        with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s FOR UPDATE',(jid,));row=cur.fetchone()
+            if not owned(row):return jsonify(error='Subscription job not found.'),404
+            lease=row['state'].get('subscriptionLease',{})
+            if not secrets.compare_digest(str(body.get('token','')),str(lease.get('token','!'))):return jsonify(error='Owning Mac required.'),409
+            if row['status']!='failed' or row.get('cancel_requested') or row.get('archived_at'):return jsonify(error='Only a stopped failed draft can resume.'),409
+            if any(v.get('status')=='submitted' for v in row['state'].get('calls',{}).values()):return jsonify(error='Uncertain model submission must be reconciled first; no retry.'),409
+            cur.execute("UPDATE summary_lab_experiments SET status='running',error=NULL,updated_at=NOW() WHERE id=%s",(jid,))
+        return jsonify(resumed=True,id=jid)

@@ -23,7 +23,7 @@ def execute(job,base,headers):
         # Only this handler needs Charlie's workflow dependencies. No auth in args/stdin.
         with (root/'worker.log').open('a') as log_file:
             os.chmod(root/'worker.log',0o600)
-            result=subprocess.run([str(runtime/'bin/python'),str(Path(__file__).resolve()),'--execute'],
+            result=subprocess.run([str(runtime/'bin/python'),'-E','-s',str(Path(__file__).resolve()),'--execute'],
                 input=json.dumps({'job':job,'base':base}),text=True,stdout=log_file,stderr=log_file)
         if result.returncode:raise RuntimeError('Subscription worker stopped; private receipt review required.')
         return

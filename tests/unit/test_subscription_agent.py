@@ -39,4 +39,4 @@ class AgentTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as tmp,patch.object(a,'ROOT',Path(tmp)),patch.object(a.sys,'prefix','/system/python'),patch.object(a.subprocess,'run') as run:
    run.return_value.returncode=0
    a.execute(self.job(),'https://example.test',{'Authorization':'secret-header'})
-   self.assertIn('.venv/bin/python',run.call_args.args[0][0]);self.assertNotIn('secret-header',run.call_args.kwargs['input'])
+   self.assertEqual(run.call_args.args[0][1:3],['-E','-s']);self.assertIn('.venv/bin/python',run.call_args.args[0][0]);self.assertNotIn('secret-header',run.call_args.kwargs['input'])
