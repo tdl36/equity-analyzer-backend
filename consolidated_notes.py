@@ -357,11 +357,13 @@ def generate(source, state, ask, save, baseline=None, packets=None):
     context='\nSHARED INVENTORY:\n'+json.dumps(corrected)+original
     for name,instructions in (PACKETS if packets is None else packets).items():
         result=call('Draft '+name,'Generate these sections, all required: '+json.dumps(instructions)+
-                    '\nReturn {"sections":{"key":"Markdown text"},"fact_coverage":{"F01":["section key where represented"]}}. Map every fact included; do not claim coverage without retaining its meaning. Use inventory to prevent omission; source governs truth. Do not imitate previous summaries; generate only from the original and inventory.\n'+context,28000)
+                    '\nReturn {"sections":{"key":"Markdown text"},"fact_coverage":{"F01":["section key where represented"]}}. Return only the section keys requested in this packet; global style rules do not request additional views. Map every fact included; do not claim coverage without retaining its meaning. Use inventory to prevent omission; source governs truth. Do not imitate previous summaries; generate only from the original and inventory.\n'+context,28000)
         sections=result.get('sections',{})
-        if not isinstance(sections,dict) or set(sections)!=set(instructions) or any(not isinstance(v,str) or not v.strip() for v in sections.values()):
+        if not isinstance(sections,dict) or not set(instructions)<=set(sections) or any(not isinstance(sections[k],str) or not sections[k].strip() for k in instructions):
             raise ValueError('A required '+name+' section is missing; saved response needs review.')
-        sections=copy.deepcopy(sections)
+        # Preserve the complete response in the journal, but never promote unsolicited views.
+        state.setdefault('extraPacketSections',{})[name]=sorted(set(sections)-set(instructions))
+        sections={k:copy.deepcopy(sections[k]) for k in instructions}
         if 'quick_take' in sections:
             sections['quick_take']=format_quick_take(sections['quick_take'])
         state['sections'].update(sections);state.setdefault('factCoverage',{})[name]=result.get('fact_coverage',{});save(state)

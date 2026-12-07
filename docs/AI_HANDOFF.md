@@ -1,5 +1,21 @@
 # Charlie AI engineering handoff
 
+## December 7 — T438 packet compatibility and CP pilot continuation
+
+The fresh subscription pilot returned the requested Quick Take plus unsolicited
+views. Required packet validation now projects only requested keys, preserving the
+entire original response and extra-key audit in the call journal. Missing/empty
+required views still fail; unsolicited Q&A never bypasses canonical coverage checks.
+Prompts explicitly constrain each packet to requested keys. The CP saved response
+was replayed without a new call after a documented implementation-hash migration;
+no output prose was edited. CP remains in progress, not accepted or published yet.
+
+Validation: 2,130 backend tests and compile pass; frontend build passes. T437 exact
+backend revision 9918dd516111869375b550ccea28b184b905ca19 and hosted app/service-worker
+bytes were verified before this follow-up. Subscription journal and status remain in
+the private CP workspace noted below. No paid model API calls. Automatic production
+audio routing remains unchanged pending the fresh full-package quality comparison.
+
 ## December 7 — T437 subscription generation pilot infrastructure
 
 Added an explicit local Codex/ChatGPT-subscription adapter to the existing controlled

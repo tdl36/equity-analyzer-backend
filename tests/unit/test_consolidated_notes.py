@@ -68,6 +68,14 @@ class ConsolidationTests(unittest.TestCase):
  def test_missing_section_is_rejected(self):
   data=responses();del data[2]['sections']['expanded_brief']
   with self.assertRaisesRegex(ValueError,'section is missing'):self.run_case(data)
+ def test_extra_packet_sections_are_retained_only_in_receipt(self):
+  data=responses();data[2]['sections']['unsolicited']='Do not publish this extra view.'
+  state,ask=self.run_case(data)
+  self.assertNotIn('unsolicited',state['sections'])
+  self.assertEqual(state['extraPacketSections']['overview'],['unsolicited'])
+  self.assertIn('unsolicited',state['calls']['Draft overview']['result']['sections'])
+  never=Mock(side_effect=AssertionError('Resubmission'))
+  c.generate(SOURCE,state,never,lambda _:None);never.assert_not_called()
  def test_model_pass_cannot_override_findings(self):
   data=responses();data[-1]['verdict']='pass';data[-1]['issues']=[{'section':'qa_concise','detail':'invented units'}]
   state,_=self.run_case(data);self.assertEqual(state['reviewStatus'],'needs_review')
