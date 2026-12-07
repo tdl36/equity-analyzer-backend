@@ -1,3 +1,15 @@
+## December 7 — HUM secondhand-attribution validation fix (T446)
+
+Fourteen fresh subscription responses replay without another model call after preserving
+an explicitly named, source-supported secondhand opinion. The schema normalizes its
+attribution enum while retaining the original attribution, statement and qualification;
+unsupported names, non-opinions and absent secondhand disclosure still fail validation.
+The correction prompt now explicitly specifies the allowed attribution values. The Mac
+agent resumed its bounded source recheck with all previous receipts preserved. No paid
+API calls or manual prose edits. 2,150 safe backend tests, 312 frontend tests, compile and
+production build pass. Deployment held until the active run ends. Final comparison and
+release verification remain pending; do not treat this as a quality acceptance.
+
 ## December 7 — HUM unanswered-question replay fix
 
 The fresh coverage review added missing questions but deliberately left no answer

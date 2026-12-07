@@ -32,6 +32,18 @@ def inventory(value, evidence):
         if ident in result:raise ValueError('Duplicate claim ID.')
         # Process observations have no speaker. Keep them private, never relabel as management.
         if row['attribution'] == 'source review': row['attribution'] = 'source_review'
+        # Preserve explicit secondhand named opinions without inventing a new enum.
+        reported = re.fullmatch(r"([A-Z][A-Za-z .'-]{0,79}), as reported by management", row['attribution'])
+        if reported and row['status'] == 'opinion':
+            name = reported.group(1)
+            cited = row.get('evidenceIds')
+            text = ' '.join(evidence.get(x, {}).get('text', '') for x in cited if isinstance(x, str)) if isinstance(cited, list) else ''
+            named = r'(?<!\w)' + re.escape(name) + r'(?!\w)'
+            secondhand = re.search(r'\b(reported|according to)\b', row['statement']+' '+row['qualification'], re.I)
+            if re.search(named, row['statement']) and re.search(named, text) and secondhand:
+                row['reportedAttribution'] = row['attribution']
+                row['attribution'] = 'management'
+
         if row['attribution'] == 'source_review' and not (
             row['subject']=='private_review' and row['status']=='opinion'
             and row.get('required') is False and row.get('restricted') is True

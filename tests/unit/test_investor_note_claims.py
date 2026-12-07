@@ -26,6 +26,22 @@ def final():
 
 class ControlledClaimsTests(unittest.TestCase):
  def state(self):return {'generationRecipe':api.RECIPE,'investorContext':copy.deepcopy(CONTEXT),'parentPreviewId':'original','sections':{'qa':'every original exchange','assessment':'separate original judgment'}}
+ def test_named_reported_opinion_preserves_secondary_attribution_and_prose(self):
+  raw=claims();r=raw['claims'][0];r.update(statement='Jim sees an advantage, according to management.',status='opinion',attribution='Jim, as reported by management',qualification='Jim was reported by another participant.')
+  evidence=copy.deepcopy(EVIDENCE);evidence['S1']['text']='Management said Jim sees an advantage.'
+  original=copy.deepcopy(raw);bound=c.inventory(raw,evidence)['F1']
+  self.assertEqual(bound['attribution'],'management');self.assertEqual(bound['reportedAttribution'],original['claims'][0]['attribution'])
+  self.assertEqual(bound['statement'],r['statement']);self.assertEqual(bound['qualification'],r['qualification']);self.assertEqual(raw,original)
+ def test_reported_name_requires_evidence_and_explicit_secondhand_opinion(self):
+  for change in ['no evidence','not opinion','no disclosure','not named']:
+   raw=claims();r=raw['claims'][0];r.update(statement='Jim sees an advantage, according to management.',status='opinion',attribution='Jim, as reported by management',qualification='Reported view.')
+   evidence=copy.deepcopy(EVIDENCE);evidence['S1']['text']='Management said Jim sees an advantage.'
+   if change=='no evidence':evidence['S1']['text']='No named view.'
+   if change=='not opinion':r['status']='actual'
+   if change=='no disclosure':r['statement']='Jim sees an advantage.';r['qualification']='none'
+   if change=='not named':r['statement']='An advantage exists, according to management.'
+   with self.assertRaises(ValueError):c.inventory(raw,evidence)
+
  def test_four_stages_writer_sees_only_checked_claims_and_no_rewrite(self):
   state=self.state();ask=Mock(side_effect=[json.dumps(v) for v in [claims(),decisions(),draft(),final()]])
   api.generate(SOURCE,state,ask,lambda _:None)

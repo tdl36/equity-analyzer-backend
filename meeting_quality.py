@@ -89,7 +89,7 @@ def fix_claims(raw, checked, evidence, state, ask, save, api, claims_api):
               'proposition with value not quantified and unit unspecified; keep exact ambiguity in qualification. '
               'An attributed difference of opinion is not two mutually exclusive factual claims: retain both '
               'views with explicit attribution, remove conflict links only when the source supports coexistence. '
-              'Never reconcile differing opinions or declare either correct.\n'
+              'Never reconcile differing opinions or declare either correct. Use attribution values management, investor, meeting_participant, third_party or source_review only. Keep named or secondhand views explicit in statement and qualification, not new attribution enum values.\n'
               'INVENTORY:\n'+json.dumps(raw)+'\nFINDINGS:\n'+json.dumps(checked)+
               '\nORIGINAL EVIDENCE:\n'+json.dumps(evidence))
     repaired = api.saved_call(state, 'Automatic claim correction', prompt, ask, save, 20000)
