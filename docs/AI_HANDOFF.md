@@ -1,3 +1,19 @@
+## December 7 — fresh HUM Mac-agent subscription test underway
+
+Fresh HUM uses original saved summary 828f832b-f0e6-4cad-a372-0401fa32a53d;
+new draft 802305fd-dbb9-5cd5-8b12-3d41c1254dc9, job e3cf4959-aa29-5e1f-a34e-9aa90e44c6c5.
+Source and latest edited reference are frozen privately. No prior response was seeded.
+The first startup stopped before any model call because launchd omitted Homebrew's
+Node runtime from PATH. The subscription adapter now includes its installed runtime
+path while continuing to exclude API keys and provider/config overrides. Restricted
+PATH auth reproduction and 21 focused subscription tests pass. Explicit recovery
+preserved the zero-call failed state; fresh Source inventory generation has started.
+Do not edit output prose for this benchmark. Preserve all Q&A and Meeting Assessment;
+compare against the latest edited review plus manual baseline. No paid API calls.
+Private checkpoint: /Users/tonydlee/.codex/private/hum-mac-agent-fresh-20261207.
+Wait for generation before deploying the PATH-only release to avoid interrupting
+agent checkpoints. No automatic audio intake or provider default cutover.
+
 ## December 7 — live Mac worker runtime recovery
 
 The CP live connection test found launchd inherited Python 3.9 library paths leaking

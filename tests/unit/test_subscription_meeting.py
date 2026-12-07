@@ -16,6 +16,11 @@ class SubscriptionTests(unittest.TestCase):
   with patch.dict(os.environ,{'OPENAI_API_KEY':'secret','CODEX_API_KEY':'secret','ANTHROPIC_API_KEY':'secret','CODEX_HOME':'override','OPENAI_BASE_URL':'override'}):
    env=s.clean_environment()
   self.assertFalse(any(k in env for k in ('OPENAI_API_KEY','CODEX_API_KEY','ANTHROPIC_API_KEY','CODEX_HOME','OPENAI_BASE_URL')))
+ def test_launchd_path_includes_codex_runtime_without_provider_credentials(self):
+  with patch.dict(os.environ,{'PATH':'/usr/bin:/bin','HOME':'/Users/test','OPENAI_API_KEY':'secret'},clear=True):
+   env=s.clean_environment()
+  self.assertEqual(env['PATH'],'/opt/homebrew/bin:/usr/bin:/bin')
+  self.assertEqual(env['HOME'],'/Users/test');self.assertNotIn('OPENAI_API_KEY',env)
  def test_api_key_login_blocks_before_submission(self):
   run=Mock(return_value=SimpleNamespace(returncode=0,stdout='Logged in using an API key',stderr=''))
   adapter=s.CodexSubscription(self.root,self.state,lambda _:None,process=run)

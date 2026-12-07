@@ -33,8 +33,12 @@ def save_json(path, value):
 
 
 def clean_environment():
-    return {k:v for k,v in os.environ.items()
-            if k in {'HOME','PATH','TMPDIR','USER','LOGNAME','LANG','LC_ALL','SHELL'}}
+    env = {k:v for k,v in os.environ.items()
+           if k in {'HOME','PATH','TMPDIR','USER','LOGNAME','LANG','LC_ALL','SHELL'}}
+    # launchd omits Homebrew; the installed Codex entry point needs its Node runtime.
+    # Do not inherit provider credentials or alternate Codex configuration to fix this.
+    env['PATH'] = str(Path(CLI).parent) + os.pathsep + env.get('PATH', os.defpath)
+    return env
 
 
 def implementation_hash():
