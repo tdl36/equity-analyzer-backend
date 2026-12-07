@@ -39,7 +39,11 @@ changes for missing question coverage. Fresh-generation inputs excluded edited a
 targeted correction tests used known findings and a synthetic assessment fixture,
 so they do not prove end-to-end autonomous detection of every semantic error.
 See private verification.json and complete-case/final-result.json. Frontend T436
-exact app/service-worker bytes verified; final backend revision verification pending.
+exact app/service-worker bytes verified. Final backend revision
+4aead34eb767fac12253bde3cccf79e7c6b615f8 verified live. No production research
+outputs were changed. Remaining work: a broader fresh controlled-workflow quality
+comparison via subscription access; semantic parity with the production provider
+remains unproven, and no paid test is authorized.
 
 ## December 4 — T435 separate saved review import for HUM
 
