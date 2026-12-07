@@ -1,3 +1,25 @@
+## December 7 — HUM v2 fresh comparison complete; no quality acceptance
+
+Job4a3954ab-1e30-56e3-aa0a-b81b24be8b6b finished needs_review through Mac agent.
+14subscription responses received, zero paid API calls, no seeded responses or manual
+prose edits. All60extracted exchanges retain concise/detailed/working variants; separate
+Assessment469words and Followups246vs1098/1703previous and416/151edited. Q02unintended
+growth, Q28qualified assent, Q35M&A scope and Q60ambiguous referent improved. Notes1880
+vs2768previous/1167edited remain long. Supporting corrections were withheld on coverage
+recheck; funding-sign and TBC-condition issues remain visible in unchanged generated drafts.
+Investor Note withheld: F169adds unsupported unusually-aggressive historical baseline;
+review also flags omitted inference-model uncertainty and local medical-trend initiative
+upside. Do not report a completed Investor Note or replace edited/legacy versions.
+Remote sections equal local output; edited benchmark and prior test reread unchanged;
+all13pre-recovery answer hashes unchanged. New review summary:
+c2eb0786-1ce8-5afd-9689-2d7f65fff4d1. Full side-by-side HTML and semantic Q&A mapping:
+~/.codex/private/hum-mac-agent-quality-v2-20261207/.
+Next: independently accept source-checked patch groups without discarding good edits due
+to an unrelated failed group; freeze prioritized coverage requirements before downstream
+checks to avoid shifting omissions. Keep gates and all versions. No automatic extra run.
+T448 is ready for deployment after terminal generation;2157backend tests,312frontend
+(T447), compile and build passed. Verify backend revision and hosted bytes after push.
+
 ## December 7 — HUM v2 bounded split recovery, T448 pending release
 
 Fresh request a7acce5e-4fa2-4136-96dc-4e950f581775 created job
