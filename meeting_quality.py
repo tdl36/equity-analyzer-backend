@@ -7,7 +7,7 @@ import json
 import re
 from thesis_imports import digest
 
-VERSION = 'source-correction-v1'
+VERSION = 'source-correction-v2'
 RULES = '''Use original evidence as authority, not earlier notes or the fact inventory.
 Preserve who asserted each proposition: a questioner's premise or post-meeting opinion is
 not management confirmation or an approved investor estimate. Silence is not confirmation.
@@ -48,7 +48,8 @@ In a single-exchange answer, do not import the next question into that answer. M
 continuation in a bounded excerpt is not evidence that the full meeting left it unanswered.
 Before returning, check EVERY answer view and the separate Meeting Assessment for
 these defects, not only the headline note. Do not use the approved note as source evidence.
-Do not erase useful examples or caveats to meet word limits.
+A yes to a compound question is not blanket confirmation of its premises. Check the actual answer and preserve its qualification in ALL variants. Never resolve an unclear pronoun or question fragment by inventing its subject. Keep the exchange, with minimal faithful wording, and explain the uncertainty privately. Preserve logical scope: outside A-to-A combinations is not equivalent to combinations without A.
+Do not erase useful examples or caveats to meet word limits. Meeting Notes normally 1000–1500 words; Follow-up Questions 150–300 words with 5–8 prioritized asks; Meeting Assessment 350–550 words focused on candor, responsiveness and questioning, not a second business recap. Detailed Q&A retains the full evidence; thematic views need not repeat every exchange.
 Quick Take is 120–200 words. Concise Q&A usually 30–70 words per answer, at most 110
 unless essential to preserve substance. Complete detailed Q&A and separate Meeting Assessment
 must remain distinct. Never invent owner conviction, personal attendance or approved estimates.
@@ -56,7 +57,7 @@ must remain distinct. Never invent owner conviction, personal attendance or appr
 
 
 def enabled(state):
-    return state.get('automaticQualityPolicy') == VERSION
+    return state.get('automaticQualityPolicy') in ('source-correction-v1', VERSION)
 
 
 def generic_attribution_findings(text):
@@ -84,7 +85,7 @@ def fix_claims(raw, checked, evidence, state, ask, save, api, claims_api):
     prompt = (RULES + '\nCorrect the inventory defects listed by the source check. Return the complete '
               'inventory in the original claims schema. Retain every existing ID, required flag '
               'and restricted protection; do not delete claims. Add missing material claims with new IDs. '
-              'Resolve only what the evidence supports; retain uncertainty rather than guessing. '
+              'Split every bundled claim: retain its existing ID for ONE supported original proposition and add new IDs for the other propositions. Preserve required/restricted protection for each material child; never combine distinct observations into a causal mechanism merely because they were adjacent. Work through every omission individually, including risks, alternate-year outcomes and capital constraints. Do not count a generic related claim as covering a distinct missing proposition. Resolve only what the evidence supports; retain uncertainty rather than guessing. '
               'For ambiguous required numbers, preserve the same required ID as the supported qualitative '
               'proposition with value not quantified and unit unspecified; keep exact ambiguity in qualification. '
               'An attributed difference of opinion is not two mutually exclusive factual claims: retain both '
@@ -145,7 +146,33 @@ def correction_targets(sections, entries):
                 continue
             ident = section+':'+str(index)+':'+digest(span)[:12]
             targets[ident] = {'section':section, 'before':span}
+    for entry in entries:
+        question = entry.get('question', '')
+        if question:
+            targets['question:'+entry['id']+':'+digest(question)[:12]] = {
+                'section':'qa_question', 'exchangeId':entry['id'], 'before':question}
     return targets
+
+
+def apply_question_correction(state, source, patch):
+    """Change a source-bound question heading in all views, never its ID or answers."""
+    if any(not isinstance(patch.get(k),str) or not patch[k].strip()
+           for k in ('exchangeId','before','after','reason','sourceAnchor')):
+        raise ValueError('Question correction needs an exact target and evidence.')
+    if len(patch['sourceAnchor']) < 8 or patch['sourceAnchor'] not in source:
+        raise ValueError('Question correction source anchor is not exact.')
+    rows=[e for e in state.get('qaEntries',[]) if e['id']==patch['exchangeId']]
+    if len(rows)!=1 or rows[0]['question']!=patch['before']:
+        raise ValueError('Question correction target changed.')
+    rows[0]['question']=patch['after']
+    for section,view in (('qa_concise','concise'),('qa_detailed','detailed'),('qa_working','working')):
+        state['sections'][section]='\n\n'.join('### '+e['id']+'\n\n**Q:** '+e['question']+'\n\n**A:**\n\n'+e[view] for e in state['qaEntries'])
+
+
+def length_findings(sections):
+    limits={'meeting_notes':1700,'followup_questions':350,'meeting_assessment':650}
+    return [key+': exceeds '+str(limit)+' words; remove repetition and prioritize, retaining complete evidence in Detailed Q&A.'
+            for key,limit in limits.items() if len(sections.get(key,'').split())>limit]
 
 
 def resolve_correction_target(patch, targets):
@@ -178,7 +205,7 @@ def supporting(source, state, ask, save, api):
         raise ValueError('Automatic supporting correction inputs changed; no calls submitted.')
     state['automaticSupportingInputHash']=fingerprint
     save(state)
-    findings = list(state.get('supportingIssues', []))
+    findings = list(state.get('supportingIssues', [])) + length_findings(state['sections'])
     findings += c.editorial_issues(state['sections'], state.get('inventory', {}).get('broker_names', []))
     findings = list(dict.fromkeys(findings))
     if not findings:
@@ -196,7 +223,7 @@ def supporting(source, state, ask, save, api):
         '"unresolved":["specific issue that evidence cannot resolve"]}. '
         'Select a TARGETS ID; after replaces that entire exact target, retaining unaffected content. Never retype before text. '
         'At most 100 patches. No whole-view replacement or removal. Q&A patches must target '
-        'an answer only, never its question or ID; keep all material answer content in detailed Q&A. '
+        'an answer or a qa_question target, never an exchange ID. A qa_question change updates the heading in all three views; use it to remove invented premises or referents while preserving every actual ask. Keep all material answer content in detailed Q&A. '
         'Correct affected variants consistently. Keep Meeting Assessment separate. '
         'No change for a finding already resolved or saying no defect.\nFINDINGS:\n'+
         json.dumps(findings)+'\nTARGETS:\n'+json.dumps(targets)+'\nSECTIONS:\n'+json.dumps(before)+
@@ -211,8 +238,11 @@ def supporting(source, state, ask, save, api):
         trial = copy.deepcopy(candidate)
         try:
             resolved = resolve_correction_target(patch, targets)
-            editorial_corrections(trial, source, {'sourceHash':digest(source),
-                'sectionsHash':digest(candidate['sections']), 'patches':[resolved]})
+            if resolved.get('section') == 'qa_question':
+                apply_question_correction(trial, source, resolved)
+            else:
+                editorial_corrections(trial, source, {'sourceHash':digest(source),
+                    'sectionsHash':digest(candidate['sections']), 'patches':[resolved]})
         except ValueError as exc:
             # Never guess at the intended target or weaken source/answer guards.
             rejected_patches.append({'index':index, 'reason':str(exc), 'patch':copy.deepcopy(patch)})
@@ -249,7 +279,7 @@ def supporting(source, state, ask, save, api):
         'patches':result['patches'], 'appliedPatches':applied_patches if safe else [],
         'rejectedPatches':rejected_patches, 'unresolved':result['unresolved'], 'review':review, 'applied':safe}
     current = c.editorial_issues(state['sections'], state.get('inventory', {}).get('broker_names', []))
-    current += c.numeric_issues(state['sections'], source)
+    current += c.numeric_issues(state['sections'], source) + length_findings(state['sections'])
     if len(state['sections'].get('quick_take', '').split()) > 200:
         current.append('Quick Take still exceeds 200 words after automatic correction.')
     state['supportingIssues'] = (current + result['unresolved'] + review['issues'] +

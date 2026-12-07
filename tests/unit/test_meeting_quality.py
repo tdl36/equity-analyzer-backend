@@ -234,3 +234,28 @@ class SupportingQualityTests(unittest.TestCase):
         self.assertEqual(s['sections'],before['sections'])
         with self.assertRaisesRegex(ValueError,'uncertain'):q.supporting(self.source,s,ask,lambda _:None,api)
         self.assertEqual(ask.call_count,2)
+
+class QuestionCorrectionTests(unittest.TestCase):
+    def state(self):
+        entries=[{'id':'Q1','question':'Invented operating position?','concise':'Possibly.','detailed':'Possibly, subject to conditions.','working':'Possible; conditional.'}]
+        return {'qaEntries':entries,'sections':{'qa_concise':'old','qa_detailed':'old','qa_working':'old','meeting_assessment':'Keep separate'}}
+
+    def test_question_repair_preserves_all_answers_and_updates_every_view(self):
+        s=self.state();old=copy.deepcopy(s['qaEntries']);target=next(v for v in q.correction_targets(s['sections'],old).values() if v['section']=='qa_question')
+        q.apply_question_correction(s,'Maybe not, but can they stay?',dict(target,after='Can they stay?',reason='Referent not established',sourceAnchor='but can they stay?'))
+        for view,key in [('concise','qa_concise'),('detailed','qa_detailed'),('working','qa_working')]:
+            self.assertEqual(s['qaEntries'][0][view],old[0][view]);self.assertIn('**Q:** Can they stay?',s['sections'][key]);self.assertIn(old[0][view],s['sections'][key])
+        self.assertEqual(s['sections']['meeting_assessment'],'Keep separate')
+        self.assertEqual(s['qaEntries'][0]['id'],'Q1')
+
+    def test_stale_or_unsupported_question_edit_rejected(self):
+        for changes in ({'before':'wrong'},{'sourceAnchor':'not in original'},{'after':''}):
+            s=self.state();before=copy.deepcopy(s)
+            patch=dict(section='qa_question',exchangeId='Q1',before='Invented operating position?',after='Can they stay?',reason='Unclear referent',sourceAnchor='but can they stay?');patch.update(changes)
+            with self.assertRaises(ValueError):q.apply_question_correction(s,'Maybe not, but can they stay?',patch)
+            self.assertEqual(s,before)
+
+    def test_length_checks_do_not_truncate_complete_qa(self):
+        sections={'qa_detailed':'word '*30000,'meeting_assessment':'word '*651,'followup_questions':'word '*351}
+        before=copy.deepcopy(sections);findings=q.length_findings(sections)
+        self.assertEqual(len(findings),2);self.assertEqual(sections,before)

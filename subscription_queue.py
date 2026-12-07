@@ -13,7 +13,10 @@ PROVIDER='codex_subscription'
 def owned(row):
     return bool(row and (row.get('state') or {}).get('generationProvider')==PROVIDER)
 
-def identity(parent,source):
+def identity(parent,source,request_id=None):
+    if request_id is not None:
+        request_id=str(uuid.UUID(request_id))
+        parent=parent+':rerun:'+request_id
     sid=str(uuid.uuid5(uuid.NAMESPACE_URL,'charlie:subscription-v1:'+parent+':'+hashlib.sha256(source.encode()).hexdigest()))
     return sid,c.identity(sid,source)[0]
 
@@ -42,7 +45,9 @@ def register(bp,get_db,ensure,version,invalidate=None):
             if not original:return jsonify(error='Saved meeting not found.'),404
             source=original.get('raw_notes') or ''
             if not source.strip() or len(source)>c.SOURCE_MAX_CHARS:return jsonify(error='A saved transcript within the supported length is required. No transcription or API generation was started.'),409
-            sid,jid=identity(parent,source)
+            request_id=(request.get_json(silent=True) or {}).get('requestId')
+            try:sid,jid=identity(parent,source,request_id)
+            except (ValueError,TypeError,AttributeError):return jsonify(error='Rerun requestId must be a UUID; no generation started.'),400
             cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('subscription:'+jid,))
             cur.execute('SELECT id FROM summary_lab_experiments WHERE id=%s',(jid,));existing=cur.fetchone()
             if not existing:

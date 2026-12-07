@@ -1,3 +1,21 @@
+## December 7 — T447 automatic meeting quality fixes
+
+New controlled jobs use source-correction-v2. Question corrections now have frozen
+exchange-ID/exact-text targets and exact source anchors, update all three headings,
+preserve every answer/ID, and pass the existing coverage/source recheck before publication.
+Generation explicitly guards compound-question assent, unresolved referents, logical
+scope and qualification retention across concise/detailed/working Q&A. Meeting Notes,
+Follow-ups and separate Meeting Assessment have distinct concise targets and visible
+length findings, never truncation. Atomic extraction/correction now requires splitting
+adjacent independent propositions and covering distinct downside periods and constraints.
+Existing records are untouched. Explicit subscription requestId creates a separate,
+idempotent rerun; omitted requestId retains existing behavior. No provider fallback.
+2155 safe backend tests,312 frontend tests, compile and build pass; completed HUM replay
+uses zero calls and preserves sections. Fresh HUM v2 request is frozen privately under
+~/.codex/private/hum-mac-agent-quality-v2-20261207, but not yet submitted. Deploy first,
+then enqueue through the existing Mac agent; compare untouched outputs to held-out
+edited reference and prior failed-quality run. No paid calls or investor acceptance.
+
 ## December 7 — fresh HUM Mac-agent test completed, quality not accepted
 
 Job e3cf4959-aa29-5e1f-a34e-9aa90e44c6c5 finished needs_review through the existing Mac

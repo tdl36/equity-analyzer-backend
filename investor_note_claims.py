@@ -323,7 +323,7 @@ Return {"claims":[{"id":"F1","statement":"one proposition","subject":"one busine
 "required":true,"restricted":false,"evidenceIds":["S1"],"conflictsWith":[]}]}.
 Use at most 100 claims, enough to preserve the selected note's major investment drivers, risks and investor stance.
 A supported observation that an ask was not answered has status actual (the absence is observed); do not label that observation unclear merely because the requested number remains unknown. Keep unknown numerical claims unclear.
-One claim must NOT bundle different years, business scopes, metrics, speakers or actuals and forecasts. Split spending amount from spending mix.
+One claim must NOT bundle different years, business scopes, metrics, speakers or actuals and forecasts. Split spending amount from spending mix. Split independent qualitative observations too: adjacent remarks do not establish a causal link. Preserve each distinct year-specific downside and any capital/risk constraint; do not substitute a related but narrower point. Before returning, independently list the major drivers, downside cases and qualifications, then check each is actually represented.
 Split existing flows from newly starting flows and prospective projects; separate prior/current crop years. Keep pilot economics separate from realized earnings.
 A conditional return illustration remains conditional; do not derive savings or upgrade a target to actual. Calculated investor estimates are not quoted guidance.
 Use source_review only for private process observations, with subject private_review, status opinion, required false, restricted true and no conflicts. They never enter shareable prose.
