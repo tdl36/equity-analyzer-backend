@@ -325,7 +325,7 @@ def render_note(result, source, context, concise=False, strict_editorial=False, 
         if kind=='new_interpretation':issues.append(ident+': new interpretation requires investor review.')
         if b['group']=='three_things' and b.get('signal') not in ('positive','mixed','negative'):raise ValueError('Ranked conclusions need a significance label.')
         limit=({'three_things':55,'conclusion':100,'detail':100,'debates':65}[b['group']] if concise else 180)
-        if len(text.split())>limit:issues.append(f'{ident}: block exceeds {limit} words.')
+        if len(re.sub(r'(?m)^\s*[-*]\s+', '', text).split())>limit:issues.append(f'{ident}: block exceeds {limit} words.')
         if concise and b['group']=='three_things' and len(heading.split())>16:
             issues.append(ident+': opening headline exceeds 16 words.')
         groups[b['group']].append(b)

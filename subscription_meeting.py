@@ -124,7 +124,7 @@ class CodexSubscription:
             raise
 
 
-def run(workspace, max_calls=20):
+def run(workspace, max_calls=20, on_checkpoint=None):
     import fcntl
     import controlled_meeting as workflow
     root = Path(workspace).resolve()
@@ -144,6 +144,7 @@ def run(workspace, max_calls=20):
             save_json(root/'status.json',{'status':'running','step':value.get('progress'),
                        'receivedSteps':sum(x.get('status')=='received' for x in value.get('calls',{}).values()),
                        'paidApiCalls':0})
+            if on_checkpoint: on_checkpoint(value)
         adapter = CodexSubscription(root,state,save,max_calls)
         adapter.reconcile()
         try:

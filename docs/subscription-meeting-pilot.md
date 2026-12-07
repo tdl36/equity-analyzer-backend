@@ -44,3 +44,22 @@ Before automatic production cutover: complete a fresh unedited pilot and substan
 comparison, then integrate the existing Mac agent with queued text-generation work,
 visible dependency/status reporting and explicit handling of subscription limits.
 Do not enable silent paid fallback or duplicate legacy generation as a side effect.
+
+## Existing Mac agent connection
+
+On a saved meeting, choose **Generate a subscription draft**. This queues a separate
+Summary/Lab draft for the existing Mac agent. No audio is uploaded or transcribed,
+and no paid model worker is started. The current audio-folder workflow is unchanged.
+The Mac must be awake, online and signed into ChatGPT.
+
+The agent checkpoints each stage to Charlie, preserves local receipts under
+`~/.codex/private/charlie-subscription-jobs`, and uses a stable Mac identity and lease
+to recover interrupted ownership. A local process lock prevents concurrent handlers.
+Received output can replay; uncertain submissions require review and never retry
+automatically. Failed/withheld jobs remain visible; use the owning Mac's private
+receipts for diagnosis. No automatic server recovery or paid-provider fallback.
+
+A completed local package can be seeded into its deterministically identified job
+workspace before queueing, then replayed by the agent without new generation. This
+checks the real claim/checkpoint/save path while retaining the frozen source, output
+and usage receipts. Such replay is integration evidence, not fresh quality evidence.

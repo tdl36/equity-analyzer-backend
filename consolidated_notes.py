@@ -278,7 +278,7 @@ def numeric_issues(sections, source):
     """Conservative review flags, not proof of numerical fidelity or units."""
     def numbers(text):
         text = re.sub(r'(?<=\d),(?=\d{3}\b)', '', text)
-        return set(re.findall(r'(?<![\w.])\d+(?:\.\d+)?(?![\w.])', text))
+        return set(re.findall(r'(?<![\w.])\d+(?:\.\d+)?(?!\w|\.\d)', text))
     supported = numbers(source)
     issues = []
     for key, text in sections.items():

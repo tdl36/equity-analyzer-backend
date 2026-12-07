@@ -1,0 +1,91 @@
+"""Subscription jobs in the existing Lab table; no server model worker or fallback."""
+import copy
+import hashlib
+import json
+import secrets
+import uuid
+from flask import jsonify, request
+import consolidated_notes as c
+import controlled_meeting
+
+PROVIDER='codex_subscription'
+
+def owned(row):
+    return bool(row and (row.get('state') or {}).get('generationProvider')==PROVIDER)
+
+def identity(parent,source):
+    sid=str(uuid.uuid5(uuid.NAMESPACE_URL,'charlie:subscription-v1:'+parent+':'+hashlib.sha256(source.encode()).hexdigest()))
+    return sid,c.identity(sid,source)[0]
+
+def checked_state(row,body):
+    before=row['state'];lease=before.get('subscriptionLease',{})
+    if not secrets.compare_digest(str(body.get('token','')),str(lease.get('token','!'))):
+        raise ValueError('This Mac does not own this subscription job.')
+    state=body.get('state');status=body.get('status','running')
+    if not isinstance(state,dict) or state.get('sourceHash')!=row['source_hash'] or state.get('generationProvider')!=PROVIDER or state.get('workflowProfile')!=controlled_meeting.PROFILE:
+        raise ValueError('Subscription source or workflow identity changed.')
+    if status not in ('running','failed','needs_review','complete'):raise ValueError('Invalid subscription status.')
+    if status=='complete':raise ValueError('Subscription drafts always require investor review.')
+    if row['status'] in ('needs_review','failed') and (status!=row['status'] or state!=before):
+        raise ValueError('Terminal checkpoint differs; reconcile before continuing.')
+    result=copy.deepcopy(state);result['subscriptionLease']=lease
+    result['reviewImport']=before['reviewImport']
+    if status=='needs_review' and not result.get('investorComplete'):raise ValueError('Generation is not finished.')
+    return result,status
+
+def register(bp,get_db,ensure,version,invalidate=None):
+    @bp.post('/api/summary-lab/subscription/<parent>')
+    def enqueue_subscription(parent):
+        ensure()
+        with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT title,raw_notes,topic,topic_type FROM meeting_summaries WHERE id=%s FOR SHARE',(parent,));original=cur.fetchone()
+            if not original:return jsonify(error='Saved meeting not found.'),404
+            source=original.get('raw_notes') or ''
+            if not source.strip() or len(source)>c.SOURCE_MAX_CHARS:return jsonify(error='A saved transcript within the supported length is required. No transcription or API generation was started.'),409
+            sid,jid=identity(parent,source)
+            cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('subscription:'+jid,))
+            cur.execute('SELECT id FROM summary_lab_experiments WHERE id=%s',(jid,));existing=cur.fetchone()
+            if not existing:
+                state=controlled_meeting.initial_state(hashlib.sha256(source.encode()).hexdigest())
+                state.update(generationProvider=PROVIDER,progress='Waiting for your Mac: awake, online and signed into ChatGPT. No API fallback.',reviewImport={'parentSummaryId':parent,'method':'subscription-generation','paidApiCalls':0})
+                title=original['title']+' — Subscription draft'
+                cur.execute("""INSERT INTO meeting_summaries (id,title,raw_notes,topic,topic_type,source_type,doc_type,source_meta)
+                    VALUES (%s,%s,%s,%s,%s,'review-import','meeting',%s::jsonb)""",(sid,title,source,original.get('topic') or 'General',original.get('topic_type') or 'other',json.dumps(state['reviewImport'])))
+                cur.execute("""INSERT INTO summary_lab_experiments (id,title,source,source_hash,baseline,focus,version,model,state,summary_id,output_mode,status,automatic,recovery_enabled)
+                    VALUES (%s,%s,%s,%s,'{}'::jsonb,'',%s,'ChatGPT subscription',%s::jsonb,%s,%s,'queued',FALSE,FALSE)""",(jid,title,source,state['sourceHash'],version,json.dumps(state),sid,c.VERSION))
+        if invalidate:invalidate()
+        return jsonify(id=jid,summaryId=sid,reused=bool(existing),reviewUrl='/?reviewSummary='+sid+'#view=summary'),200 if existing else 202
+
+    @bp.post('/api/summary-lab/subscription-agent/claim')
+    def claim_subscription():
+        if not request.headers.get('Authorization','').startswith('ApiKey '):return jsonify(error='Mac agent authentication required.'),403
+        agent=(request.get_json(silent=True) or {}).get('agentId','')
+        if not isinstance(agent,str) or not 16<=len(agent)<=80:return jsonify(error='Stable Mac identity required.'),400
+        ensure()
+        with get_db(commit=True) as (_,cur):
+            cur.execute("SELECT * FROM summary_lab_experiments WHERE status='running' AND state->>'generationProvider'=%s AND state->'subscriptionLease'->>'agentId'=%s AND NOT cancel_requested AND archived_at IS NULL ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",(PROVIDER,agent))
+            existing=cur.fetchone()
+            if existing:return jsonify(job=dict(existing))
+            cur.execute("""SELECT * FROM summary_lab_experiments WHERE status='queued' AND state->>'generationProvider'=%s
+                AND NOT cancel_requested AND archived_at IS NULL ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1""",(PROVIDER,));row=cur.fetchone()
+            if not row:return jsonify(job=None)
+            state=row['state'];state['subscriptionLease']={'token':secrets.token_urlsafe(32),'agentId':agent}
+            state['progress']='Claimed by your Mac; subscription generation starting. No API fallback.'
+            cur.execute("UPDATE summary_lab_experiments SET state=%s::jsonb,status='running',updated_at=NOW() WHERE id=%s",(json.dumps(state),row['id']))
+            row=dict(row,state=state,status='running')
+        return jsonify(job=row)
+
+    @bp.post('/api/summary-lab/subscription-agent/<jid>/checkpoint')
+    def subscription_checkpoint(jid):
+        if not request.headers.get('Authorization','').startswith('ApiKey '):return jsonify(error='Mac agent authentication required.'),403
+        if request.content_length and request.content_length>10000000:return jsonify(error='Checkpoint too large.'),413
+        ensure();body=request.get_json(silent=True) or {}
+        with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s FOR UPDATE',(jid,));row=cur.fetchone()
+            if not owned(row):return jsonify(error='Subscription job not found.'),404
+            if row.get('cancel_requested') or row['status']=='cancelled':return jsonify(error='Subscription job stopped; do not submit another model call.'),409
+            try:state,status=checked_state(row,body)
+            except ValueError as exc:return jsonify(error=str(exc)),409
+            error='Local subscription generation stopped. Saved receipts require review; no API fallback.' if status=='failed' else None
+            cur.execute('UPDATE summary_lab_experiments SET state=%s::jsonb,status=%s,error=%s,updated_at=NOW() WHERE id=%s',(json.dumps(state),status,error,jid))
+        return jsonify(saved=True,status=status)

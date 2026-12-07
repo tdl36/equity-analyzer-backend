@@ -94,6 +94,11 @@ class ConsolidationTests(unittest.TestCase):
   self.assertTrue(c.numeric_issues({'meeting_notes':'Growth was 4.25%.'}, SOURCE))
   self.assertFalse(c.numeric_issues({'qa_concise':'### Q01\n\nRevenue +4%.'}, SOURCE))
   self.assertFalse(c.numeric_issues({'private_review':'Unclear: 4.25%'}, SOURCE))
+ def test_sentence_period_does_not_hide_source_numbers(self):
+  self.assertEqual(c.numeric_issues({'meeting_notes':'Outlook for 2027 and 1,500 units.'},'Outlook for 2027. Capacity is 1,500.'),[])
+  self.assertEqual(c.numeric_issues({'meeting_notes':'Growth was 3.5%.'},'Growth was 3.5.'),[])
+  self.assertTrue(c.numeric_issues({'meeting_notes':'Growth was 3.50%.'},'Growth was 3.5.'))
+  self.assertTrue(c.numeric_issues({'meeting_notes':'Outlook for 2028.'},'Outlook for 2027.'))
  def test_anchor_binding_only_changes_case_or_whitespace(self):
   inv=copy.deepcopy(INV);inv['exchanges'][0]['question_anchor']='what changed this  quarter?'
   self.assertEqual(len(c.bind_inventory(inv,SOURCE)),1);self.assertEqual(c.validate_inventory(inv,SOURCE),[])

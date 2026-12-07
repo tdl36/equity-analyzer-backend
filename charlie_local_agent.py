@@ -4233,6 +4233,9 @@ def main() -> None:
             except Exception as e:
                 log.debug(f"Doc request check error: {e}")
 
+            from subscription_agent import poll as poll_subscription_meeting
+            poll_subscription_meeting(CHARLIE_API, _agent_headers())
+
             jobs = poll_for_jobs()
             consecutive_errors = 0  # reset on successful poll
 

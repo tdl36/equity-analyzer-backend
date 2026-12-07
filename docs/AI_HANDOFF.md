@@ -1,3 +1,30 @@
+## December 7 — subscription agent connection and CP saved-response continuation
+
+Adds an explicit Generate a subscription draft action for saved meeting transcripts.
+A separate Summary and existing Lab experiment preserve the parent and its versions.
+The existing Mac agent claims one subscription job at a time, uses the local Codex
+adapter, publishes checkpoints, and saves a needs-review package. No new scheduler,
+API-key model path, paid fallback, retranscription or automatic audio-folder cutover.
+Mac awake/online/ChatGPT sign-in dependencies are visible. Existing audio transcription
+and legacy audio generation remain separate; this action starts neither.
+
+Job ownership is frozen to a Mac identity/token. Same-owner recovery retains the lease;
+local process locking prevents competing workers. Received responses replay; uncertain
+submissions stop. Cancel/checkpoint failures prevent the next model call. Terminal
+acknowledgments reconcile without regeneration. Paid Lab workers and retry/revision
+paths reject subscription jobs. The user still approves every output.
+
+CP continuation uses the existing source, extraction, checks and immutable receipts.
+Only source-check failures/missing points and supporting-note defects receive new
+subscription work. Original pilot and earlier research remain preserved. Private
+workspace: /Users/tonydlee/.codex/private/cp-subscription-finish-20261207.
+Final quality, publication and release verification checkpoint will be recorded there.
+No paid model API calls. No research approval or legacy retirement.
+
+Numeric validation now recognizes figures followed by sentence punctuation without
+weakening precision checks. Investor Note word limits exclude Markdown bullet markers.
+Offline regression coverage includes both defects and agent ownership/runtime recovery.
+
 # Charlie AI engineering handoff
 
 ## December 7 — T439 subscription pilot result: source gate withheld CP note

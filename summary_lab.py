@@ -18,6 +18,7 @@ import consolidated_notes
 import investor_meeting_note
 import document_companion
 import controlled_meeting
+import subscription_queue
 import shareable_notes
 from summary_comparison import split_text
 
@@ -538,6 +539,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s', (jid,))
                     row = cur.fetchone()
                 if not row or row['status'] in ('complete','needs_review'): return
+                if subscription_queue.owned(row): return  # Never submit a subscription job to a paid worker.
                 # Dispatching the committed audio intent is not permission to
                 # retry a failed/cancelled experiment or reopen an archive.
                 if prepared_only and (row['status'] != 'queued' or row.get('archived_at')):
@@ -773,7 +775,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s',(jid,))
             existing=cur.fetchone()
             if existing or not create:
-                return jsonify(experiment={**dict(existing), 'can_resume':consolidated_notes.can_resume(existing)} if existing else None)
+                return jsonify(experiment={**dict(existing), 'can_resume':False if subscription_queue.owned(existing) else consolidated_notes.can_resume(existing)} if existing else None)
             if len(source)>consolidated_notes.SOURCE_MAX_CHARS: return jsonify(error=f'Source exceeds the {consolidated_notes.SOURCE_MAX_CHARS:,}-character limit; nothing was truncated or submitted.'),400
             key=provider_credentials.get('anthropic')
             if not isinstance(key,str) or not key.strip(): return jsonify(error='Add a research API key in Settings.'),400
@@ -818,7 +820,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s',(jid,))
             row=cur.fetchone()
         if row and row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE):
-            return jsonify({**dict(row), 'can_resume':consolidated_notes.can_resume(row)})
+            return jsonify({**dict(row), 'can_resume':False if subscription_queue.owned(row) else consolidated_notes.can_resume(row)})
         return (jsonify(dict(row)) if row else (jsonify(error='Experiment not found'),404))
 
     def enqueue(summary_id, api_key=None, output_mode='english', automatic=False, title='Untitled experiment', focus='', source_job_id=None, model=None):
@@ -1088,6 +1090,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         with get_db(commit=True) as (_,cur):
             cur.execute('SELECT output_mode,status,state,archived_at,source,error FROM summary_lab_experiments WHERE id=%s',(jid,))
             existing=cur.fetchone()
+            if subscription_queue.owned(existing):return jsonify(error='Subscription work resumes on the owning Mac; no paid fallback.'),409
             if existing and existing.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE):
                 if not consolidated_notes.can_resume(existing):
                     return jsonify(error='This preview cannot resume: a paid call may have an uncertain outcome. No model call was repeated.'),409
@@ -1105,6 +1108,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s FOR UPDATE',(jid,))
             existing=cur.fetchone()
             if not existing: return jsonify(error='Experiment not found.'),404
+            if subscription_queue.owned(existing):return jsonify(error='Revise this subscription draft on its owning Mac; no paid fallback.'),409
             state=existing.get('state') or {}
             if state.get('workflowProfile') != controlled_meeting.PROFILE:
                 return jsonify(error='Choose a controlled meeting package.'),400
@@ -1129,6 +1133,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s FOR UPDATE',(jid,))
             row=cur.fetchone()
             if not row:return jsonify(error='Experiment not found.'),404
+            if subscription_queue.owned(row):return jsonify(error='Revise this subscription draft on its owning Mac; no paid fallback.'),409
             state=row.get('state') or {}
             if state.get('claimCorrectionId')==meeting_revision.digest(body):return jsonify(id=jid,reused=True),200
             if state.get('workflowProfile')!=controlled_meeting.PROFILE or row.get('status') not in ('failed','complete','needs_review'):
@@ -1166,6 +1171,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         return jsonify(saved=True)
     import meeting_review_import
     meeting_review_import.register(bp,get_db,ensure,invalidate_summaries)
+    subscription_queue.register(bp,get_db,ensure,VERSION,invalidate_summaries)
     investor_meeting_note.register(bp,get_db,ensure,run,VERSION,MODEL,provider_credentials)
     bp.enqueue_working_qa = enqueue_working_qa
     bp.enqueue = enqueue

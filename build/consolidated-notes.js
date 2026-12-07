@@ -182,6 +182,32 @@ export function ConsolidatedNotes({
   }, "Updated review draft. Your original versions are unchanged. ", /*#__PURE__*/React.createElement("a", {
     href: `/?reviewSummary=${encodeURIComponent(state.reviewImport.parentSummaryId)}#view=summary`
   }, "Open the original meeting and its versions")), /*#__PURE__*/React.createElement("div", {
+    className: "workflow-status"
+  }, /*#__PURE__*/React.createElement("button", {
+    style: {
+      maxWidth: '100%'
+    },
+    disabled: busy || active || state.generationProvider === 'codex_subscription',
+    onClick: async () => {
+      setBusy(true);
+      setError('');
+      try {
+        var r = await fetch(`${base}/subscription/${encodeURIComponent(summary.id)}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: '{}'
+        });
+        var d = await r.json();
+        if (!r.ok) throw Error(d.error || 'Subscription request failed.');
+        window.location.href = d.reviewUrl;
+      } catch (e) {
+        setError(e.message + ' No automatic retry was made.');
+        setBusy(false);
+      }
+    }
+  }, "Generate a subscription draft"), /*#__PURE__*/React.createElement("p", null, "Uses this saved transcript and your ChatGPT allowance on your Mac. Creates a separate review; no paid API fallback. Mac must be awake, online and signed in. Audio transcription is separate.")), /*#__PURE__*/React.createElement("div", {
     className: "preview-bar",
     role: "group",
     "aria-label": "Meeting output version"
@@ -212,7 +238,7 @@ export function ConsolidatedNotes({
     className: "comparison-heading"
   }, controlled ? 'Controlled meeting workflow' : 'Consolidated Notes Preview'), /*#__PURE__*/React.createElement("p", null, "Start with the Investor Meeting Note. Supporting notes, complete Q&A and the private Meeting Assessment follow."), controlled ? /*#__PURE__*/React.createElement("div", {
     className: "workflow-status"
-  }, /*#__PURE__*/React.createElement("strong", null, "Source-based draft \xB7 Investor review required"), /*#__PURE__*/React.createElement("p", null, state.contextPolicy, " Original outputs remain available; nothing has been accepted or replaced."), /*#__PURE__*/React.createElement("p", null, state.subscriptionUsage ? /*#__PURE__*/React.createElement(React.Fragment, null, "ChatGPT subscription \xB7 ", state.subscriptionUsage.receivedCalls, " completed stages \xB7 No model API spend \xB7 Uses subscription allowance") : state.reviewImport ? /*#__PURE__*/React.createElement(React.Fragment, null, "Imported review \xB7 Generation usage not supplied; zero server generation calls") : /*#__PURE__*/React.createElement(React.Fragment, null, row.model, " \xB7 ", state.callUsage?.length || 0, " model calls recorded \xB7 Estimated recorded cost $", knownCost.toFixed(2), unknownCost ? ' + usage awaiting reconciliation' : ''))) : /*#__PURE__*/React.createElement(InvestorMeetingNote, {
+  }, /*#__PURE__*/React.createElement("strong", null, "Source-based draft \xB7 Investor review required"), /*#__PURE__*/React.createElement("p", null, state.contextPolicy, " Original outputs remain available; nothing has been accepted or replaced."), /*#__PURE__*/React.createElement("p", null, state.generationProvider === 'codex_subscription' && !state.subscriptionUsage ? /*#__PURE__*/React.createElement(React.Fragment, null, "ChatGPT subscription \xB7 Usage pending \xB7 No API fallback") : state.subscriptionUsage ? /*#__PURE__*/React.createElement(React.Fragment, null, "ChatGPT subscription \xB7 ", state.subscriptionUsage.receivedCalls, " completed stages \xB7 No model API spend \xB7 Uses subscription allowance") : state.reviewImport ? /*#__PURE__*/React.createElement(React.Fragment, null, "Imported review \xB7 Generation usage not supplied; zero server generation calls") : /*#__PURE__*/React.createElement(React.Fragment, null, row.model, " \xB7 ", state.callUsage?.length || 0, " model calls recorded \xB7 Estimated recorded cost $", knownCost.toFixed(2), unknownCost ? ' + usage awaiting reconciliation' : ''))) : /*#__PURE__*/React.createElement(InvestorMeetingNote, {
     summary: summary,
     api: api,
     renderHtml: renderHtml
@@ -220,10 +246,7 @@ export function ConsolidatedNotes({
     role: "status"
   }, "Loading saved preview\u2026"), loaded && !row && /*#__PURE__*/React.createElement("div", {
     className: "my-4"
-  }, /*#__PURE__*/React.createElement("p", null, "Generate from this meeting\u2019s saved original, with a shared question-and-fact inventory and coverage checks. Uses model credits. This creates a separate draft; it does not replace or accept your notes."), /*#__PURE__*/React.createElement("button", {
-    disabled: busy,
-    onClick: () => requestAction(path, {}, 'Preview requested. Saved status will update here.')
-  }, busy ? 'Starting…' : 'Generate consolidated preview')), row && /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("p", null, "No controlled draft is saved for this meeting. Use \u201CGenerate a subscription draft\u201D above to create a separate review from its saved transcript. Your existing outputs remain available.")), row && /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, active ? state.progress || 'Preparing supporting notes…' : row.status === 'failed' ? 'Stopped — review required' : row.status === 'cancelled' ? 'Stopped at your request' : 'Saved supporting notes', " ", active && /*#__PURE__*/React.createElement("button", {
     disabled: busy,
