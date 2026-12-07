@@ -1,3 +1,16 @@
+## December 7 — HUM unanswered-question replay fix
+
+The fresh coverage review added missing questions but deliberately left no answer
+anchor for a genuine nonanswer. The validator previously rejected that representation.
+An unanswered exchange now requires an exact question anchor, explicitly empty answer
+anchor and answer points, and a nonempty nonanswer explanation. Partial answers still
+require evidence; missing question evidence is never accepted. No answer is invented.
+Four saved subscription responses replay unchanged, retaining all 50 reviewed exchanges,
+and the existing Mac agent has resumed at drafting. No manual output prose edits.
+2,148 backend tests, focused subscription checks, compile and frontend build pass.
+Release remains local until the active HUM generation finishes to protect checkpoints.
+Final unedited comparison is pending in hum-mac-agent-fresh-20261207.
+
 ## December 7 — fresh HUM Mac-agent subscription test underway
 
 Fresh HUM uses original saved summary 828f832b-f0e6-4cad-a372-0401fa32a53d;

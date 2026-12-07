@@ -23,6 +23,20 @@ class ConsolidationTests(unittest.TestCase):
   ask=Mock(side_effect=[json.dumps(x) for x in (data or responses())]);state=state if state is not None else {}
   c.generate(SOURCE,state,ask,lambda _:None)
   return state,ask
+ def test_explicit_unanswered_question_retains_question_without_fabricated_answer(self):
+  inv=copy.deepcopy(INV);q=inv['exchanges'][0];q.update(answer_anchor='',points=[],nonanswers=['No direct reply before the next question.'])
+  self.assertEqual(c.validate_inventory(inv,SOURCE),[])
+  ask=Mock();result,audit=c.repair_inventory_anchors(inv,SOURCE,ask,'Inventory')
+  ask.assert_not_called();self.assertEqual(result,inv);self.assertEqual(audit,[])
+ def test_partial_answer_cannot_drop_its_source_anchor(self):
+  inv=copy.deepcopy(INV);q=inv['exchanges'][0];q.update(answer_anchor='',nonanswers=['Margin level unanswered.'])
+  self.assertTrue(c.validate_inventory(inv,SOURCE))
+  q['points']=[];q['nonanswers']=[]
+  self.assertTrue(c.validate_inventory(inv,SOURCE))
+ def test_unanswered_question_still_needs_exact_question_evidence(self):
+  inv=copy.deepcopy(INV);q=inv['exchanges'][0];q.update(question_anchor='Invented question',answer_anchor='',points=[],nonanswers=['No reply.'])
+  self.assertTrue(c.validate_inventory(inv,SOURCE))
+
  def test_legacy_prose_only_enters_final_comparison_not_generation(self):
   ask=Mock(side_effect=[json.dumps(x) for x in responses()])
   c.generate(SOURCE,{},ask,lambda _:None,{'brief':'LEGACY_CONTAMINATION_SENTINEL'})

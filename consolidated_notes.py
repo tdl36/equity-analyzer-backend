@@ -61,6 +61,9 @@ followups. Compound questions retain every ask. Questions can lack punctuation. 
 invent questions for prepared remarks; capture those facts separately. Include source
 facts across all material topics and economic mechanisms. No arbitrary count cap.
 Exact anchors must be nonempty distinctive verbatim substrings, not corrected paraphrases.
+Exception: a genuinely unanswered question has answer_anchor "", points [], and a
+nonempty nonanswers explanation. Keep its exact question_anchor; never invent an answer
+or use the next question as an answer. Partial answers still require an answer_anchor.
 Copy anchors byte-for-byte, including restarts and repeated words. Never smooth speech
 inside an anchor. For a very short answer, copy enough contiguous neighboring source
 context to obtain at least 8 characters; keep the actual answer meaning separate.
@@ -113,6 +116,13 @@ def parse(text):
     return value
 
 
+def unanswered_exchange(row):
+    """An explicit nonanswer has no answer quotation; never fabricate one to bind it."""
+    return (row.get('answer_anchor') == '' and row.get('points') == []
+            and isinstance(row.get('nonanswers'), list) and bool(row['nonanswers'])
+            and all(isinstance(x, str) and x.strip() for x in row['nonanswers']))
+
+
 def validate_inventory(value, source):
     issues=[]
     for group, anchors in [('exchanges', ('question_anchor','answer_anchor')), ('facts',('anchor',))]:
@@ -124,6 +134,7 @@ def validate_inventory(value, source):
             if row['id'] in ids: issues.append('Duplicate inventory ID: '+row['id'])
             ids.add(row['id'])
             for field in anchors:
+                if group == 'exchanges' and field == 'answer_anchor' and unanswered_exchange(row): continue
                 anchor=row.get(field)
                 if not isinstance(anchor,str) or len(anchor.strip())<8 or anchor not in source:
                     issues.append(row['id']+': source anchor is not exact ('+field+').')
@@ -155,6 +166,7 @@ def bind_inventory(value, source):
     for group, fields in [('exchanges', ('question_anchor', 'answer_anchor')), ('facts', ('anchor',))]:
         for row in value.get(group, []):
             for field in fields:
+                if group == 'exchanges' and field == 'answer_anchor' and unanswered_exchange(row): continue
                 anchor = row.get(field)
                 if not isinstance(anchor, str) or len(anchor.strip()) < 8 or anchor in source: continue
                 pattern = r'(?<!\w)' + r'\s+'.join(re.escape(word) for word in anchor.split()) + r'(?!\w)'
@@ -187,6 +199,7 @@ def repair_inventory_anchors(value, source, call, stage):
     for group, fields in [('exchanges', ('question_anchor', 'answer_anchor')), ('facts', ('anchor',))]:
         for row in value.get(group, []):
             for field in fields:
+                if group == 'exchanges' and field == 'answer_anchor' and unanswered_exchange(row): continue
                 anchor = row.get(field)
                 if not isinstance(anchor, str) or len(anchor.strip()) < 8 or anchor not in source:
                     invalid.append({'group':group, 'id':row['id'], 'field':field, 'item':row})
