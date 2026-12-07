@@ -91,7 +91,7 @@ def register(bp,get_db,ensure,version,invalidate=None):
         return jsonify(saved=True,status=status)
 
     @bp.post('/api/summary-lab/subscription-agent/<jid>/resume')
-    def resume_subscription():
+    def resume_subscription(jid):
         if not request.headers.get('Authorization','').startswith('ApiKey '):return jsonify(error='Mac agent authentication required.'),403
         ensure();body=request.get_json(silent=True) or {}
         with get_db(commit=True) as (_,cur):
