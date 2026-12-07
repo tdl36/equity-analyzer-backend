@@ -47,6 +47,7 @@ class ControlledPackageTests(unittest.TestCase):
 
     def test_full_package_saves_both_phases_and_reuses_every_response(self):
         state=m.initial_state('hash')
+        state.pop('editorialPolicy')  # Frozen pre-editorial response fixture.
         ask=Mock(side_effect=[json.dumps(x) for x in self.supporting_responses()+[claims(),decisions(),draft(),final()]])
         m.generate(SOURCE+' '+CLAIM_SOURCE,state,ask,lambda _:None)
         self.assertEqual(set(state['sections']),set(m.KEYS))

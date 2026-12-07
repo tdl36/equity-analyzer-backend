@@ -1,3 +1,22 @@
+## December 7 — T453 bounded editorial compression
+
+Adds meeting_editorial.py to the controlled workflow for new requests. It edits only
+Investor Note and Meeting Notes, targets concise investor prose and natural thematic
+bullets, and removes repeated caution without removing material conditions/nonanswers.
+Every original paragraph needs explicit before/after coverage; a separate review checks
+every paragraph and each section independently. New numerical tokens are rejected even
+with positive model judgments. Failed sections retain their previous text. Complete Q&A,
+Meeting Assessment, legacy outputs and originals are outside the edit scope.
+Two journaled subscription stages, no open-ended editorial retry. Accepted prose records
+its output hashes, before text and independent preservation review; earlier claim checks
+are explicitly labeled as applying to pre-editorial text. Existing factual warnings remain.
+An editorialOnly preserved continuation skips all completed generation and earlier repairs.
+Offline HUM replay reaches Editorial compression directly; QA/Assessment unchanged.
+Private run/checkpoints: ~/.codex/private/hum-editorial-20261207/. No paid API calls.
+Deploy and run one bounded HUM editorial continuation; inspect actual reduction and
+preservation decisions before claiming improvement. Prior edited reference is comparison
+only, never fed as factual source to the editor.
+
 ## December 7 — HUM saved and verified after source adjudication
 
 Production T452 is verified at a79ccc7 (backend revision and hosted asset equality).

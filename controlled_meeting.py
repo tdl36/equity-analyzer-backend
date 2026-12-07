@@ -2,6 +2,7 @@
 import consolidated_notes as c
 import investor_meeting_note as note
 import meeting_quality as quality
+import meeting_editorial
 
 PROFILE = 'automatic-controlled-meeting-v1'
 KEYS = ('investor_note', 'quick_take', 'meeting_notes', 'qa_concise', 'qa_detailed',
@@ -14,7 +15,7 @@ PACKETS = {name: {k: v for k, v in packet.items() if k in KEYS}
 def initial_state(source_hash):
     return {'outputMode': c.VERSION, 'workflowProfile': PROFILE,
             'sourceHash': source_hash, 'sections': {}, 'issues': [],
-            'automaticQualityPolicy': quality.VERSION, 'generationRecipe': note.RECIPE, 'investorContext': {'sourceOnly': True},
+            'editorialPolicy': meeting_editorial.POLICY, 'automaticQualityPolicy': quality.VERSION, 'generationRecipe': note.RECIPE, 'investorContext': {'sourceOnly': True},
             'contextPolicy': 'Source-only draft. No investor thesis or estimates have been approved for this meeting.'}
 
 
@@ -37,7 +38,8 @@ def generate(source, state, ask, save, baseline=None):
         state['investorIssues'] = list(state.get('issues', []))
         state['investorComplete'] = True
         save(state)
-    state['issues'] = state.get('supportingIssues', []) + state.get('investorIssues', [])
+    meeting_editorial.generate(source,state,ask,save,note)
+    state['issues'] = state.get('supportingIssues', []) + state.get('investorIssues', []) + state.get('editorialIssues', [])
     if state.get('revision'):
         state['revisionComplete'] = True
     state['completedSections'] = list(state['sections'])

@@ -36,7 +36,7 @@ def checked_state(row,body):
     if status=='needs_review' and not result.get('investorComplete'):raise ValueError('Generation is not finished.')
     return result,status
 
-def saved_resume_state(row,parent,source):
+def saved_resume_state(row,parent,source,editorial_only=False):
     if not owned(row) or row.get('status')!='needs_review' or row.get('cancel_requested') or row.get('archived_at'):
         raise ValueError('Only a finished subscription draft can seed a preserved continuation.')
     old=row['state']
@@ -45,6 +45,13 @@ def saved_resume_state(row,parent,source):
     if not old.get('supportingComplete') or not old.get('atomicClaims') or not old.get('claimSourceCheck') or any(v.get('status')!='received' for v in old.get('calls',{}).values()):
         raise ValueError('Saved responses are incomplete or uncertain.')
     state=copy.deepcopy(old)
+    if editorial_only:
+        import meeting_editorial
+        if not old.get('investorComplete') or not old.get('sections',{}).get('investor_note'):raise ValueError('Editorial continuation requires a complete saved note.')
+        state['editorialPolicy']=meeting_editorial.POLICY
+        for key in ('editorialComplete','editorialInput','editorialReview','editorialIssues','subscriptionIdentity','subscriptionLease'):state.pop(key,None)
+        state['qualityResume']={'fromJobId':str(row['id']),'reusedCalls':len(old.get('calls',{})),'editorialOnly':True}
+        return state
     state['qualityResume']={'fromJobId':str(row['id']),'claims':{'inventory':copy.deepcopy(old['atomicClaims']),'check':copy.deepcopy(old['claimSourceCheck'])},'reusedCalls':len(old.get('calls',{}))}
     if old.get('sections',{}).get('investor_note') and old.get('claimConsistencyCheck') and old.get('noteAllowedClaims'):
         from thesis_imports import digest
@@ -83,7 +90,7 @@ def register(bp,get_db,ensure,version,invalidate=None):
                     try:resume_id=str(uuid.UUID(resume_id))
                     except (ValueError,TypeError,AttributeError):return jsonify(error='Invalid saved job ID.'),400
                     cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s FOR SHARE',(resume_id,));prior=cur.fetchone()
-                    try:state=saved_resume_state(prior,parent,source)
+                    try:state=saved_resume_state(prior,parent,source,editorial_only=(request.get_json(silent=True) or {}).get('editorialOnly') is True)
                     except ValueError as exc:return jsonify(error=str(exc)),409
                 state.update(generationProvider=PROVIDER,progress='Waiting for your Mac: awake, online and signed into ChatGPT. No API fallback.',reviewImport={'parentSummaryId':parent,'method':'subscription-generation','paidApiCalls':0})
                 title=original['title']+' — Subscription draft'
