@@ -1,5 +1,25 @@
 # Charlie AI engineering handoff
 
+## December 7 — T437 subscription generation pilot infrastructure
+
+Added an explicit local Codex/ChatGPT-subscription adapter to the existing controlled
+meeting workflow. It freezes source and implementation, journals every stage and
+usage, recovers received output without resubmission, bounds calls, and stops on
+uncertain outcomes. API credentials/config overrides are excluded; ChatGPT login is
+required and there is no paid API fallback. Complete Q&A and separate assessment
+use the existing quality gates. No automatic folder/provider cutover yet.
+
+The prepare/run/publish helper freezes a saved meeting, generates privately, and
+imports a separate unaccepted review only when the Investor Note exists. Publication
+verifies exact saved state and preservation of originals. Review UI distinguishes
+reported subscription usage from API costs and unknown imported generation usage.
+See docs/subscription-meeting-pilot.md. CP pilot workspace:
+`/Users/tonydlee/.codex/private/cp-subscription-production-20261207`.
+At this checkpoint the fresh CP run is in progress; no complete package or semantic
+parity claim yet. No paid model API test or retranscription. Remaining: finish and
+inspect the unedited CP result, publish/verify it, then design the existing Mac-agent
+queue integration before changing automatic production routing.
+
 ## December 6 — T436 automatic meeting wording and anchor safeguards
 
 New controlled meetings (including the automatic audio branch) use expanded shared

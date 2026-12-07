@@ -47,3 +47,13 @@ class ImportTests(unittest.TestCase):
   self.assertEqual(sum('INSERT INTO meeting_summaries' in x for x in statements),1)
   self.assertEqual(sum('INSERT INTO summary_lab_experiments' in x for x in statements),1)
   self.assertFalse(any('UPDATE ' in x or 'DELETE ' in x for x in statements));self.assertEqual(invalidator.call_count,2)
+
+ def test_subscription_usage_is_bounded_and_frozen_without_approval(self):
+  b=payload();prior=m.prepare('parent',SOURCE,b)[0]
+  b['subscriptionUsage']={'receivedCalls':7,'inputTokens':12000,'cachedInputTokens':1000,'outputTokens':2000}
+  sid,_,state=m.prepare('parent',SOURCE,b)
+  self.assertNotEqual(sid,prior);self.assertEqual(state['subscriptionUsage'],b['subscriptionUsage'])
+  self.assertFalse(state['qualityGate']['investorAccepted'])
+  for value in [True,-1,25,'7']:
+   b['subscriptionUsage']['receivedCalls']=value
+   with self.assertRaises(ValueError):m.prepare('parent',SOURCE,b)

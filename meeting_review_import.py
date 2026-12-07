@@ -34,6 +34,12 @@ def prepare(parent_id, source, body):
             if len(entry[key])<8 or entry[key] not in source:
                 raise ValueError('Question or answer anchor is not in the saved original: '+entry['id'])
     frozen={'parentSummaryId':parent_id,'sourceHash':source_hash,'title':title.strip(),'sections':sections,'qaEntries':entries}
+    usage = body.get('subscriptionUsage')
+    if usage is not None:
+        fields = {'receivedCalls','inputTokens','cachedInputTokens','outputTokens'}
+        if not isinstance(usage,dict) or set(usage)!=fields or any(type(v) is not int or not 0<=v<=100000000 for v in usage.values()) or not 1<=usage['receivedCalls']<=24:
+            raise ValueError('Invalid subscription usage receipt summary.')
+        frozen['subscriptionUsage']=copy.deepcopy(usage)
     fingerprint=hashlib.sha256(json.dumps(frozen,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     sid=str(uuid.uuid5(uuid.NAMESPACE_URL,'charlie:review-import:'+fingerprint))
     jid,_=c.identity(sid,source)
@@ -45,6 +51,9 @@ def prepare(parent_id, source, body):
            'qualityGate':{'sourceAnchorsMatched':True,'sourceTruthVerified':False,'investorAccepted':False},
            'investorContext':{'sourceOnly':True},'calls':{},'callUsage':[],
            'reviewImport':{'fingerprint':fingerprint,'parentSummaryId':parent_id,'method':'subscription-assisted-review','paidApiCalls':0}}
+    if usage is not None:
+        state['subscriptionUsage']=copy.deepcopy(usage)
+        state['progress']='Subscription-generated review saved. Existing versions preserved. No server generation was run.'
     for field,key in [('concise','qa_concise'),('detailed','qa_detailed'),('working','qa_working')]:
         state['sections'][key]='\n\n'.join('### '+e['id']+'\n\n**Q:** '+e['question']+'\n\n**A:**\n\n'+e[field] for e in entries)
     state['inventory']={'exchanges':[{k:e[k] for k in ('id','question','question_anchor','answer_anchor')} for e in entries], 'facts':[], 'broker_names':[]}
