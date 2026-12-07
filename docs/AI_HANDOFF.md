@@ -27,8 +27,19 @@ No output prose is manually cleaned during these tests. Evidence and all failed 
 `/Users/tonydlee/.codex/private/hum-automatic-quality-20261206`.
 These are targeted subscription tests, not a fresh full production-provider run or
 proof that every future note will match the approved benchmark. No paid API tests,
-production model switch, HUM replacement or legacy retirement. Deployment verification
-and final bounded correction result follow in the release checkpoint.
+production model switch, HUM replacement or legacy retirement.
+
+Final follow-up: 2,119 backend tests pass. Unresolved correction findings are now
+appended automatically to the distinct private-review section before source recheck.
+A correctly bounded Group MA test applied two Pro-generated corrections without
+manual prose edits, preserving Q&A and separate assessment. Recheck still flags the
+conditional break-even comparison scope; this is a remaining review issue, not a
+clean semantic quality pass. The earlier mixed excerpt guard correctly withheld
+changes for missing question coverage. Fresh-generation inputs excluded edited answers;
+targeted correction tests used known findings and a synthetic assessment fixture,
+so they do not prove end-to-end autonomous detection of every semantic error.
+See private verification.json and complete-case/final-result.json. Frontend T436
+exact app/service-worker bytes verified; final backend revision verification pending.
 
 ## December 4 — T435 separate saved review import for HUM
 

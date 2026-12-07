@@ -221,6 +221,12 @@ def supporting(source, state, ask, save, api):
         applied_patches.append(copy.deepcopy(resolved))
     if [x['id'] for x in entries] != [x['id'] for x in candidate.get('qaEntries', [])]:
         raise ValueError('Automatic corrections changed question coverage.')
+    # Preserve unresolved diagnostics in the dedicated private output, not public prose.
+    private = candidate['sections'].get('private_review', '')
+    additions = [item for item in result['unresolved'] if item.strip() and item not in private]
+    if additions:
+        candidate['sections']['private_review'] = (private + '\n\n### Automatic review items\n\n' +
+            '\n'.join('- ' + item for item in dict.fromkeys(additions))).strip()
     review = api.saved_call(state, 'Automatic supporting source recheck', RULES+
         '\nIndependently check every corrected section against the original. Return '
         '{"issues":["actual remaining factual or wording defect"],'

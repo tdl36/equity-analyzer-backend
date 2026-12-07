@@ -25,6 +25,18 @@ class AutomaticEditorialTests(unittest.TestCase):
         q.supporting('The CFO expects improvement.',state,ask,lambda _:None,api)
         self.assertEqual(ask.call_count,2)
 
+    def test_unresolved_items_are_private_and_visible_to_recheck(self):
+        import json
+        state={'sections':{'meeting_notes':'The respondent expects improvement.',
+                           'private_review':'Existing private caveat.'},'supportingIssues':[],'qaEntries':[]}
+        ask=Mock(side_effect=[json.dumps({'patches':[], 'unresolved':['Unclear comparison base.']}),
+            '{"issues":[],"coveragePreserved":true,"assessmentSeparate":true}'])
+        q.supporting('The CFO expects improvement.',state,ask,lambda _:None,api)
+        self.assertIn('Existing private caveat.',state['sections']['private_review'])
+        self.assertIn('Unclear comparison base.',state['sections']['private_review'])
+        self.assertIn('Automatic review items',ask.call_args_list[-1].args[1])
+        self.assertNotIn('Unclear comparison',state['sections']['meeting_notes'])
+
 class AnchorRepairTests(unittest.TestCase):
     source="Anything missed? No. I don't hopefully we'll we'll get we'll have another discussion."
     def inventory(self):
