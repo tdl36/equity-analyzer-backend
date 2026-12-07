@@ -38,6 +38,22 @@ def validate_review(review,blocks,keys):
     return rows
 
 
+def merge_fallback_review(previous,fresh,affected):
+    """Only changed coverage can replace an earlier judgment on frozen source/text."""
+    old={r['key']:r for r in previous};result=[];reused={}
+    for row in fresh:
+        k=row['key'];prior={c['beforeId']:c for c in old[k]['coverageChecks']}
+        merged=copy.deepcopy(row)
+        merged['coverageChecks']=[copy.deepcopy(c if c['beforeId'] in affected[k] else prior[c['beforeId']]) for c in row['coverageChecks']]
+        reused[k]=[c['beforeId'] for c in row['coverageChecks'] if c['beforeId'] not in affected[k]]
+        covered=all(c['preserved'] for c in merged['coverageChecks'])
+        merged['meaningPreserved']=covered
+        merged['materialDetailsPreserved']=covered
+        # New-claim and editorial judgments remain required; never promote those.
+        result.append(merged)
+    return result,reused
+
+
 def generate(source,state,ask,save,api):
     if state.get('editorialPolicy')!=POLICY or state.get('editorialComplete'):return
     keys=('investor_note','meeting_notes')
@@ -113,13 +129,21 @@ Judge whether repetition and length materially improve while keeping the usable 
         candidate=copy.deepcopy(candidate)
         for k in keys:
             for para in candidate['sections'][k]['paragraphs']:
-                para['text']=restorations.get(k+':'+para['id'],para['text'])
+                key=k+':'+para['id']
+                if key in restorations:
+                    original=restorations[key]
+                    heading=re.match(r'^(#{1,6}[^\n]+)\n',para['text'])
+                    para['text']=(heading.group(1)+'\n\n' if heading and not original.lstrip().startswith('#') else '')+original
             proposed[k]='\n\n'.join(p['text'] for p in candidate['sections'][k]['paragraphs'])
         state['editorialFallback']={'beforeReview':review,'restoredParagraphs':list(restorations),'method':'exact_original_text'};save(state)
         changed_keys=[k for k in keys if any(x.startswith(k+':') for x in restorations)]
         spec=review_prompt.split('\nBEFORE:\n')[0].replace('with both section keys','with only these section keys: '+', '.join(changed_keys))
         checked=api.saved_call(state,'Editorial conservative fallback check '+fingerprint[:12],spec+'\nBEFORE:\n'+json.dumps({k:blocks[k] for k in changed_keys})+'\nPROPOSED:\n'+json.dumps({'sections':{k:candidate['sections'][k] for k in changed_keys}})+'\nORIGINAL EVIDENCE:\n'+source+'\nFailed passages were restored verbatim from the original. Verify that surrounding compression still preserves coverage. Do not require solving a pre-existing source issue to accept an editorial improvement. Report those separately in issues.',ask,save,10000)
-        updated={r['key']:r for r in validate_review(checked,blocks,changed_keys)}
+        affected={k:{c['beforeId'] for c in candidate['sections'][k]['coverage'] if any(k+':'+pid in restorations for pid in c['afterIds'])} for k in changed_keys}
+        checked_rows=validate_review(checked,blocks,changed_keys)
+        merged,reused=merge_fallback_review(rows,checked_rows,affected)
+        state['editorialFallback'].update(rawReview=checked,reusedCoverageIds=reused,changedCoverageIds={k:sorted(v) for k,v in affected.items()},headingPreserved=True)
+        updated={r['key']:r for r in merged}
         rows=[updated.get(row['key'],row) for row in rows]
         review={'sections':rows}
         issues=[k+': editorial draft introduced a numerical token.' for k in keys if numbers(proposed[k])-numbers(before[k])]

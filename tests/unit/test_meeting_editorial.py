@@ -75,3 +75,14 @@ class EditorialTests(unittest.TestCase):
         self.assertEqual(state['sections']['investor_note'],'Growth may reach 5% if funding holds.')
         self.assertEqual(state['editorialFallback']['method'],'exact_original_text')
         self.assertEqual(state['editorialReview']['acceptedSections'],['investor_note','meeting_notes'])
+
+    def test_fallback_does_not_reopen_unchanged_coverage(self):
+        _,_,review=self.fixture();old=review['sections'];fresh=copy.deepcopy(old[:1])
+        fresh[0]['coverageChecks'][1]['preserved']=False
+        fresh[0]['meaningPreserved']=False;fresh[0]['materialDetailsPreserved']=False
+        merged,reused=e.merge_fallback_review(old,fresh,{'investor_note':{'P1'}})
+        self.assertTrue(merged[0]['meaningPreserved']);self.assertTrue(merged[0]['materialDetailsPreserved'])
+        self.assertEqual(reused,{'investor_note':['P2']})
+        fresh[0]['coverageChecks'][0]['preserved']=False
+        merged,_=e.merge_fallback_review(old,fresh,{'investor_note':{'P1'}})
+        self.assertFalse(merged[0]['meaningPreserved'])

@@ -1,3 +1,21 @@
+## December 7 — T456 stable editorial coverage, zero-call replay
+
+The fallback review reopened unchanged P15 after it had passed the preceding check.
+T456 merges judgments only for original paragraphs affected by restored output IDs;
+unchanged coverage retains its prior exact-source decision. Raw new review, changed IDs
+and reused IDs remain in audit. New-claim and editorial-improvement booleans still must
+pass; a failed changed coverage judgment cannot be promoted. Restoration preserves a
+previously checked heading when the original body has no heading.
+Offline replay of all 37 received HUM responses now accepts both sections without any
+new model call: Investor Note 983 words (was 1176), Meeting Notes 1680 (was 1920).
+Changed fallback coverage is P2/P3/P8/P9; P15 remains on its prior unchanged-text check.
+Warnings and source ambiguities stay visible; no claim of investor acceptance or factual
+truth certification. Next: deploy, save zero-call continuation and verify remote equality,
+all 60 Q&A, separate Assessment and prior-version preservation. Private artifacts under
+~/.codex/private/hum-editorial-20261207/. Five subscription calls total for editorial test;
+no paid API calls. Future refinement should prove the bounded pipeline locally using saved
+responses before release, avoiding deployment between each model-evaluation iteration.
+
 ## December 7 — T455 exact-text fallback for failed editorial passages
 
 T454 HUM repair accepted the 983-word Investor Note with all paragraph coverage preserved.
