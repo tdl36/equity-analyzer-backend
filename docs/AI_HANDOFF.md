@@ -1,3 +1,26 @@
+## December 7 — Fresh CP subscription test: partial result, legacy retained
+
+User requested fresh CP CEO generation from saved transcript, unedited comparison,
+complete Q&A and separate Meeting Assessment, no paid APIs and no legacy retirement.
+Job 0855eefb-6c36-5c63-a5e1-cf60bebe0fcf; review summary
+54f197f7-ca28-5f15-b1d9-c080902e98a9. Fresh run (no prior answer replay):
+16 received subscription calls, 30.7 minutes, zero paid API calls/fallback.
+Source hash matches; 18 exchange groups in all three Q&A variants. Notes 1888 words
+(prior controlled 3188), Assessment 469 (prior 3107); separate Assessment retained.
+Investor Note was WITHHELD: required F101 industrial-routing-options claim was
+rejected for named-speaker attribution in S9/S10, while the omission check still
+required the same point. 90 claims allowed; do not call this an end-to-end pass.
+No manual prose edits. Some genuinely ambiguous figures remain withheld. Supporting
+outputs retain tariff-amount ambiguity, a missing period qualifier in concise Q01,
+and generic CSX wording instead of the zero-to-zero example. Notes exceed 1700 target;
+Assessment should clarify Greg Abel versus CPKC attribution. No legacy retirement.
+Production sections/Q&A equal local state; original Summaries, prior controlled and
+both legacy Lab states/baselines verified unchanged. No code/deployment this turn.
+Private report: ~/.codex/private/cp-fresh-comparison-20261207/CP-CEO-comparison.html.
+Next: repair source-turn attribution context and required-omission reconciliation,
+then resume using saved responses. Do not blindly rerun fresh, weaken factual gates,
+or authorize paid APIs. Investigate repeated-context cost/latency before broader tests.
+
 ## December 7 — HUM editorial version saved and verified
 
 T456 code deployed and verified at 2f1ea26 (backend revision and hosted asset equality).
