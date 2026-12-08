@@ -1,3 +1,23 @@
+## December 7 — T457 exact source-turn context; CP Investor Note completed locally
+
+Claim excerpts now carry the exact preceding source label and offset, scoped only to
+that turn. Passage bytes/IDs remain unchanged; generic labels stay unidentified.
+Scoped repair/check identity includes this context. Named attribution and frozen
+coverage still require affirmative checks; no approval or factual gate was bypassed.
+CP continuation reused 16 received upstream responses and needed 12 new subscription
+calls, zero paid APIs. F101 and its frozen routing-options requirement pass with the
+original Keith label. The 942-word Investor Note passes source consistency, required
+coverage, numerical/public-language checks and editorial preservation, without manual
+prose edits. Meeting Notes compression was rejected for lost qualifications; the
+1888-word prior text was retained. All 18 Q&A entries/variants and separate 469-word
+Meeting Assessment remain unchanged. Legacy and prior CP versions are preserved.
+2175 backend tests, 312 frontend tests, focused context tests, compile and build pass.
+Private continuation/proof: ~/.codex/private/cp-turn-context-20261207/.
+Release/publication verification is pending; record exact revision and review link
+once verified. This is an unaccepted source-only draft, not approved thesis/estimates.
+Remaining refinement: fuller Meeting Notes, existing supporting-view attribution and
+ambiguous-figure warnings, and runtime/token efficiency. No new full rerun is needed.
+
 ## December 7 — Fresh CP subscription test: partial result, legacy retained
 
 User requested fresh CP CEO generation from saved transcript, unedited comparison,

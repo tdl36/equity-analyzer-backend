@@ -4,10 +4,43 @@ Uses the existing call journal. Never accepts research, retries or changes old r
 """
 import copy
 import json
+import re
 from thesis_imports import digest
 
 POLICY='source-correction-v3'
 
+
+
+def contextual_evidence(source, evidence, api):
+    """Attach exact preceding turn labels without changing passage bytes or identity.
+
+    A label is source metadata, not verified identity. Never resolve generic speakers
+    by inference. The opening label applies only until the next label in the passage.
+    """
+    passages={p['id']:p for p in api.evidence_passages(source)}
+    labels=list(re.finditer(r'(?m)^([^\n:]{1,60}):[ \t]*',source))
+    result=copy.deepcopy(evidence)
+    for ident,row in result.items():
+        passage=passages.get(ident)
+        if row.get('origin')!='meeting' or not passage or row.get('text')!=passage['text']:
+            continue
+        preceding=next((m for m in reversed(labels) if m.start()<=passage['start']),None)
+        if preceding:
+            row['openingTurn']={'label':preceding.group(0),'sourceStart':preceding.start(),
+                                'appliesUntilNextLabel':True,'identityInferred':False}
+    return result
+
+
+TURN_RULES = """Source excerpts may start inside an answer. openingTurn is the exact
+preceding source label and its character offset; use it for the opening continuation
+until a subsequent label in the excerpt changes the turn. Generic Speaker labels
+remain unidentified; never map them to a named person by guesswork. Do not reject a
+named attribution merely because its label precedes the excerpt when openingTurn
+supplies that exact name. If identity remains unclear, preserve the supported point
+without an unsupported personal attribution. Coverage must be judged against the
+current repaired claims, not the wording of the old omission finding. A required
+point is covered only by supported claims retaining its material qualifications.
+"""
 
 def freeze(claims, checked, source_hash):
     return {'sourceHash':source_hash,'requiredClaimIds':[k for k,v in claims.items() if v['required'] and not v['restricted']],
@@ -41,13 +74,13 @@ def merge_check(claims, before, checked, changed, contract):
 
 def prepare_claims(source,state,ask,save,api,c,q):
     baseline=state.get('qualityResume',{}).get('claims')
-    evidence=state['claimEvidence']
+    evidence=contextual_evidence(source,state['claimEvidence'],api)
     if baseline:
         claims=copy.deepcopy(baseline['inventory']);checked=copy.deepcopy(baseline['check'])
     else:
-        raw=api.saved_call(state,'Investor note atomic claims',c.EXTRACT+'\n'+q.RULES+'\nEVIDENCE:\n'+json.dumps(evidence),ask,save,20000)
+        raw=api.saved_call(state,'Investor note atomic claims',c.EXTRACT+'\n'+q.RULES+'\n'+TURN_RULES+'\nEVIDENCE:\n'+json.dumps(evidence),ask,save,20000)
         claims=c.inventory(raw,evidence)
-        checked=api.saved_call(state,'Investor note claim source check',c.CHECK+'\n'+q.RULES+'\nCLAIMS:\n'+json.dumps(claims)+'\nEVIDENCE:\n'+json.dumps(evidence),ask,save,14000)
+        checked=api.saved_call(state,'Investor note claim source check',c.CHECK+'\n'+q.RULES+'\n'+TURN_RULES+'\nCLAIMS:\n'+json.dumps(claims)+'\nEVIDENCE:\n'+json.dumps(evidence),ask,save,14000)
     # Validate the baseline before freezing anything, including all prior decisions.
     _,_,blocked=c.adjudicate(checked,claims,evidence)
     contract=copy.deepcopy(state.get('coverageContract') or freeze(claims,checked,digest(source)))
@@ -58,8 +91,8 @@ def prepare_claims(source,state,ask,save,api,c,q):
     evidence_ids={x for k in failed for x in claims[k]['evidenceIds']}
     evidence_ids.update(x for r in contract['requirements'] for x in r['evidenceIds'])
     selected={k:v for k,v in evidence.items() if k in evidence_ids}
-    revision=digest({'claims':claims,'check':checked,'contract':contract})[:12]
-    result=api.saved_call(state,'Scoped claim repairs v3 '+revision,q.RULES+'\nRepair ONLY failed claims below and add ONLY claims needed for still-uncovered frozen requirements. Preserve unaffected fields; change rejected dimensions only. Do not append adjacent context or another claim to a qualification. Remove unrelated qualifications rather than rebundling them. Existing coverage candidates below may already fully cover requirements; do not duplicate them. Return {"updates":[complete original claim objects with the same IDs and flags],"additions":[complete new claim objects with unused IDs]}. No new coverage agenda, no rewriting unaffected claims. Original evidence governs. Preserve source uncertainty.\nFAILED:\n'+json.dumps({k:claims[k] for k in failed})+'\nFINDINGS:\n'+json.dumps(failed)+'\nFROZEN REQUIREMENTS:\n'+json.dumps(contract['requirements'])+'\nEXISTING COVERAGE CANDIDATES:\n'+json.dumps({k:v for k,v in claims.items() if set(v['evidenceIds']) & evidence_ids})+'\nCLAIM SCHEMA:\n'+c.EXTRACT+'\nEXISTING IDS:\n'+json.dumps(list(claims))+'\nORIGINAL EVIDENCE:\n'+json.dumps(selected),ask,save,10000)
+    revision=digest({'claims':claims,'check':checked,'contract':contract,'turnContext':selected})[:12]
+    result=api.saved_call(state,'Scoped claim repairs v3 '+revision,q.RULES+'\n'+TURN_RULES+'\nRepair ONLY failed claims below and add ONLY claims needed for still-uncovered frozen requirements. Preserve unaffected fields; change rejected dimensions only. Do not append adjacent context or another claim to a qualification. Remove unrelated qualifications rather than rebundling them. Existing coverage candidates below may already fully cover requirements; do not duplicate them. Return {"updates":[complete original claim objects with the same IDs and flags],"additions":[complete new claim objects with unused IDs]}. No new coverage agenda, no rewriting unaffected claims. Original evidence governs. Preserve source uncertainty.\nFAILED:\n'+json.dumps({k:claims[k] for k in failed})+'\nFINDINGS:\n'+json.dumps(failed)+'\nFROZEN REQUIREMENTS:\n'+json.dumps(contract['requirements'])+'\nEXISTING COVERAGE CANDIDATES:\n'+json.dumps({k:v for k,v in claims.items() if set(v['evidenceIds']) & evidence_ids})+'\nCLAIM SCHEMA:\n'+c.EXTRACT+'\nEXISTING IDS:\n'+json.dumps(list(claims))+'\nORIGINAL EVIDENCE:\n'+json.dumps(selected),ask,save,10000)
     updates=result.get('updates');additions=result.get('additions')
     if not isinstance(updates,list) or not isinstance(additions,list):raise ValueError('Missing scoped repairs.')
     update_ids=[v.get('id') for v in updates];addition_ids=[v.get('id') for v in additions]
@@ -71,7 +104,7 @@ def prepare_claims(source,state,ask,save,api,c,q):
         if changed[k]['required']!=claims[k]['required'] or (claims[k]['restricted'] and not changed[k]['restricted']):raise ValueError('Claim protection weakened.')
     after={**copy.deepcopy(claims),**changed};c.inventory({'claims':list(after.values())},evidence)
     relevant={x for v in changed.values() for x in v['evidenceIds']}|evidence_ids
-    review=api.saved_call(state,'Scoped claim checks v3 '+revision,c.CHECK+'\n'+q.RULES+'\nCheck only changed claims. Also return coverageChecks:[{id:R1,covered:true,claimIds:[F1]}] for EVERY frozen requirement. A covered requirement must be fully represented by supported claim text or qualification. No new required scope: put additional discoveries in advisoryFindings, not new requirements. Factual defects in changed claims still fail.\nCHANGED CLAIMS:\n'+json.dumps(changed)+'\nFROZEN REQUIREMENTS:\n'+json.dumps(contract['requirements'])+'\nEXISTING COVERAGE CANDIDATES:\n'+json.dumps({k:v for k,v in claims.items() if set(v['evidenceIds']) & evidence_ids})+'\nORIGINAL EVIDENCE:\n'+json.dumps({k:v for k,v in evidence.items() if k in relevant}),ask,save,10000)
+    review=api.saved_call(state,'Scoped claim checks v3 '+revision,c.CHECK+'\n'+q.RULES+'\n'+TURN_RULES+'\nCheck only changed claims. Also return coverageChecks:[{id:R1,covered:true,claimIds:[F1]}] for EVERY frozen requirement. A covered requirement must be fully represented by supported claim text or qualification. No new required scope: put additional discoveries in advisoryFindings, not new requirements. Factual defects in changed claims still fail.\nCHANGED CLAIMS:\n'+json.dumps(changed)+'\nFROZEN REQUIREMENTS:\n'+json.dumps(contract['requirements'])+'\nEXISTING COVERAGE CANDIDATES:\n'+json.dumps({k:v for k,v in claims.items() if set(v['evidenceIds']) & evidence_ids})+'\nORIGINAL EVIDENCE:\n'+json.dumps({k:v for k,v in evidence.items() if k in relevant}),ask,save,10000)
     merged=merge_check(after,checked,review,changed,contract)
     state['scopedClaimReview']={'beforeClaims':claims,'beforeCheck':checked,'changedIds':list(changed),'check':review,'advisoryFindings':review.get('advisoryFindings',[])}
     save(state);return after,merged

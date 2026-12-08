@@ -87,3 +87,29 @@ class SourceAdjudicationTests(unittest.TestCase):
         issue='B1:0: number not present in its linked claims: 40'
         _,issues=m.reconcile_note_checks(a,checked,[issue],{'F1':{'evidenceIds':['S1']}},{'S1':{'text':'Cost was higher.'}},{},Mock(return_value=json.dumps(checked)),lambda _:None,api,c)
         self.assertEqual(issues,[issue])
+
+class TurnContextTests(unittest.TestCase):
+    def test_mid_answer_preserves_exact_named_label_without_rewriting_source(self):
+        from unittest.mock import Mock
+        source='Investor: Question?\nKeith: Routing options include other railroads.\nSpeaker 3: A qualification.'
+        start=source.index('Routing');end=source.index('Speaker 3')+len('Speaker 3:')
+        evidence={'S1':{'origin':'meeting','text':source[start:end]},'C1':{'origin':'C1','text':'Owner context'}}
+        before=copy.deepcopy(evidence)
+        result=m.contextual_evidence(source,evidence,Mock(evidence_passages=lambda _: [{'id':'S1','start':start,'text':source[start:end]}]))
+        self.assertEqual(evidence,before)
+        self.assertEqual(result['S1']['text'],source[start:end])
+        turn=result['S1']['openingTurn']
+        self.assertEqual(turn['label'],'Keith: ')
+        self.assertEqual(source[turn['sourceStart']:turn['sourceStart']+len(turn['label'])],turn['label'])
+        self.assertTrue(turn['appliesUntilNextLabel']);self.assertFalse(turn['identityInferred'])
+        self.assertNotIn('openingTurn',result['C1'])
+
+    def test_unknown_speaker_and_mismatched_evidence_cannot_inherit_named_identity(self):
+        from unittest.mock import Mock
+        source='Keith: Earlier answer.\nSpeaker 3: Unknown answer.'
+        start=source.index('Unknown');text=source[start:]
+        fake=Mock(evidence_passages=lambda _: [{'id':'S1','start':start,'text':text}])
+        result=m.contextual_evidence(source,{'S1':{'origin':'meeting','text':text}},fake)
+        self.assertEqual(result['S1']['openingTurn']['label'],'Speaker 3: ')
+        result=m.contextual_evidence(source,{'S1':{'origin':'meeting','text':'Different source'}},fake)
+        self.assertNotIn('openingTurn',result['S1'])
