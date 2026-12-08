@@ -1,3 +1,23 @@
+## December 8 — T458 local SUMMARIES intake (release/live proof pending)
+
+New folder dispatch uses local_summary_intake.py: local MLX Whisper large-v3 audio
+or local text extraction, then atomic subscription-intake storage/queueing. No legacy
+summary/Improved/Lab paid fan-out. Server rejects old summaries-folder audio uploads
+before credentials/generation. Existing files held by persistent first-run baseline;
+originals remain in place. Content-addressed receipts and server transaction deduplicate
+restart/transport recovery. No ambiguous model retry or paid fallback. Existing
+subscription worker retains full Q&A, Assessment and Investor Note quality gates.
+Isolated local runtime/model installed. Earlier fast/conditioned decoding lost text;
+final independent-window decoding preserved 8 synthetic questions and material figures,
+including renewal fraction and unsigned transaction. Repetitive output stops locally.
+Broad 2183 tests and 312 frontend tests pass; 10 focused intake/transcription/routing
+tests pass after final guard additions; compile/build pass. Live folder-drop test and
+exact-revision verification pending. Private test: ~/.codex/private/local-folder-e2e-20261208/.
+No paid API calls. 522 existing summary rows snapshotted for preservation verification.
+See docs/local-summary-intake.md; setup uses scripts/setup_local_audio.py. The Mac must
+be awake/online with agent and ChatGPT sign-in. This changes new SUMMARIES intake,
+not unrelated paid features or existing jobs. No legacy retirement or investor acceptance.
+
 ## December 7 — T457 deployed; CP completed package saved and verified
 
 Code revision a740af852557680f2780caf5ce463d506b699a98 verified on backend /health.

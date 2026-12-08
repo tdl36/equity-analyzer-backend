@@ -7343,6 +7343,8 @@ def auto_process_audio():
     each concurrent upload pinned its full payload in RAM, OOM'd Render
     under burst, and killed all in-flight jobs.
     """
+    if (request.form.get('origin') or '').strip().lower() == SUMMARIES_FOLDER_ORIGIN:
+        return jsonify(error='SUMMARIES folder processing requires local transcription and subscription intake. Update the Mac agent; no paid fallback.'),409
     try:
         if 'file' not in request.files:
             return jsonify({'error': 'No audio file provided'}), 400

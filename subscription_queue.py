@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import re
 import secrets
 import uuid
 from flask import jsonify, request
@@ -68,7 +69,50 @@ def saved_resume_state(row,parent,source,editorial_only=False):
     return state
 
 
+
+def intake_payload(body):
+    source=body.get('source');filename=body.get('filename');sha=body.get('fileHash')
+    if not isinstance(source,str) or not source.strip() or len(source)>c.SOURCE_MAX_CHARS:
+        raise ValueError('Readable local transcript within the supported length is required; no truncation or paid fallback.')
+    if not isinstance(filename,str) or not 1<=len(filename)<=240 or any(x in filename for x in ('/',chr(92),'\n','\r')):
+        raise ValueError('Invalid original filename.')
+    if not isinstance(sha,str) or not re.fullmatch('[0-9a-f]{64}',sha):raise ValueError('Original file hash required.')
+    if body.get('localProcessing') is not True:raise ValueError('Local transcription/extraction required.')
+    parent=str(uuid.uuid5(uuid.NAMESPACE_URL,'charlie:local-summary-source:'+sha))
+    return parent,filename,source,sha
+
 def register(bp,get_db,ensure,version,invalidate=None):
+    @bp.post('/api/summary-lab/subscription-intake')
+    def local_intake():
+        # This route persists a local transcript and subscription intent atomically.
+        # It never invokes a transcription, legacy-summary or paid Lab worker.
+        if not request.headers.get('Authorization','').startswith('ApiKey '):return jsonify(error='Mac agent authentication required.'),403
+        body=request.get_json(silent=True) or {}
+        try:parent,filename,source,file_hash=intake_payload(body)
+        except ValueError as exc:return jsonify(error=str(exc)),400
+        ensure();sid,jid=identity(parent,source)
+        meta={'method':'local-folder-intake','fileHash':file_hash,'filename':filename,'paidApiCalls':0,
+              'transcription':'local; speaker identity is not inferred'}
+        with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('local-intake:'+parent,))
+            cur.execute('SELECT raw_notes FROM meeting_summaries WHERE id=%s',(parent,));original=cur.fetchone()
+            if original and original['raw_notes']!=source:return jsonify(error='This original already has a different frozen transcript; review before creating another version.'),409
+            if not original:
+                cur.execute("INSERT INTO meeting_summaries (id,title,raw_notes,source_type,doc_type,source_meta) VALUES (%s,%s,%s,'local-transcript','meeting',%s::jsonb)",
+                            (parent,filename,source,json.dumps(meta)))
+            cur.execute('SELECT id FROM summary_lab_experiments WHERE id=%s',(jid,));existing=cur.fetchone()
+            if not existing:
+                state=controlled_meeting.initial_state(hashlib.sha256(source.encode()).hexdigest())
+                state.update(generationProvider=PROVIDER,progress='Local transcript saved. Waiting for your Mac and ChatGPT sign-in; no paid fallback.',
+                             reviewImport={**meta,'parentSummaryId':parent})
+                title=filename+' — Subscription draft'
+                cur.execute("INSERT INTO meeting_summaries (id,title,raw_notes,source_type,doc_type,source_meta) VALUES (%s,%s,%s,'review-import','meeting',%s::jsonb)",(sid,title,source,json.dumps(state['reviewImport'])))
+                cur.execute("""INSERT INTO summary_lab_experiments (id,title,source,source_hash,baseline,focus,version,model,state,summary_id,output_mode,status,automatic,recovery_enabled)
+                    VALUES (%s,%s,%s,%s,'{}'::jsonb,'',%s,'ChatGPT subscription',%s::jsonb,%s,%s,'queued',FALSE,FALSE)""",
+                    (jid,title,source,state['sourceHash'],version,json.dumps(state),sid,c.VERSION))
+        if invalidate:invalidate()
+        return jsonify(id=jid,summaryId=sid,parentSummaryId=parent,reused=bool(existing),reviewUrl='/?reviewSummary='+sid+'#view=summary'),200 if existing else 202
+
     @bp.post('/api/summary-lab/subscription/<parent>')
     def enqueue_subscription(parent):
         ensure()

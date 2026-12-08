@@ -2825,6 +2825,12 @@ MAX_CONCURRENT_SYNTHESIS = 5
 _synthesis_in_flight = set()  # job IDs currently being synthesized
 
 def check_for_new_audio():
+    """New SUMMARIES files never enter a paid provider path."""
+    from local_summary_intake import poll
+    poll(SUMMARIES_DIR, CHARLIE_API, _agent_headers())
+
+
+def _legacy_audio_receipt_recovery():
     """Scan SUMMARIES/ folder for new audio files, auto-process them."""
     global _known_audio_files, _audio_initialized, _audio_in_flight, _audio_failed_attempts
     _deliver_audio_issues()

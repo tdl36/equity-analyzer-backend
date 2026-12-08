@@ -1,0 +1,4 @@
+# Mac-only isolated transcription runtime; never install in the Render backend.
+mlx-whisper==0.4.3
+pypdf==7.3.1
+python-docx==1.2.0
