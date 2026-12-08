@@ -355,7 +355,11 @@ confirmation must be explicitly supported before a separate management claim is 
 Do not invent a denominator for an ambiguous percentage, convert mixed units into a bridge, turn a
 conditional political window into a dated fact, or turn long-term economic return needs into a guaranteed
 annual floor. For uncertain numerical details, extract the supported qualitative proposition and retain
-exact ambiguity in qualification; do not make the unresolvable numerical formulation a required claim.
+the missing dimension in qualification; do not make the unresolvable numerical formulation a required claim.
+For a qualitative fallback, remove the unusable figure from statement, value AND qualification.
+Use value "not quantified" and unit "unspecified". State which period/base/unit is unknown
+without repeating the rejected number. The exact original figure remains in frozen evidence
+and the complete Q&A; it must not leak back into an allowed quantitative note assertion.
 Ignore meeting logistics and broker conference references. Explicit nonanswers belong in qualifications.
 C1/C2 contain dated investor estimates/views, not management evidence. C3 is historical thesis context; do not silently prefer stale figures or draft proposals.
 Different attributed opinions can coexist: extract the fact that each person holds that view, not the disputed proposition as established truth. Do not mark such attributed reports as conflicts or reconcile their views. Mark genuinely mutually exclusive factual claims explicitly by ID. Do not adjudicate inconsistent achieved/target wording by choosing the more confident interpretation.

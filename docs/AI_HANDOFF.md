@@ -1,3 +1,19 @@
+## December 8 — T459 qualitative claim fallback after live local-folder test
+
+T458 verified at 71c9e7f507ef1d0f6125b07aeecc9b62db0eda10 (backend + hosted bytes).
+Existing Mac agent detected synthetic WAV in SUMMARIES, transcribed locally with all
+8 questions and key qualifiers preserved, and generated supporting views automatically.
+522 existing summary records unchanged; original WAV unchanged; paid folder route 409.
+First live job 97886ad0-0c0d-5f52-b317-7a7753a24e75 withheld Investor Note because F7
+qualitative repair repeated a number with an unspecified comparison period. All Q&A
+and separate Assessment saved. Do not call that first attempt a full end-to-end pass.
+T459 directs qualitative fallback to remove rejected figures from statement/value/
+qualification while retaining the missing dimension; original evidence/Q&A remain.
+Scoped prompt identity versioned; independent checks and frozen coverage stay required.
+Continuation 43d8d9f0-78f8-5e1a-b8ea-bc33438e0e09 uses 15 saved responses through the
+existing Mac agent, no paid API. Final proof and T459 verification still pending.
+Private evidence: ~/.codex/private/local-folder-e2e-20261208/. No legacy retirement.
+
 ## December 8 — T458 local SUMMARIES intake (release/live proof pending)
 
 New folder dispatch uses local_summary_intake.py: local MLX Whisper large-v3 audio
