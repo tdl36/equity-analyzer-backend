@@ -1,18 +1,21 @@
+import { meetingVersions } from './meeting-versions.mjs';
+import { MeetingProcessing } from './meeting-processing';
 import { MeetingReaderStyle, ReadingIndex } from './meeting-reader';
 import { InvestorMeetingNote, ClaimReview } from './investor-meeting-note';
 import React, { useEffect, useRef, useState } from 'react';
 import { SummaryHeaderActions } from './summary-header-actions';
 import { documentHtml, emailDocument } from './summary-lab-format.mjs';
 import { missingMeetingViewMessage } from './meeting-run-state.mjs';
-var legacyViews = [['quick_take', 'Quick Take'], ['expanded_brief', 'Expanded Brief'], ['investor_takeaways', 'Investor Takeaways'], ['meeting_notes', 'Meeting Notes'], ['narrative', 'Narrative Summary'], ['qa_concise', 'Concise Q&A'], ['qa_detailed', 'Detailed Q&A'], ['qa_working', 'Q&A Working Notes'], ['followup_questions', 'Follow-up Questions'], ['meeting_assessment', 'Meeting Assessment'], ['private_review', 'Unresolved Source Issues'], ['corrections_log', 'Corrections Log']];
-var privateKeys = new Set(['meeting_assessment', 'private_review', 'corrections_log']);
+var legacyViews = [['quick_take', 'Quick Take'], ['expanded_brief', 'Expanded Brief'], ['investor_takeaways', 'Investor Takeaways'], ['meeting_notes', 'Meeting Notes'], ['narrative', 'Narrative Summary'], ['qa_concise', 'Concise Q&A'], ['qa_detailed', 'Detailed Q&A'], ['qa_working', 'Q&A Working Notes'], ['followup_questions', 'Follow-up Questions'], ['meeting_assessment', 'Meeting Assessment'], ['qa_private', 'Private Discussion Q&A'], ['private_review', 'Unresolved Source Issues'], ['corrections_log', 'Corrections Log']];
+var privateKeys = new Set(['qa_private', 'meeting_assessment', 'private_review', 'corrections_log']);
 export function ConsolidatedNotes({
   summary,
+  allSummaries = [],
   api,
   renderHtml,
   children
 }) {
-  var [view, setView] = useState(summary.sourceType === 'review-import' ? 'preview' : 'existing'),
+  var [view, setView] = useState('preview'),
     [row, setRow] = useState(null),
     [loaded, setLoaded] = useState(false),
     [error, setError] = useState(''),
@@ -29,7 +32,7 @@ export function ConsolidatedNotes({
     var alive = true,
       timer;
     epoch.current++;
-    setView(summary.sourceType === 'review-import' ? 'preview' : 'existing');
+    setView('preview');
     setRow(null);
     setLoaded(false);
     setError('');
@@ -76,7 +79,8 @@ export function ConsolidatedNotes({
   }, [email?.key]);
   var state = row?.state || {},
     controlled = state.workflowProfile === 'automatic-controlled-meeting-v1';
-  var views = controlled ? [['investor_note', 'Investor Meeting Note'], ...legacyViews.filter(([k]) => !['expanded_brief', 'investor_takeaways', 'narrative'].includes(k))] : legacyViews;
+  var availableViews = legacyViews.filter(([k]) => k !== 'qa_private' || state.meetingEdition === 'meetings-v2' || state.sections?.qa_private);
+  var views = controlled ? [['investor_note', 'Investor Meeting Note'], ...availableViews.filter(([k]) => !['expanded_brief', 'investor_takeaways', 'narrative'].includes(k))] : availableViews;
   var knownCost = (state.callUsage || []).reduce((n, r) => n + (typeof r.costUsd === 'number' ? r.costUsd : 0), 0);
   var unknownCost = (state.callUsage || []).some(r => typeof r.costUsd !== 'number');
   var active = row && ['queued', 'running'].includes(row.status),
@@ -177,18 +181,26 @@ export function ConsolidatedNotes({
   }
   return /*#__PURE__*/React.createElement("div", {
     className: "consolidated-preview meeting-reader"
-  }, /*#__PURE__*/React.createElement("style", null, `.consolidated-preview .comparison-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}.consolidated-preview .comparison-grid>section{min-width:0}.consolidated-preview .comparison-heading{font:700 20px Calibri,Carlito,sans-serif;border-bottom:2px solid #555;padding:12px 0;margin-bottom:20px}.consolidated-preview .workflow-status{padding:16px;background:#f4f1e9;color:#000;border:1px solid #d2cbbb;border-radius:8px;margin:16px 0}@media(max-width:1100px){.consolidated-preview .comparison-grid{grid-template-columns:minmax(0,1fr)}}.consolidated-preview .preview-bar{display:flex;flex-wrap:wrap;gap:8px;padding:16px 0}.consolidated-preview button,.consolidated-preview input,.consolidated-preview textarea{font:inherit}.consolidated-preview button{min-height:40px;padding:8px 12px;border:1px solid #777;border-radius:7px}.consolidated-preview button[aria-pressed=true]{background:#ede9db;color:#111;border-color:#b8ad8b}.consolidated-preview button:disabled{opacity:.5}.consolidated-preview button:focus-visible,.consolidated-preview summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}.consolidated-preview .preview-section{border:1px solid #777;border-radius:10px;overflow:hidden;margin:14px 0}.consolidated-preview .preview-section>summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(148,163,184,.12);padding:12px 16px;cursor:pointer;list-style:none}.consolidated-preview .preview-section>summary::-webkit-details-marker{display:none}.consolidated-preview .preview-chevron{transition:transform .15s}.consolidated-preview .preview-section[open]>summary .preview-chevron{transform:rotate(90deg)}.consolidated-preview .preview-document{background:#fff;color:#000;font:16px/1.6 Calibri,Carlito,sans-serif;padding:24px;overflow-wrap:anywhere}.preview-document *{color:#000;font-family:Calibri,Carlito,sans-serif}.preview-document h1,.preview-document h2,.preview-document h3{font-weight:700;margin:18px 0 8px}.preview-document p{margin:0 0 12px}.preview-document ul,.preview-document ol{padding-left:24px;margin:10px 0}.preview-document table{display:block;max-width:100%;overflow:auto}.consolidated-preview .preview-email{padding:16px;border:1px solid #777;margin:12px 0;display:grid;gap:12px}.preview-email input,.consolidated-preview textarea{background:#fff;color:#000;width:100%;padding:10px;border:1px solid #777}.preview-email input[type=checkbox]{width:auto}.consolidated-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:600px){.consolidated-preview .preview-document{padding:16px}.consolidated-preview button{min-height:44px}}`), /*#__PURE__*/React.createElement(MeetingReaderStyle, null), state.reviewImport && /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("style", null, `.consolidated-preview,.consolidated-preview *{box-sizing:border-box}.consolidated-preview textarea{display:block;width:100%;max-width:100%}.meeting-processing{padding:20px;border:1px solid #aaa;border-radius:10px;background:#f5f3ee;color:#000;margin:18px 0}.meeting-processing p{margin:8px 0}.meeting-processing-actions{display:flex;gap:10px;flex-wrap:wrap}.meeting-processing-help{font-size:13px}.meeting-api-quote{border-top:1px solid #aaa;margin-top:16px;padding-top:16px}.meeting-api-quote label{display:block;margin:12px 0}.meeting-api-quote input[type=number]{display:block;width:150px;padding:8px}.consolidated-preview .comparison-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}.consolidated-preview .comparison-grid>section{min-width:0}.consolidated-preview .comparison-heading{font:700 20px Calibri,Carlito,sans-serif;border-bottom:2px solid #555;padding:12px 0;margin-bottom:20px}.consolidated-preview .workflow-status{padding:16px;background:#f4f1e9;color:#000;border:1px solid #d2cbbb;border-radius:8px;margin:16px 0}@media(max-width:1100px){.consolidated-preview .comparison-grid{grid-template-columns:minmax(0,1fr)}}.consolidated-preview .preview-bar{display:flex;flex-wrap:wrap;gap:8px;padding:16px 0}.consolidated-preview button,.consolidated-preview input,.consolidated-preview textarea{font:inherit}.consolidated-preview button{min-height:40px;padding:8px 12px;border:1px solid #777;border-radius:7px}.consolidated-preview button[aria-pressed=true]{background:#ede9db;color:#111;border-color:#b8ad8b}.consolidated-preview button:disabled{opacity:.5}.consolidated-preview button:focus-visible,.consolidated-preview summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}.consolidated-preview .preview-section{border:1px solid #777;border-radius:10px;overflow:hidden;margin:14px 0}.consolidated-preview .preview-section>summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(148,163,184,.12);padding:12px 16px;cursor:pointer;list-style:none}.consolidated-preview .preview-section>summary::-webkit-details-marker{display:none}.consolidated-preview .preview-chevron{transition:transform .15s}.consolidated-preview .preview-section[open]>summary .preview-chevron{transform:rotate(90deg)}.consolidated-preview .preview-document{background:#fff;color:#000;font:16px/1.6 Calibri,Carlito,sans-serif;padding:24px;overflow-wrap:anywhere}.preview-document *{color:#000;font-family:Calibri,Carlito,sans-serif}.preview-document h1,.preview-document h2,.preview-document h3{font-weight:700;margin:18px 0 8px}.preview-document p{margin:0 0 12px}.preview-document ul,.preview-document ol{padding-left:24px;margin:10px 0}.preview-document table{display:block;max-width:100%;overflow:auto}.consolidated-preview .preview-email{padding:16px;border:1px solid #777;margin:12px 0;display:grid;gap:12px}.preview-email input,.consolidated-preview textarea{background:#fff;color:#000;width:100%;padding:10px;border:1px solid #777}.preview-email input[type=checkbox]{width:auto}.consolidated-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:600px){.consolidated-preview .preview-document{padding:16px}.consolidated-preview button{min-height:44px}}`), /*#__PURE__*/React.createElement(MeetingReaderStyle, null), state.reviewImport && /*#__PURE__*/React.createElement("div", {
     className: "workflow-status"
   }, "Updated review draft. Your original versions are unchanged. ", /*#__PURE__*/React.createElement("a", {
     href: `/?reviewSummary=${encodeURIComponent(state.reviewImport.parentSummaryId)}#view=summary`
-  }, "Open the original meeting and its versions")), /*#__PURE__*/React.createElement("div", {
-    className: "workflow-status"
-  }, /*#__PURE__*/React.createElement("button", {
-    style: {
-      maxWidth: '100%'
-    },
-    disabled: busy || active || state.generationProvider === 'codex_subscription',
-    onClick: async () => {
+  }, "Open the original meeting and its versions")), /*#__PURE__*/React.createElement("details", {
+    className: "preview-section"
+  }, /*#__PURE__*/React.createElement("summary", null, "Saved versions \xB7 Originals preserved"), /*#__PURE__*/React.createElement("div", {
+    className: "p-4"
+  }, meetingVersions(summary, allSummaries).map(v => /*#__PURE__*/React.createElement("p", {
+    key: v.id
+  }, /*#__PURE__*/React.createElement("a", {
+    href: `?reviewSummary=${encodeURIComponent(v.id)}#view=summary`
+  }, v.title), " \xB7 ", v.id === summary.id ? 'Currently viewing' : v.sourceType === 'review-import' ? 'Generated version' : 'Original / legacy outputs')), /*#__PURE__*/React.createElement("a", {
+    href: "#view=summarylab"
+  }, "Browse legacy Summary Lab experiments"))), /*#__PURE__*/React.createElement(MeetingProcessing, {
+    summary: summary,
+    api: api,
+    row: row,
+    busy: busy,
+    onSubscription: async () => {
       setBusy(true);
       setError('');
       try {
@@ -207,20 +219,20 @@ export function ConsolidatedNotes({
         setBusy(false);
       }
     }
-  }, "Generate a subscription draft"), /*#__PURE__*/React.createElement("p", null, "Uses this saved transcript and your ChatGPT allowance on your Mac. Creates a separate review; no paid API fallback. Mac must be awake, online and signed in. Audio transcription is separate.")), /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("div", {
     className: "preview-bar",
     role: "group",
     "aria-label": "Meeting output version"
   }, /*#__PURE__*/React.createElement("button", {
     "aria-pressed": view === 'existing',
     onClick: () => setView('existing')
-  }, "Existing Outputs"), /*#__PURE__*/React.createElement("button", {
+  }, "Legacy versions"), /*#__PURE__*/React.createElement("button", {
     "aria-pressed": view === 'preview',
     onClick: () => setView('preview')
-  }, controlled ? 'Controlled workflow' : 'Consolidated Notes — Preview'), /*#__PURE__*/React.createElement("button", {
+  }, "Meeting outputs"), /*#__PURE__*/React.createElement("button", {
     "aria-pressed": view === 'compare',
     onClick: () => setView('compare')
-  }, "Compare old & new")), view === 'existing' ? /*#__PURE__*/React.createElement(React.Fragment, null, controlled && /*#__PURE__*/React.createElement("div", {
+  }, "Compare versions")), view === 'existing' ? /*#__PURE__*/React.createElement(React.Fragment, null, controlled && /*#__PURE__*/React.createElement("div", {
     className: "workflow-status"
   }, "Controlled workflow: ", row.status.replaceAll('_', ' '), ". ", row.error && /*#__PURE__*/React.createElement("p", {
     role: "alert"
@@ -236,9 +248,9 @@ export function ConsolidatedNotes({
     "aria-label": "Consolidated Notes Preview"
   }, /*#__PURE__*/React.createElement("h2", {
     className: "comparison-heading"
-  }, controlled ? 'Controlled meeting workflow' : 'Consolidated Notes Preview'), /*#__PURE__*/React.createElement("p", null, "Start with the Investor Meeting Note. Supporting notes, complete Q&A and the private Meeting Assessment follow."), controlled ? /*#__PURE__*/React.createElement("div", {
+  }, "Meeting outputs"), /*#__PURE__*/React.createElement("p", null, "Start with the Investor Meeting Note. Supporting notes, complete Q&A and the private Meeting Assessment follow."), controlled ? /*#__PURE__*/React.createElement("div", {
     className: "workflow-status"
-  }, /*#__PURE__*/React.createElement("strong", null, "Source-based draft \xB7 Investor review required"), /*#__PURE__*/React.createElement("p", null, state.contextPolicy, " Original outputs remain available; nothing has been accepted or replaced."), /*#__PURE__*/React.createElement("p", null, state.generationProvider === 'codex_subscription' && !state.subscriptionUsage ? /*#__PURE__*/React.createElement(React.Fragment, null, "ChatGPT subscription \xB7 Usage pending \xB7 No API fallback") : state.subscriptionUsage ? /*#__PURE__*/React.createElement(React.Fragment, null, "ChatGPT subscription \xB7 ", state.subscriptionUsage.receivedCalls, " completed stages \xB7 No model API spend \xB7 Uses subscription allowance") : state.reviewImport ? /*#__PURE__*/React.createElement(React.Fragment, null, "Imported review \xB7 Generation usage not supplied; zero server generation calls") : /*#__PURE__*/React.createElement(React.Fragment, null, row.model, " \xB7 ", state.callUsage?.length || 0, " model calls recorded \xB7 Estimated recorded cost $", knownCost.toFixed(2), unknownCost ? ' + usage awaiting reconciliation' : ''))) : /*#__PURE__*/React.createElement(InvestorMeetingNote, {
+  }, /*#__PURE__*/React.createElement("strong", null, "Source-based draft \xB7 Investor review required"), /*#__PURE__*/React.createElement("p", null, state.contextPolicy, " Original outputs remain available; nothing has been accepted or replaced."), /*#__PURE__*/React.createElement("p", null, state.generationProvider === 'codex_subscription' && !state.subscriptionUsage ? /*#__PURE__*/React.createElement(React.Fragment, null, "ChatGPT subscription \xB7 Usage pending \xB7 No API fallback") : state.subscriptionUsage ? /*#__PURE__*/React.createElement(React.Fragment, null, "ChatGPT subscription \xB7 ", state.subscriptionUsage.receivedCalls, " completed stages \xB7 No model API spend \xB7 Uses subscription allowance") : state.generationProvider === 'paid_api' ? /*#__PURE__*/React.createElement(React.Fragment, null, "Paid API \xB7 ", row.model, " \xB7 Recorded $", knownCost.toFixed(2), unknownCost ? ' + unreconciled usage' : '', " \xB7 Limit $", state.apiBudget?.maxUsd) : state.reviewImport ? /*#__PURE__*/React.createElement(React.Fragment, null, "Imported review \xB7 Generation usage not supplied; zero server generation calls") : /*#__PURE__*/React.createElement(React.Fragment, null, row.model, " \xB7 ", state.callUsage?.length || 0, " model calls recorded \xB7 Estimated recorded cost $", knownCost.toFixed(2), unknownCost ? ' + usage awaiting reconciliation' : ''))) : /*#__PURE__*/React.createElement(InvestorMeetingNote, {
     summary: summary,
     api: api,
     renderHtml: renderHtml
@@ -246,7 +258,7 @@ export function ConsolidatedNotes({
     role: "status"
   }, "Loading saved preview\u2026"), loaded && !row && /*#__PURE__*/React.createElement("div", {
     className: "my-4"
-  }, /*#__PURE__*/React.createElement("p", null, "No controlled draft is saved for this meeting. Use \u201CGenerate a subscription draft\u201D above to create a separate review from its saved transcript. Your existing outputs remain available.")), row && /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("p", null, "No current meeting package is saved. Generate with subscription above, or open Legacy versions to read the existing notes.")), row && /*#__PURE__*/React.createElement("p", {
     role: "status"
   }, active ? state.progress || 'Preparing supporting notes…' : row.status === 'failed' ? 'Stopped — review required' : row.status === 'cancelled' ? 'Stopped at your request' : 'Saved supporting notes', " ", active && /*#__PURE__*/React.createElement("button", {
     disabled: busy,
@@ -307,7 +319,7 @@ export function ConsolidatedNotes({
     onClick: () => setOpen(Object.fromEntries(views.map(([k]) => [k, false])))
   }, "Collapse all"), /*#__PURE__*/React.createElement("a", {
     href: "#view=summarylab"
-  }, "Existing Summary Lab results")), /*#__PURE__*/React.createElement(ReadingIndex, {
+  }, "Legacy Summary Lab & experiments")), /*#__PURE__*/React.createElement(ReadingIndex, {
     items: views,
     onSelect: key => setOpen(prev => ({
       ...prev,
@@ -330,7 +342,7 @@ export function ConsolidatedNotes({
   }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
     className: "preview-chevron",
     "aria-hidden": "true"
-  }, "\u203A"), /*#__PURE__*/React.createElement("strong", null, label), privateKeys.has(key) && /*#__PURE__*/React.createElement("small", null, "Private"), /*#__PURE__*/React.createElement(SummaryHeaderActions, {
+  }, "\u203A"), /*#__PURE__*/React.createElement("strong", null, label), key === 'meeting_notes' && /*#__PURE__*/React.createElement("small", null, "Working notes \xB7 short bullets and fragments"), privateKeys.has(key) && /*#__PURE__*/React.createElement("small", null, "Private"), /*#__PURE__*/React.createElement(SummaryHeaderActions, {
     label: label,
     busy: busy,
     disabled: !finished || !state.sections?.[key],
@@ -394,7 +406,7 @@ export function ConsolidatedNotes({
     automaticClaimCorrection: state.automaticClaimCorrection,
     editorialCorrections: state.editorialCorrections,
     revisionHistory: state.revisionHistory
-  }, null, 2)), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Original source \u2014 unchanged"), /*#__PURE__*/React.createElement("pre", null, row.source || 'Original loads with the next saved-status refresh.')))), /*#__PURE__*/React.createElement("label", null, "Review feedback", /*#__PURE__*/React.createElement("textarea", {
+  }, null, 2)), state.terminologyReadingSource && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Terminology-reviewed reading copy \xB7 Original preserved"), /*#__PURE__*/React.createElement("p", null, "Contextual corrections, not audio verification. See Corrections Log for changes and uncertainties."), /*#__PURE__*/React.createElement("pre", null, state.terminologyReadingSource)), /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Original source \u2014 unchanged"), /*#__PURE__*/React.createElement("pre", null, row.source || 'Original loads with the next saved-status refresh.')))), /*#__PURE__*/React.createElement("label", null, "Review feedback", /*#__PURE__*/React.createElement("textarea", {
     rows: 4,
     value: feedback,
     onChange: e => setFeedback(e.target.value),

@@ -32,8 +32,10 @@ class AgentTests(unittest.TestCase):
    def start(self):self.target()
   with tempfile.TemporaryDirectory() as tmp,patch.object(a,'ROOT',Path(tmp)),patch.object(a.threading,'Thread',Thread),patch.object(a,'execute') as execute,patch.object(a.requests,'get') as get,patch.object(a.requests,'post') as post:
    root=Path(tmp)/'job';root.mkdir();s.save_json(root/'agent-job.json',{'id':'job','token':'owner','base':'https://example.test'})
+   s.save_json(Path(tmp)/'agent-identity.json',{'id':'mac-owner'})
+   s.save_json(root/'state.json',{'subscriptionLease':{'agentId':'mac-owner'}})
    get.return_value.json.return_value={'status':'needs_review'}
-   a.poll('https://example.test',{})
+   a._poll_slot('https://example.test',{},0)
    execute.assert_not_called();post.assert_not_called();self.assertTrue((root/'agent-finished.json').exists())
  def test_system_agent_uses_workflow_runtime_without_forwarding_auth(self):
   with tempfile.TemporaryDirectory() as tmp,patch.object(a,'ROOT',Path(tmp)),patch.object(a.sys,'prefix','/system/python'),patch.object(a.subprocess,'run') as run:

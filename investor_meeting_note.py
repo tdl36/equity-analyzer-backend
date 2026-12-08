@@ -263,9 +263,12 @@ def saved_call(state, name, prompt, ask, save, tokens):
             value['result']=c.parse(value['raw']);save(state);return value['result']
         raise ValueError('This call has an uncertain outcome. No resubmission: '+name)
     calls[name]={'status':'submitted'};state['progress']=name;save(state)
-    system=c.RULES+'\n'+BENCHMARK
+    import meeting_terminology
+    system=c.RULES+'\n'+BENCHMARK+meeting_terminology.context(state)
     if state.get('investorContext',{}).get('sourceOnly') is True:
         system+='\nSOURCE-ONLY MODE overrides investor-stance requirements: no approved investor context is supplied. Do not invent personal attendance, first-person convictions, owned estimates, a changed thesis or recommendations. The conclusion must synthesize supplied meeting evidence. Context absence is private metadata, not note prose.'
+    if state.get('meetingEdition')=='meetings-v2':
+        system+='\nThe benchmark and ranked-conclusion format apply ONLY to investor_note. Meeting Notes must remain raw topic bullets/fragments, never an executive summary. Complete Q&A and private routing are separate structural views; never remove an exchange to hide it.'
     raw=ask(system,prompt,tokens)
     calls[name].update(status='received',raw=raw);save(state)
     calls[name]['result']=c.parse(raw);save(state)

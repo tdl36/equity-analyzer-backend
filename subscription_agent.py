@@ -12,7 +12,7 @@ import requests
 import subscription_meeting as local
 
 ROOT=Path.home()/'.codex/private/charlie-subscription-jobs'
-_lock=threading.Lock()
+_locks=[threading.Lock(),threading.Lock()]
 log=logging.getLogger('charlie-agent')
 
 def execute(job,base,headers):
@@ -57,26 +57,29 @@ def execute(job,base,headers):
         except Exception:pass
         raise
 
-def poll(base,headers):
-    if not _lock.acquire(blocking=False):return
+def _poll_slot(base,headers,slot):
+    lock=_locks[slot]
+    if not lock.acquire(blocking=False):return
     def work():
         guard=None
         try:
             ROOT.mkdir(parents=True,exist_ok=True,mode=0o700)
-            guard=(ROOT/'.agent.lock').open('w');fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            identity=ROOT/'agent-identity.json'
+            guard=(ROOT/('.agent.lock' if slot==0 else '.agent-slot-1.lock')).open('w');fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            identity=ROOT/('agent-identity.json' if slot==0 else 'agent-slot-1-identity.json')
             if not identity.exists():local.save_json(identity,{'id':str(uuid.uuid4())})
             agent_id=json.loads(identity.read_text())['id']
             # Reconcile only already-owned local work first, never reclaim another Mac's job.
             for path in ROOT.glob('*/agent-job.json'):
                 if (path.parent/'agent-finished.json').exists() or (path.parent/'agent-stopped.json').exists():continue
+                local_state=json.loads((path.parent/'state.json').read_text())
+                if local_state.get('subscriptionLease',{}).get('agentId')!=agent_id:continue
                 meta=json.loads(path.read_text())
                 if meta['base']!=base:continue
                 check=requests.get(base+'/api/summary-lab/'+meta['id'],headers=headers,timeout=30);check.raise_for_status();saved=check.json()
                 if saved.get('status') in ('needs_review','failed','cancelled'):
                     local.save_json(path.parent/('agent-finished.json' if saved['status']=='needs_review' else 'agent-stopped.json'),{'status':saved['status'],'reconciled':True});return
                 state=json.loads((path.parent/'state.json').read_text());inp=json.loads((path.parent/'input.json').read_text())
-                state['subscriptionLease']={'token':meta['token']}
+                state['subscriptionLease']={**saved['state']['subscriptionLease'],'token':meta['token']}
                 job={'id':meta['id'],'state':state,'source':inp['source'],'title':inp['reviewTitle']}
                 try:execute(job,base,headers)
                 except Exception:
@@ -95,8 +98,13 @@ def poll(base,headers):
         except Exception:log.warning('Subscription queue unavailable; no API fallback.')
         finally:
             if guard:guard.close()
-            _lock.release()
-    threading.Thread(target=work,daemon=True,name='charlie-subscription-job').start()
+            lock.release()
+    threading.Thread(target=work,daemon=True,name='charlie-subscription-job-'+str(slot)).start()
+
+
+def poll(base,headers):
+    # Two independently leased jobs; local audio remains serial to protect Mac memory.
+    for slot in range(2):_poll_slot(base,headers,slot)
 
 
 if __name__=='__main__':

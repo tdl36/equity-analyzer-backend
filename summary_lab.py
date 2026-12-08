@@ -19,6 +19,7 @@ import investor_meeting_note
 import document_companion
 import controlled_meeting
 import subscription_queue
+import meeting_api
 import shareable_notes
 from summary_comparison import split_text
 
@@ -588,6 +589,14 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                                                  'title': row.get('title', '')[:120]})
                     return record
                 def ask(system, prompt, tokens):
+                    try:meeting_api.reserve(state,row['model'],system,prompt,tokens)
+                    except meeting_api.BudgetBlocked:
+                        # Known preflight rejection: no provider submission occurred.
+                        step=state.get('progress');intent=state.get('calls',{}).get(step)
+                        if intent and intent.get('status')=='submitted' and 'raw' not in intent:
+                            state['calls'].pop(step)
+                        state['apiBudgetBlocked']=True;save(state)
+                        raise
                     def no_retry(_):
                         state['progress'] = 'Provider interruption: stopped without resubmitting'
                         save(state)
@@ -1172,6 +1181,8 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
     import meeting_review_import
     meeting_review_import.register(bp,get_db,ensure,invalidate_summaries)
     subscription_queue.register(bp,get_db,ensure,VERSION,invalidate_summaries)
+    meeting_api.register(bp,get_db,ensure,VERSION,MODEL,lambda:provider_credentials.get('anthropic'),
+        lambda jid,key:threading.Thread(target=run,args=(jid,key,False,True),daemon=True,name='meeting-api-'+jid[:8]).start(),invalidate_summaries)
     investor_meeting_note.register(bp,get_db,ensure,run,VERSION,MODEL,provider_credentials)
     bp.enqueue_working_qa = enqueue_working_qa
     bp.enqueue = enqueue

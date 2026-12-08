@@ -1,3 +1,5 @@
+import {MeetingAudioUpload} from './meeting-audio-upload';
+import {latestMeetings} from './meeting-versions.mjs';
 import {DocumentCompanion} from './document-companion';
 import {unwrapHtmlFence} from './summary-lab-format.mjs';
 import {PipelineLab} from './pipeline-lab';
@@ -106,7 +108,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-08T459';
+        const BUILD_VERSION = '2026-12-08T460';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -5204,7 +5206,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                         s.questions?.toLowerCase().includes(query)
                     );
                 }
-                return results;
+                return latestMeetings(results);
             };
             
             // Get search suggestions for autocomplete
@@ -18639,7 +18641,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                         {activeTab === 'summarylab' && <SummaryLab api={API_URL} getKey={loadApiKeyFromStorage} getGeminiKey={loadGeminiKeyFromStorage} renderHtml={sanitizeHtml} pickFromICloud={pickFromICloud}/> }
                         {activeTab === 'summary' && (
                             <div className={`flex-1 flex flex-col overflow-hidden pb-24 md:pb-0 ${currentSummary && summaryViewMode === 'detail' ? 'summary-reading' : ''}`}>
-                                {currentSummary && summaryViewMode === 'detail' && <div className="workspace-reader-bar"><button onClick={backToSummaryList}>← Back to summaries</button><span>Research reader</span></div>}
+                                {currentSummary && summaryViewMode === 'detail' && <div className="workspace-reader-bar"><button onClick={backToSummaryList}>← Back to meetings</button><span>Research reader</span></div>}
                                 {/* Background Transcription Progress Banner */}
                                 {bgTranscriptionJob && (
                                     <div className={`flex-shrink-0 px-4 py-3 flex items-center gap-3 text-sm border-b ${
@@ -18657,6 +18659,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                         </button>
                                     </div>
                                 )}
+                                <div className="px-4 py-3 border-b border-white/10"><strong>Meetings</strong><p className="text-sm text-slate-400">One meeting, all notes and Q&amp;A. New SUMMARIES files use local transcription and subscription generation. <button className="underline" onClick={()=>setActiveTab('summarylab')}>Legacy Lab &amp; experiments</button></p><MeetingAudioUpload api={DIRECT_API_URL}/></div>
                                 {/* Horizontal Topic Navigation Bar */}
                                 <div className="summary-library-controls bg-white/[0.04] backdrop-blur-lg border-b border-white/[0.08] flex-shrink-0">
                                     <div className="flex items-center gap-2 p-3">
@@ -18824,7 +18827,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                             <ChevronLeft className="w-5 h-5" />
                                                         </button>
                                                     )}
-                                                    {summarySearchQuery ? `Search: "${summarySearchQuery}"` : (currentSummaryTopic || 'All Summaries')}
+                                                    {summarySearchQuery ? `Search: "${summarySearchQuery}"` : (currentSummaryTopic || 'All meetings')}
                                                 </h2>
                                                 <p className="text-sm text-slate-400">
                                                     {getFilteredSummaries().length} document{getFilteredSummaries().length !== 1 ? 's' : ''}
@@ -19175,7 +19178,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                     </div>
                                                 </div>
 
-                                                <ConsolidatedNotes key={currentSummary.id} summary={currentSummary} api={API_URL} renderHtml={sanitizeHtml}>
+                                                <ConsolidatedNotes key={currentSummary.id} summary={currentSummary} allSummaries={savedSummaries} api={API_URL} renderHtml={sanitizeHtml}>
                                                 <SummaryComparison key={currentSummary.id} summary={currentSummary} api={API_URL} getKey={loadApiKeyFromStorage} renderHtml={sanitizeHtml}>
 
                                                 {/* Expand/Collapse All Toggle. Skips sections that aren't present

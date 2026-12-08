@@ -62,7 +62,7 @@ def generate(source,state,ask,save,api):
         state['editorialInput']={k:state['sections'][k] for k in keys};save(state)
     before=state['editorialInput'];blocks={k:paragraphs(v) for k,v in before.items()}
     fingerprint=digest({'source':source,'before':before,'policy':POLICY})
-    candidate=api.saved_call(state,'Editorial compression '+fingerprint[:12],RULES+'''
+    candidate=api.saved_call(state,'Editorial compression '+fingerprint[:12],RULES+('\nMeeting Notes: preserve raw working-note bullets/fragments, abbreviations and topic order. No polished introduction, ranked conclusions, stock stance or report-like paragraphs. Investor Note remains polished.\n' if state.get('meetingEdition')=='meetings-v2' else '')+'''
 Return {"sections":{"investor_note":{"paragraphs":[{"id":"N1","text":"Markdown paragraph"}],"coverage":[{"beforeId":"P1","afterIds":["N1"],"reason":"retained / merged duplicate / removed empty boilerplate"}]},"meeting_notes":{...}}}.
 Each original paragraph ID needs exactly one coverage row. Every substantive original point
 must map to new paragraphs. Empty afterIds is allowed only for a redundant heading or empty

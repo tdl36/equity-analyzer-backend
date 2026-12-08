@@ -6965,6 +6965,8 @@ def _transcribe_audio_content(client, audio_content, job_id, label=""):
     """One paid audio submission, explicit supported model and recorded receipt."""
     model = model_registry.role('audio')
     model_registry.ensure_active(model)
+    import meeting_audio
+    meeting_audio.guard(_transcription_jobs.get(job_id,{}),model)
     try:
         response = client.models.generate_content(model=model,
             contents=[audio_content, TRANSCRIPTION_PROMPT],
@@ -6979,6 +6981,8 @@ def _transcribe_audio_content(client, audio_content, job_id, label=""):
               'usage': llm_call_safety.gemini_usage(response)}
     record_llm_usage('transcription', result,
                     detail={'audio_input': True, 'job': job_id, 'step': label or 'audio'})
+    if any('MAX_TOKENS' in str(getattr(x,'finish_reason','')) for x in (getattr(response,'candidates',None) or [])):
+        raise ValueError('Audio output reached the length limit. Original retained; no partial transcript accepted or automatic resubmission.')
     text = response.text or ''
     if not text.strip(): raise ValueError('Empty audio response; no automatic resubmission was made.')
     return text
@@ -7187,7 +7191,7 @@ def _run_transcription(job_id, file_content, filename, mime_type, gemini_api_key
         print(f"[Job {job_id}] Transcription complete: {len(transcript_text)} chars")
 
         # --- Transcript cleanup pass using Claude ---
-        cleanup_key = provider_credentials.get('anthropic')
+        cleanup_key = None if _transcription_jobs[job_id].get('meetingAudioApproval') else provider_credentials.get('anthropic')
         if cleanup_key:
             try:
                 import anthropic as _anthropic_mod
@@ -7272,6 +7276,10 @@ def _run_transcription(job_id, file_content, filename, mime_type, gemini_api_key
                 shutil.rmtree(tmp_dir)
             except Exception:
                 pass
+
+
+import meeting_audio
+meeting_audio.register(app,get_db,_transcription_jobs,_run_transcription,_get_audio_duration_ffprobe,lambda:provider_credentials.get('gemini'))
 
 
 @app.route('/api/transcribe-audio', methods=['POST'])

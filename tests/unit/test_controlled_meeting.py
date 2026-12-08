@@ -33,24 +33,24 @@ class ControlledPackageTests(unittest.TestCase):
         return data
 
     def test_preserves_qa_assessment_and_old_profile(self):
-        state=m.initial_state(c.identity('s',SOURCE)[1])
+        state=m.initial_state(c.identity('s',SOURCE)[1]);state.pop('meetingEdition')  # Frozen v1 fixture
         # A blocked claim inventory still leaves complete supporting notes reviewable.
         bad=decisions();bad['omissions']=[{'required':True,'reason':'Missing evidence','evidenceIds':['S1']}]
         ask=Mock(side_effect=[json.dumps(x) for x in self.supporting_responses()+[claims(),bad,{'updates':[],'additions':[]},{'decisions':[],'coverageChecks':[{'id':'R1','covered':False,'claimIds':[]}]}]])
         m.generate(SOURCE,state,ask,lambda _:None)
         self.assertEqual(state['reviewStatus'],'needs_review')
         self.assertNotIn('investor_note',state['sections'])
-        self.assertEqual(set(state['sections']),set(m.KEYS)-{'investor_note'})
+        self.assertEqual(set(state['sections']),set(m.KEYS)-{'investor_note','qa_private'})
         self.assertIn('qa_concise',state['sections']);self.assertIn('meeting_assessment',state['sections'])
         self.assertIn('expanded_brief',c.PACKETS['overview'])
         n=ask.call_count;m.generate(SOURCE,state,ask,lambda _:None);self.assertEqual(ask.call_count,n)
 
     def test_full_package_saves_both_phases_and_reuses_every_response(self):
-        state=m.initial_state('hash')
+        state=m.initial_state('hash');state.pop('meetingEdition')  # Frozen v1 fixture
         state.pop('editorialPolicy')  # Frozen pre-editorial response fixture.
         ask=Mock(side_effect=[json.dumps(x) for x in self.supporting_responses()+[claims(),decisions(),draft(),final()]])
         m.generate(SOURCE+' '+CLAIM_SOURCE,state,ask,lambda _:None)
-        self.assertEqual(set(state['sections']),set(m.KEYS))
+        self.assertEqual(set(state['sections']),set(m.KEYS)-{'qa_private'})
         self.assertEqual(ask.call_count,11)
         self.assertTrue(state['supportingComplete']);self.assertTrue(state['investorComplete'])
         self.assertTrue(c.resumable(state))
@@ -58,7 +58,7 @@ class ControlledPackageTests(unittest.TestCase):
         self.assertEqual(ask.call_count,11)
 
     def test_uncertain_note_call_does_not_repeat_supporting_or_itself(self):
-        state=m.initial_state('hash')
+        state=m.initial_state('hash');state.pop('meetingEdition')  # Frozen v1 fixture
         ask=Mock(side_effect=[json.dumps(x) for x in self.supporting_responses()]+[TimeoutError()])
         with self.assertRaises(TimeoutError):m.generate(SOURCE,state,ask,lambda _:None)
         self.assertTrue(state['supportingComplete']);self.assertFalse(c.resumable(state))
@@ -67,7 +67,7 @@ class ControlledPackageTests(unittest.TestCase):
         self.assertEqual(ask.call_count,n)
 
     def test_source_only_writer_and_context_have_no_invented_approval(self):
-        state=m.initial_state('hash')
+        state=m.initial_state('hash');state.pop('meetingEdition')  # Frozen v1 fixture
         ask=Mock(side_effect=[json.dumps(x) for x in [claims(),decisions(),draft(),final()]])
         note.generate(CLAIM_SOURCE,state,ask,lambda _:None)
         self.assertEqual(note.context_items(state['investorContext']),[])

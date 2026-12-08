@@ -1,5 +1,7 @@
 """Source-bound consolidated meeting preview. No legacy writes or automatic retries."""
 import copy
+import meeting_notes
+import meeting_terminology
 import hashlib
 import json
 import re
@@ -17,8 +19,8 @@ LABELS = {
  'narrative': 'Narrative Summary', 'qa_concise': 'Concise Q&A',
  'qa_detailed': 'Detailed Q&A', 'qa_working': 'Q&A Working Notes',
  'followup_questions': 'Follow-up Questions', 'meeting_assessment': 'Meeting Assessment',
- 'private_review': 'Unresolved Source Issues', 'corrections_log': 'Corrections Log'}
-PRIVATE = {'meeting_assessment', 'private_review', 'corrections_log'}
+ 'qa_private': 'Private Discussion Q&A', 'private_review': 'Unresolved Source Issues', 'corrections_log': 'Corrections Log'}
+PRIVATE = {'qa_private', 'meeting_assessment', 'private_review', 'corrections_log'}
 
 
 def persist_checkpoint(write, value, sleep=time.sleep):
@@ -336,11 +338,13 @@ def generate(source, state, ask, save, baseline=None, packets=None):
         calls[name]={'status':'submitted'};state['progress']=name;save(state)
         import meeting_quality
         rules=RULES+('\n'+meeting_quality.RULES if meeting_quality.enabled(state) else '')
-        raw=ask(rules,prompt,tokens)
+        raw=ask(rules+meeting_terminology.context(state),prompt,tokens)
         calls[name]['raw']=raw;calls[name]['status']='received';save(state)
         result=parse(raw);calls[name]['result']=result;save(state)
         return result
     original='\nORIGINAL SOURCE:\n'+source
+    if state.get('meetingEdition')=='meetings-v2':
+        original = '\nINVENTORY REQUIREMENT: Every exchange must also have visibility=public or private, and visibilityReason grounded in the source. Post-meeting investor discussion, off-record material and uncertain sharing scope are private. Preserve every exchange in the inventory; routing is separate from completeness.'+original
     inv=copy.deepcopy(call('Source inventory',INVENTORY+original,26000))
     state.setdefault('anchorBindings', []).extend(bind_inventory(inv, source))
     import meeting_quality
@@ -351,8 +355,12 @@ def generate(source, state, ask, save, baseline=None, packets=None):
     issues=validate_inventory(inv,source)
     state['issues']=issues;save(state)
     if issues: raise ValueError('Source inventory has invalid anchors. Saved for review; no draft generated.')
-    review=call('Inventory coverage review','Independently reread the ORIGINAL against this inventory. Find every omitted question, separately re-asked followup, missing material fact, incorrect figure/unit/period, missing caveat or nonanswer. Return {"issues":["specific issue and exact original anchor"],"corrected_inventory":{...complete corrected inventory, same schema...}}. Return complete corrected inventory even when no issues. Retain every existing exact question_anchor unchanged; add missed exchanges without dropping anchored questions. Enumerate the source questions independently before comparing inventory coverage. Count separately asked short clarifiers even when their answers are already included in another answer. Inspect the final substantive discussion before farewells, including questions asked after the formal closing. Exclude only logistics and mechanically duplicated passages. Do not rubber stamp.\nINVENTORY:\n'+json.dumps(inv)+original,30000)
-    corrected=copy.deepcopy(review.get('corrected_inventory'))
+    if state.get('meetingEdition')=='meetings-v2':
+        review=call('Inventory coverage review','Independently reread EVERY original passage and enumerate the substantive questions internally before comparing. Return only changed or missing records, not a copy of the whole inventory: {"issues":["specific defects"],"exchange_updates":[{...complete existing exchange with unchanged id and question_anchor...}],"exchange_additions":[{...complete new exchange with unique id, visibility public/private, visibilityReason, and afterId of its chronological predecessor (null before first)...}],"fact_updates":[{...complete existing fact...}],"fact_additions":[{...new fact...}],"source_issues":["all unresolved source issues"],"broker_names":["all broker names"]}. Empty change lists mean the independent reread found no changes. Preserve every existing question, including separately re-asked followups. Check final questions and post-meeting discussion; retain private exchanges with private visibility. Do not recopy unchanged records. Correct figures, units, qualifications and nonanswers. Use the original inventory schema for each complete record.\nINVENTORY:\n'+json.dumps(inv)+original,30000)
+        corrected=apply_inventory_review(inv,review)
+    else:
+        review=call('Inventory coverage review','Independently reread the ORIGINAL against this inventory. Find every omitted question, separately re-asked followup, missing material fact, incorrect figure/unit/period, missing caveat or nonanswer. Return {"issues":["specific issue and exact original anchor"],"corrected_inventory":{...complete corrected inventory, same schema...}}. Return complete corrected inventory even when no issues. Retain every existing exact question_anchor unchanged; add missed exchanges without dropping anchored questions. Enumerate the source questions independently before comparing inventory coverage. Count separately asked short clarifiers even when their answers are already included in another answer. Inspect the final substantive discussion before farewells, including questions asked after the formal closing. Exclude only logistics and mechanically duplicated passages. Do not rubber stamp.\nINVENTORY:\n'+json.dumps(inv)+original,30000)
+        corrected=copy.deepcopy(review.get('corrected_inventory'))
     if not isinstance(corrected,dict): raise ValueError('Coverage review did not return its inventory.')
     state.setdefault('anchorBindings', []).extend(bind_inventory(corrected, source))
     if meeting_quality.enabled(state) and validate_inventory(corrected, source):
@@ -368,7 +376,12 @@ def generate(source, state, ask, save, baseline=None, packets=None):
     state['issues']=issues;save(state)
     if issues: raise ValueError('Reviewed source inventory has invalid anchors. No draft generated.')
     context='\nSHARED INVENTORY:\n'+json.dumps(corrected)+original
-    for name,instructions in (PACKETS if packets is None else packets).items():
+    selected=copy.deepcopy(PACKETS if packets is None else packets)
+    if state.get('meetingEdition')=='meetings-v2':
+        combined={k:v for values in selected.values() for k,v in values.items()}
+        combined['meeting_notes']=meeting_notes.INSTRUCTION+meeting_notes.LAB_STYLE+'\nThis is the raw working-note view, not a second Investor Meeting Note. Use compact topic bullets and fragments. No three-things opening or executive conclusion. Keep unresolved transcription diagnostics in private_review. Complete exchange detail remains in Q&A.'
+        selected={'supporting views':combined}
+    for name,instructions in selected.items():
         result=call('Draft '+name,'Generate these sections, all required: '+json.dumps(instructions)+
                     '\nReturn {"sections":{"key":"Markdown text"},"fact_coverage":{"F01":["section key where represented"]}}. Return only the section keys requested in this packet; global style rules do not request additional views. Map every fact included; do not claim coverage without retaining its meaning. Use inventory to prevent omission; source governs truth. Do not imitate previous summaries; generate only from the original and inventory.\n'+context,28000)
         sections=result.get('sections',{})
@@ -391,7 +404,9 @@ def generate(source, state, ask, save, baseline=None, packets=None):
                 raise ValueError('An exchange lacks a required question or answer view.')
             blocks.append('### '+e['id']+'\n\n**Q:** '+e['question']+'\n\n**A:**\n\n'+e[view])
         state['sections'][key]='\n\n'.join(blocks) if entries else 'No substantive question-and-answer exchanges were identified in this source.'
-    state['qaEntries']=entries;save(state)
+    state['qaEntries']=entries
+    if state.get('meetingEdition')=='meetings-v2':route_private_qa(state)
+    save(state)
     # A model verdict alone is never used to declare readiness.
     audit=call('Final source and baseline comparison','Check EVERY NEW section against original; prior notes are only comparison references. Report only actual defects in NEW section keys, not legacy section names, speculative nonissues or statements saying there is no issue. Do not resolve ambiguous denominators/units by plausibility. Return {"issues":[{"section":"key","detail":"specific error/omission and source anchor","severity":"material/editorial"}],"fact_coverage":{"F01":["section keys retaining this fact"]},"limitations":["remaining uncertainties"]}. Inspect missing exchanges/facts/examples/caveats/nonanswers, invented numerical precision/units, source-process language, broker names, contradiction across views, lost useful baseline questions/assessment. Distinguish prior unsupported claims from useful content. Do not return an overall pass verdict.\nNEW:\n'+json.dumps(state['sections'])+'\nPREVIOUS OUTPUTS:\n'+json.dumps(baseline or {})+context,20000)
     if not isinstance(audit.get('issues'),list) or not isinstance(audit.get('fact_coverage'),dict):
@@ -414,3 +429,52 @@ def generate(source, state, ask, save, baseline=None, packets=None):
     state['progress']='Review required: '+str(len(issues))+' issues' if issues else 'Ready for investor review; model checks are not independent verification'
     state['completedSections']=list(state['sections']);save(state)
     return state
+
+
+def route_private_qa(state):
+    """Preserve all answers while excluding private exchanges from shareable views."""
+    inventory={e['id']:e for e in state.get('inventory',{}).get('exchanges',[])}
+    entries=state.get('qaEntries',[])
+    if len(inventory)!=len(entries) or set(inventory)!={e['id'] for e in entries}:
+        raise ValueError('Cannot route incomplete Q&A.')
+    private=[]
+    for view,key in [('concise','qa_concise'),('detailed','qa_detailed'),('working','qa_working')]:
+        blocks=[]
+        for e in entries:
+            item=inventory[e['id']]
+            # Missing/uncertain classification fails closed, never loses the exchange.
+            visible=item.get('visibility')=='public'
+            body='### '+e['id']+'\n\n**Q:** '+e['question']+'\n\n**A:**\n\n'+e[view]
+            if visible:blocks.append(body)
+            elif view=='detailed':
+                private.append(body+'\n\n**Concise:** '+e['concise']+'\n\n**Working notes:**\n'+e['working'])
+        state['sections'][key]='\n\n'.join(blocks) or 'No public Q&A exchanges. Preserved exchanges are in Private Discussion Q&A.'
+    state['sections']['qa_private']='\n\n'.join(private) or 'No private discussion exchanges identified.'
+    state['qaRouting']={'public':sum(e.get('visibility')=='public' for e in inventory.values()),'private':len(private),'complete':len(entries),'originalEntriesPreserved':True}
+
+
+def apply_inventory_review(inventory,review):
+    """Apply bounded review deltas, never permit deletion of an original exchange."""
+    if not isinstance(review,dict):raise ValueError('Missing inventory review.')
+    result=copy.deepcopy(inventory)
+    for kind,key in [('exchange','exchanges'),('fact','facts')]:
+        updates=review.get(kind+'_updates');adds=review.get(kind+'_additions')
+        if not isinstance(updates,list) or not isinstance(adds,list):raise ValueError('Missing coverage review change lists.')
+        items=result[key];index={x['id']:x for x in items};seen=set()
+        for row in updates:
+            if not isinstance(row,dict) or row.get('id') not in index or row['id'] in seen:raise ValueError('Unknown or duplicate review update.')
+            seen.add(row['id']);old=index[row['id']]
+            if kind=='exchange' and row.get('question_anchor')!=old['question_anchor']:raise ValueError('Cannot replace an original question anchor.')
+            replacement=copy.deepcopy(row);items[items.index(old)]=replacement;index[row['id']]=replacement
+        for row in adds:
+            if not isinstance(row,dict) or not row.get('id') or row['id'] in index:raise ValueError('Duplicate review addition.')
+            entry=copy.deepcopy(row);after=entry.pop('afterId',None)
+            if kind=='exchange':
+                if after is not None and after not in index:raise ValueError('Unknown question predecessor.')
+                items.insert(0 if after is None else items.index(index[after])+1,entry)
+            else:items.append(entry)
+            index[entry['id']]=entry
+    for key in ('source_issues','broker_names'):
+        if not isinstance(review.get(key),list):raise ValueError('Missing private review list.')
+        result[key]=copy.deepcopy(review[key])
+    return result

@@ -57,7 +57,7 @@ class ConsolidationTests(unittest.TestCase):
   self.assertNotIn('quick_take: outside requested word range.',c.editorial_issues({'quick_take':formatted}))
 
  def test_all_views_and_shared_q_order(self):
-  state,ask=self.run_case();self.assertEqual(set(state['sections']),set(c.LABELS));self.assertEqual(ask.call_count,7)
+  state,ask=self.run_case();self.assertEqual(set(state['sections']),set(c.LABELS)-{'qa_private'});self.assertEqual(ask.call_count,7)
   for key in ('qa_concise','qa_detailed','qa_working'):self.assertIn('### Q01',state['sections'][key])
   self.assertEqual(state['reviewStatus'],'ready_for_review')
   # Resume completed stages does not spend again.

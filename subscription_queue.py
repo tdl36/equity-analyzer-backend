@@ -94,6 +94,7 @@ def register(bp,get_db,ensure,version,invalidate=None):
         meta={'method':'local-folder-intake','fileHash':file_hash,'filename':filename,'paidApiCalls':0,
               'transcription':'local; speaker identity is not inferred'}
         with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('meeting-api:'+hashlib.sha256(source.encode()).hexdigest(),))
             cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('local-intake:'+parent,))
             cur.execute('SELECT raw_notes FROM meeting_summaries WHERE id=%s',(parent,));original=cur.fetchone()
             if original and original['raw_notes']!=source:return jsonify(error='This original already has a different frozen transcript; review before creating another version.'),409
@@ -102,8 +103,10 @@ def register(bp,get_db,ensure,version,invalidate=None):
                             (parent,filename,source,json.dumps(meta)))
             cur.execute('SELECT id FROM summary_lab_experiments WHERE id=%s',(jid,));existing=cur.fetchone()
             if not existing:
+                cur.execute("SELECT id,status,state FROM summary_lab_experiments WHERE source_hash=%s AND state->>'generationProvider'='paid_api' AND status IN ('queued','running') LIMIT 1",(hashlib.sha256(source.encode()).hexdigest(),))
+                if cur.fetchone():return jsonify(error='An API version is already queued or running for this transcript. Open that version before starting another.'),409
                 state=controlled_meeting.initial_state(hashlib.sha256(source.encode()).hexdigest())
-                state.update(generationProvider=PROVIDER,progress='Local transcript saved. Waiting for your Mac and ChatGPT sign-in; no paid fallback.',
+                state.update(meetingTitle=filename,generationProvider=PROVIDER,progress='Local transcript saved. Waiting for your Mac and ChatGPT sign-in; no paid fallback.',
                              reviewImport={**meta,'parentSummaryId':parent})
                 title=filename+' — Subscription draft'
                 cur.execute("INSERT INTO meeting_summaries (id,title,raw_notes,source_type,doc_type,source_meta) VALUES (%s,%s,%s,'review-import','meeting',%s::jsonb)",(sid,title,source,json.dumps(state['reviewImport'])))
@@ -124,9 +127,12 @@ def register(bp,get_db,ensure,version,invalidate=None):
             request_id=(request.get_json(silent=True) or {}).get('requestId')
             try:sid,jid=identity(parent,source,request_id)
             except (ValueError,TypeError,AttributeError):return jsonify(error='Rerun requestId must be a UUID; no generation started.'),400
+            cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('meeting-api:'+hashlib.sha256(source.encode()).hexdigest(),))
             cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('subscription:'+jid,))
             cur.execute('SELECT id FROM summary_lab_experiments WHERE id=%s',(jid,));existing=cur.fetchone()
             if not existing:
+                cur.execute("SELECT id,status,state FROM summary_lab_experiments WHERE source_hash=%s AND state->>'generationProvider'='paid_api' AND status IN ('queued','running') LIMIT 1",(hashlib.sha256(source.encode()).hexdigest(),))
+                if cur.fetchone():return jsonify(error='An API version is already queued or running for this transcript. Open that version before starting another.'),409
                 state=controlled_meeting.initial_state(hashlib.sha256(source.encode()).hexdigest())
                 resume_id=(request.get_json(silent=True) or {}).get('resumeFromJobId')
                 if resume_id:
@@ -136,7 +142,7 @@ def register(bp,get_db,ensure,version,invalidate=None):
                     cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s FOR SHARE',(resume_id,));prior=cur.fetchone()
                     try:state=saved_resume_state(prior,parent,source,editorial_only=(request.get_json(silent=True) or {}).get('editorialOnly') is True)
                     except ValueError as exc:return jsonify(error=str(exc)),409
-                state.update(generationProvider=PROVIDER,progress='Waiting for your Mac: awake, online and signed into ChatGPT. No API fallback.',reviewImport={'parentSummaryId':parent,'method':'subscription-generation','paidApiCalls':0})
+                state.update(meetingTitle=original['title'],generationProvider=PROVIDER,progress='Waiting for your Mac: awake, online and signed into ChatGPT. No API fallback.',reviewImport={'parentSummaryId':parent,'method':'subscription-generation','paidApiCalls':0})
                 title=original['title']+' — Subscription draft'
                 cur.execute("""INSERT INTO meeting_summaries (id,title,raw_notes,topic,topic_type,source_type,doc_type,source_meta)
                     VALUES (%s,%s,%s,%s,%s,'review-import','meeting',%s::jsonb)""",(sid,title,source,original.get('topic') or 'General',original.get('topic_type') or 'other',json.dumps(state['reviewImport'])))

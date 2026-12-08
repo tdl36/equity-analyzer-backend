@@ -1,3 +1,23 @@
+## December 8 — T460 unified Meetings update (deployment verification pending)
+
+New meetings-v2 requests add source-bound terminology review and a separate reading
+copy/corrections log; originals/evidence anchors remain unchanged. Contextual review
+is not acoustic/external verification. Meeting Notes reuses the raw Lab shorthand
+instructions; investor-note formatting is explicitly excluded from working notes.
+Full-source inventory review returns bounded deltas; supporting views draft together.
+Private Q&A routes separately without deleting any exchange; Assessment stays private.
+Mac generation has two independently leased slots; transcription stays serial.
+Meetings groups review versions with originals and retains legacy Lab links/outputs.
+Explicit per-meeting API quote/limit/approval uses the existing worker, blocks uncertain
+or active duplicates, and never automatically falls back. Direct server audio upload
+has a separate no-model quote/paid approval and capped transcription calls; it saves
+only the transcript, then user chooses generation. Old manual API routes remain.
+Offline: 2201 backend tests, 314 frontend tests; focused approval/coverage/slot tests,
+compile/build and desktop/mobile mocked rendering/approval gating pass. No paid API
+or fresh subscription QA calls. Speed/unedited quality not live-benchmarked after this
+change; no COR/ELV rerun or legacy retirement. Next verify exact release and restart
+idle Mac agent, then observe a newly authorized meeting. See docs/meetings-workflow.md.
+
 ## December 8 — T459 deployed; local-audio/subscription folder journey verified
 
 Verified backend eecd109f7e09a0dfa68d5b72a8dd8de8a79185f7, frontend T459 and hosted
