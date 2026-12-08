@@ -1,3 +1,22 @@
+## December 7 — T457 deployed; CP completed package saved and verified
+
+Code revision a740af852557680f2780caf5ce463d506b699a98 verified on backend /health.
+Hosted /version is T457; app.js and service-worker.js bytes match the local build.
+CP review summary ec9fa3f9-5da8-5fba-b864-dcd090861468, experiment
+3cc5d01b-9599-5de9-b544-b139195350d2, saved through the existing review importer.
+Remote note/Q&A equal the prepared package. Original Summaries, previous controlled,
+both legacy Lab versions and failed fresh-test state all verified unchanged.
+Investor Note 942 words; editorial preservation accepted. Meeting Notes remains
+1888 words because compression lost qualifications; rejected candidate remains private.
+All 18 exchanges in three Q&A views and separate Assessment unchanged. No manual prose
+cleanup, no paid model API calls, no legacy retirement or investor acceptance.
+12 new subscription calls reused 16 prior responses. Source-only synthesis, not an
+approved-thesis/estimate update. Final proof/publication details in
+~/.codex/private/cp-turn-context-20261207/{publication,final-verification,release-proof}.json.
+Next user step is review of the saved note; no automatic rerun. Remaining refinement
+is optional Notes compression and existing supporting-view warnings, not a missing
+Investor Note. Future fresh claim checks retain exact preceding source-turn labels.
+
 ## December 7 — T457 exact source-turn context; CP Investor Note completed locally
 
 Claim excerpts now carry the exact preceding source label and offset, scoped only to
