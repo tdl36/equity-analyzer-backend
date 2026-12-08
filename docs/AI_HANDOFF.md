@@ -1,3 +1,28 @@
+## December 8 — T459 deployed; local-audio/subscription folder journey verified
+
+Verified backend eecd109f7e09a0dfa68d5b72a8dd8de8a79185f7, frontend T459 and hosted
+app/service-worker byte equality. Mac agent restarted with automatic local intake.
+Synthetic WAV was dropped into SUMMARIES, detected by normal polling, transcribed
+locally (MLX Whisper large-v3), and queued/generated through subscription worker.
+Initial 15-call attempt preserved all Q&A/Assessment but withheld Investor Note;
+T459 qualitative repair then completed from saved responses with 11 new subscription
+calls. This is a repaired synthetic live-path proof, not a fresh post-fix real-audio
+quality acceptance. No paid API calls, no manual prose edits, no legacy retirement.
+Final job 43d8d9f0-78f8-5e1a-b8ea-bc33438e0e09; review summary
+ d20b63fb-4cac-51ad-b464-27842046b4ae. Investor Note 791 words; all 8 exchanges in
+3 Q&A forms; separate Assessment 480 words. Supporting views reused unchanged.
+Production state exactly matches local; full extracted source and original bytes
+preserved; all 522 prior summary rows unchanged. Identical intake returns same job,
+reused=true. Existing synthetic withheld version remains for audit. Editorial issues
+remain (thematic placement and a Meeting Notes wording warning); no perfect-quality
+claim. Complete Q&A is retained. Test state/proofs are private in
+~/.codex/private/local-folder-e2e-20261208/. Synthetic file remains clearly named.
+2185 backend tests, 312 frontend tests, compile/build pass. Future new SUMMARIES files
+use local extraction and ChatGPT subscription automatically; failed quality gates
+stay visible without paid fallback. Mac awake/online + agent + ChatGPT sign-in needed.
+Next: investor review/real new recording under this route; do not trigger more QA runs
+or retire legacy automatically. See docs/local-summary-intake.md for operation limits.
+
 ## December 8 — T459 qualitative claim fallback after live local-folder test
 
 T458 verified at 71c9e7f507ef1d0f6125b07aeecc9b62db0eda10 (backend + hosted bytes).
