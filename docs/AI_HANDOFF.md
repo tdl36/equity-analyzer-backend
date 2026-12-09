@@ -1,3 +1,21 @@
+## December 9 — T462 opt-in direct-source comparison (verification in progress)
+
+User authorized a parallel simpler subscription candidate, not a rollback/default switch.
+New direct_meeting_candidate.py reuses legacy source-first writing, raw Meeting Notes,
+original communication Assessment, shared shareable-note policy and Investor Note
+contract. Full-source narrative and complete-Q&A drafts run concurrently, followed by
+one audit and at most one exact source-bound repair/verification. Six-call cap including
+terminology; source-bound existing terminology can replay. Existing Codex adapter only,
+immutable receipts, no paid provider or uncertain-call retry. No new watcher/service.
+Candidate import preserves private Q&A and separate Assessment; candidate versions remain
+in Saved versions without replacing the current list default. No production generation
+routing changed. New scripts/run_direct_meeting_candidate.py handles explicit run/import.
+Validation: 2213 backend tests, 315 frontend tests, compile/build pass. CVX/CP matched
+source comparison running privately at ~/.codex/private/direct-source-comparison-20261209/.
+Do not claim quality parity, accept notes, retire legacy or promote default before results.
+This is a simpler approved-output recipe, not a pure provider-only A/B. See
+docs/direct-source-candidate.md for prompt provenance, gates and known comparison limits.
+
 ## December 9 — T461 English transcription quality gate (release in progress)
 
 English is now explicit for local folder audio. Local repeated-token/phrase loops,

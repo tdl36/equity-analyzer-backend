@@ -16,6 +16,8 @@ def prepare(parent_id, source, body):
     title = body.get('title')
     if not isinstance(title,str) or not 1 <= len(title.strip()) <= 240:
         raise ValueError('A review title of 1–240 characters is required.')
+    candidate=body.get('candidateProfile')
+    if candidate is not None and candidate!='direct-source-candidate-v1':raise ValueError('Unknown comparison candidate.')
     sections, entries = body.get('sections'), body.get('qaEntries')
     if not isinstance(sections,dict) or set(sections) != REQUIRED:
         raise ValueError('Provide all six review sections, including the separate assessment and private review.')
@@ -30,10 +32,12 @@ def prepare(parent_id, source, body):
         if entry['id'] in ids:
             raise ValueError('Duplicate question ID.')
         ids.add(entry['id'])
+        if candidate and entry.get('visibility') not in ('public','private'):raise ValueError('Candidate Q&A requires explicit privacy classification.')
         for key in ('question_anchor','answer_anchor'):
             if len(entry[key])<8 or entry[key] not in source:
                 raise ValueError('Question or answer anchor is not in the saved original: '+entry['id'])
     frozen={'parentSummaryId':parent_id,'sourceHash':source_hash,'title':title.strip(),'sections':sections,'qaEntries':entries}
+    if candidate:frozen['candidateProfile']=candidate
     usage = body.get('subscriptionUsage')
     if usage is not None:
         fields = {'receivedCalls','inputTokens','cachedInputTokens','outputTokens'}
@@ -58,6 +62,13 @@ def prepare(parent_id, source, body):
         state['sections'][key]='\n\n'.join('### '+e['id']+'\n\n**Q:** '+e['question']+'\n\n**A:**\n\n'+e[field] for e in entries)
     state['inventory']={'exchanges':[{k:e[k] for k in ('id','question','question_anchor','answer_anchor')} for e in entries], 'facts':[], 'broker_names':[]}
     state['sections']['corrections_log']='Imported as a separate review version. Exact question and answer anchors were checked against the saved original. Existing meeting versions remain unchanged. Investor review is still required.'
+    if candidate:
+        state['candidateProfile']=candidate
+        state['meetingEdition']='meetings-v2'
+        state['reviewImport']['candidateProfile']=candidate
+        state['inventory']['exchanges']=[{k:e[k] for k in ('id','question','question_anchor','answer_anchor','visibility')} for e in entries]
+        c.route_private_qa(state)
+        state['issues'].append('Opt-in comparison candidate; production generation and the default meeting version are unchanged.')
     state['completedSections']=list(state['sections'])
     return sid,jid,state
 

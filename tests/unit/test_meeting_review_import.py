@@ -57,3 +57,15 @@ class ImportTests(unittest.TestCase):
   for value in [True,-1,25,'7']:
    b['subscriptionUsage']['receivedCalls']=value
    with self.assertRaises(ValueError):m.prepare('parent',SOURCE,b)
+
+ def test_candidate_preserves_private_qa_and_default_marker(self):
+  b=payload();b['candidateProfile']='direct-source-candidate-v1'
+  with self.assertRaises(ValueError):m.prepare('parent',SOURCE,b)
+  b['qaEntries'][0]['visibility']='private'
+  sid,jid,state=m.prepare('parent',SOURCE,b)
+  self.assertEqual(state['reviewImport']['candidateProfile'],b['candidateProfile'])
+  self.assertIn('Q1',state['sections']['qa_private'])
+  for key in ['qa_concise','qa_detailed','qa_working']:self.assertNotIn('### Q1',state['sections'][key])
+  self.assertEqual(len(state['qaEntries']),1)
+  self.assertEqual(state['sections']['meeting_assessment'],b['sections']['meeting_assessment'])
+  self.assertFalse(state['qualityGate']['investorAccepted'])

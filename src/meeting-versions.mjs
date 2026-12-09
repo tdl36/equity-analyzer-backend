@@ -9,6 +9,8 @@ export function meetingRoot(row,rows){
 export function meetingVersions(row,rows){const root=meetingRoot(row,rows);return rows.filter(x=>meetingRoot(x,rows)===root);}
 export function latestMeetings(rows){
  const groups=new Map();for(const row of rows){const root=meetingRoot(row,rows);const prior=groups.get(root);
- if(!prior||(row.sourceType==='review-import'&&prior.sourceType!=='review-import')||(row.sourceType===prior.sourceType&&Date.parse(row.createdAt)>Date.parse(prior.createdAt)))groups.set(root,row);}
+ const candidate=!!row.sourceMeta?.candidateProfile;const priorCandidate=!!prior?.sourceMeta?.candidateProfile;
+ if(prior&&!priorCandidate&&candidate)continue;
+ if(!prior||(priorCandidate&&!candidate)||(row.sourceType==='review-import'&&prior.sourceType!=='review-import')||(row.sourceType===prior.sourceType&&Date.parse(row.createdAt)>Date.parse(prior.createdAt)))groups.set(root,row);}
  return [...groups.values()];
 }
