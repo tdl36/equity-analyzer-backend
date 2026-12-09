@@ -6,7 +6,7 @@ Private input.json: {source, title, parentSummaryId}. Never changes the default.
 import argparse,json,sys,time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from direct_meeting_candidate import Pilot, PROFILE, validate, apply_repairs, attach_uncertainties, FINAL_CORRECTION_INSTRUCTION
+from direct_meeting_candidate import Pilot, PROFILE, validate
 from subscription_meeting import sha, save_json
 
 
@@ -24,44 +24,13 @@ def revise_saved(root, parent):
             if not (parent/name).is_file():raise ValueError('Incomplete saved parent.')
         root.mkdir(parents=True,exist_ok=True,mode=0o700)
         for src,dst in names.items():shutil.copy2(parent/src,root/dst)
-        save_json(manifest,{'parentWorkspace':str(parent),'snapshots':{dst:sha((root/dst).read_text()) for dst in names.values()},'freshCallLimit':2,'paidApiCalls':0})
+        save_json(manifest,{'parentWorkspace':str(parent),'snapshots':{dst:sha((root/dst).read_text()) for dst in names.values()},'freshCallLimit':4,'paidApiCalls':0})
     elif json.loads(manifest.read_text())['parentWorkspace']!=str(parent):raise ValueError('Frozen revision parent changed.')
     return Pilot(root).revise_saved()
 
 
 def final_correct(root):
-    """Explicit sixth-call correction of a completed failed candidate, never a loop.
-
-    Leaves the completed parent untouched. The child cannot publish until an
-    independent source review has supplied its final-audit.json.
-    """
-    import shutil
-    if json.loads((root/'result.json').read_text()).get('automaticFinalVerification'):
-        raise ValueError('Automatic final verification already completed; no extra correction loop.')
-    pilot=Pilot(root)
-    package=json.loads((root/'final.json').read_text())
-    audit=json.loads((root/'final-audit.json').read_text())
-    if not audit['issues']:raise ValueError('No recorded findings to correct.')
-    prompt=FINAL_CORRECTION_INSTRUCTION+'\nORIGINAL:\n'+pilot.source+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit)
-    repair=pilot.call('final_correction',prompt,18000)
-    result=apply_repairs(pilot.source,package,repair)
-    # Reassemble only our generated appendix from the preserved structured records.
-    marker='\n\n## Exchange-linked source uncertainties\n\n'
-    if marker in result['sections']['private_review']:
-        result['sections']['private_review']=result['sections']['private_review'].rsplit(marker,1)[0]
-    attach_uncertainties(result)
-    target=root/'final-correction';target.mkdir(mode=0o700,exist_ok=True)
-    for name in ('input.json','terminology.json'):shutil.copy2(root/name,target/name)
-    save_json(target/'final.json',result);save_json(target/'repair.json',repair)
-    save_json(target/'prior-audit.json',audit)
-    receipts=[json.loads(p.read_text()) for p in (root/'steps').glob('*/calls/*/receipt.json')]
-    summary={'profile':PROFILE,'status':'awaiting_independent_source_review','passed':False,
-             'manualEdits':False,'defaultChanged':False,'paidApiCalls':0,'calls':len(receipts),
-             'usage':{k:sum(r.get('usage',{}).get(k,0) for r in receipts) for k in ('input_tokens','cached_input_tokens','output_tokens')},
-             'wallSeconds':round(max(r['startedAt']+r['seconds'] for r in receipts)-min(r['startedAt'] for r in receipts),1),
-             'requiresBoundReview':True,'parentWorkspace':str(root),'correctionHash':sha(json.dumps(repair,sort_keys=True))}
-    save_json(target/'result.json',summary)
-    return summary
+    raise ValueError('Legacy blind correction is disabled. Use revise-saved for frozen-contract source review and adjudication; existing outputs are preserved.')
 
 
 def publish(root):

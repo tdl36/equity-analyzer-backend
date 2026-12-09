@@ -1,154 +1,73 @@
 # Direct-source subscription comparison (opt-in)
 
-This candidate is not the default and does not retire or mutate saved outputs. It
-uses the same existing Codex subscription adapter, credential isolation, immutable
-receipts and ambiguous-submission protection. No paid provider path is available.
+This candidate is not the production default. It preserves legacy outputs, complete
+concise/detailed/working Q&A, Investor Meeting Note, Quick Take, raw Meeting Notes,
+Follow-up Questions, separate Meeting Assessment and private review. No paid provider
+path, automatic fallback, acceptance or default promotion is available here.
 
-## What stays
+## Frozen generation and review contract
 
-Investor Meeting Note, Quick Take, raw Meeting Notes, complete concise/detailed/
-working Q&A, Follow-up Questions, separate Meeting Assessment, private review and
-terminology diagnostics. English/audio checks remain upstream and unchanged. Saved
-versions, explicit API consent, source preservation and alerts remain unchanged.
-Candidate imports preserve private Q&A separately and do not become the default
-meeting-list version. They remain accessible through Saved versions and direct links.
+`meeting_review_contract.py` defines distinct completeness rules before generation.
+Detailed Q&A is the comprehensive substantive record. Every exchange remains in
+concise and working Q&A, but supporting anecdotes need not be repeated there.
+Meaning-changing qualifications, scope and attribution remain required in every view
+that uses a claim. Narrative views select messages rather than repeat all exchanges.
+A speculative question asked publicly is preserved as a question, not management
+endorsement or an automatic private remark. Explicit private boundaries stay private.
 
-## Prompt provenance and differences
+1. Reuse a source-hash-bound terminology review, otherwise request one review.
+2. Draft one provisional detailed Q&A record from the entire original. Validate IDs,
+   anchors, privacy fields and uncertainty metadata before proceeding.
+3. Supply that record AND the full original to the view writer. It can add shorter
+   answers and narratives, but cannot replace questions, detailed answers, IDs or
+   original anchors. Each narrative records its associated exchange IDs. The record
+   is provisional, not a verified substitute for the source.
+4. Freeze the review contract and question inventory. Audit against each view's
+   criteria, with typed, exact-location findings and per-exchange coverage.
+5. Independently adjudicate eligible findings against source and existing output.
+   Confirmed, rejected and uncertain decisions are retained. An exact quote proves
+   provenance, not that a reviewer's interpretation is right. Style and optional
+   supporting-detail requests in short views cannot authorize automatic edits.
+6. Apply at most one targeted repair, limited to confirmed findings and exact
+   locations. No whole-note rewrite or exchange deletion. Required missing exchanges
+   may be added with evidence; private uncertainty updates stay exchange-linked.
+7. Verify the SAME finding IDs and frozen criteria, plus coverage and regressions.
+   New eligible findings block readiness but remain separate; they cannot start
+   another automatic correction loop. Unresolved/uncertain findings remain visible.
 
-- `summary_comparison.RULES`, `SECTIONS['brief']`, `SECTIONS['questions']` and
-  `SECTIONS['qa']` come from the existing full-source Improved summaries path.
-- `meeting_notes.INSTRUCTION` is the existing raw Lab/Meeting Notes contract.
-- The original `app_v3.ASSESSMENT_INSTRUCTION` is read as a literal without importing
-  the app. Numerical credibility ratings are excluded; the current source-fidelity
-  rules remain in force.
-- The approved Investor Note writing contract and shared shareable-note policy are
-  retained. No transcript/broker labels, invented investor stance or unsupported
-  numerical precision are permitted in shareable sections.
+Maximum seven fresh subscription calls including terminology; fewer when no eligible
+or confirmed findings exist. The adapter's overall safety ceiling remains eight.
+Review and adjudication are still model judgments, not deterministic factual proof
+or investor acceptance. A passing automated result does not authorize default rollout.
 
-This is not an exact provider-only A/B test: approved output consolidation and
-writing preferences are retained, and JSON packaging replaces legacy HTML. It tests
-whether direct-source drafting can retain useful results without the controlled
-inventory/claim/repeated-rewrite chain. It cannot isolate provider-model quality.
+## Immutable recovery and saved revisions
 
-## Bounded process
-
-1. Reuse a source-hash-bound terminology review when available; otherwise one call.
-2. Draft narrative views and complete Q&A independently from the entire original,
-   concurrently, with no intermediate source summary or generated fact inventory.
-3. One independent full-source audit checks coverage, attribution, scope, tense,
-   privacy and presentation.
-4. If needed, one exact source-anchored repair and full-source verification.
-5. If findings remain, automatically apply one final targeted correction and perform
-   another full-source verification, including prior findings and the applied patches.
-   Save all intermediate versions. Stop with remaining findings, never loop to force
-   a pass. Maximum eight calls with fresh terminology, seven with reused terminology.
-
-The final audit is bound to the exact output hash and source hash. It is a new
-subscription model judgment, not an assistant-authored source-review receipt.
-No whole-note rewrite, Q&A deletion, automatic retry or paid fallback is allowed.
-Terminal execution failures write failure.json and retain every attempted receipt.
-
-Keep source, recipe hash, prompts, responses, drafts, edits, audits and usage in a
-private pilot workspace. Saved received responses replay offline; uncertain calls
-stop. A failed audit is retained for review and never promotes the candidate.
-
-## Comparison
-
-Use the same saved CVX English transcript and CP source, with controlled and legacy
-versions frozen separately. Do not put benchmark answers/known defects into the
-writer prompts. Compare all questions and followups, numerical basis/status,
-qualifications/examples/nonanswers, readable working notes, distinct Assessment,
-privacy, elapsed time and usage. Exact anchors validate source references, not truth
-or completeness by themselves. Investor review remains necessary. No default switch
-without evidence; no paid benchmark calls.
-
-## Received-response validation
-
-The pilot can restore a uniquely matching anchor's original capitalization and
-recover a literal case-only `.replace` expression in an anchor from saved JSON.
-It never evaluates model code or edits narrative prose. Original answer bytes and
-hash receipts remain unchanged. Other malformed responses stop without retry.
-An explicit nonanswer can retain an empty answer anchor with a visible missing-answer
-flag; no evidence quotation is invented. Wall duration spans first submission to
-last receipt, including validation pauses; summed model time overlaps concurrent calls.
-
-## Exchange attribution and uncertainty
-
-The candidate now explicitly separates question premises, actual replies and later
-exchanges. Writers, audit and repair share the same rules for speaker attribution,
-conditional claims, hypothetical transactions, unresolved units and milestone mapping.
-Every fresh Q&A entry includes source_uncertainties, empty when unnecessary; each
-uncertain fragment is exact-source-bound and retains its unresolved basis. These
-records remain on the saved exchange and are assembled in Private Review, never
-inserted as diagnostic language into shareable notes. Existing versions remain valid.
-The bounded repair can add a source-bound uncertainty record without deleting an
-exchange or changing its original evidence anchors. Verification rechecks prior
-findings and all outputs; it is still model judgment, not investor acceptance.
-Coverage means all substantive questions, followups/re-asks and closing exchanges;
-procedural invitations and greetings are not independent investment questions.
-
-## Legacy recovery action
-
-`final-correct` remains for older, explicitly selected candidates only. It rejects
-runs that have already completed the automatic final verification; it cannot extend
-the new bounded sequence with another correction. Previously saved outputs and
-review receipts remain unchanged. Production defaults are not switched by this pilot.
-
-## Private quotation validation recovery
-
-A private uncertainty fragment or audit/repair quotation with an unsupported leading
-`it's` / `it is` / `and` / `but` / `well` can
-bind only to the unique verbatim remainder, provided it retains at least 90% of the
-fragment and 40 characters. The rejected proposal and normalization reason stay in
-diagnostics. No fuzzy matching, word/number changes or question/answer-anchor
-relaxation occurs. Offline replay validates this mechanical recovery; it is not
-fresh generation. Replay lineage explicitly records reused steps and any failed
-initial attempt rather than presenting it as an uninterrupted run.
-
-Model patches cannot rewrite machine-generated evidence-binding provenance. Such
-proposals are retained as unapplied diagnostics while valid note corrections proceed.
-Subsequent source verification evaluates note prose and bound evidence, not diagnostic
-labels. This is not permission to suppress substantive attribution/uncertainty findings.
-
-## Claim semantics and explicit saved revision
-
-Drafting and correction share `meeting_fidelity.py`: preserve speaker/premise,
-entity/flow, observed versus projected/aspirational status, conditions, time and
-causal scope before compressing prose. Detailed and working Q&A retain substantive
-comparisons, examples and qualified judgments. Repair passes require an evidenced
-`findingChecks` disposition for every finding (including reasoned disagreement).
-That checklist is never a quality certificate; independent verification remains required.
+Private workspaces retain source/recipe hashes, prompts, received responses, canonical
+record, drafts, review contract, adjudication, repairs, verification, usage and results.
+Changed frozen inputs stop. Received identical requests replay offline; ambiguous
+submissions never retry automatically. Old candidate recipes are not silently resumed
+under new instructions. Originals and saved Charlie versions remain intact.
 
 `revise-saved --workspace <new-private-directory> --parent-workspace <completed-run>`
-is an explicitly requested recovery experiment, not an automatic extension to a
-failed run. It snapshots the saved package, bound audit, source and terminology,
-reuses them without re-drafting, and permits at most two new subscription calls:
-targeted correction, then independent full-source verification. Parent bytes and
-receipts remain untouched. Input/output hashes, dispositions and call receipts are
-retained; uncertain submissions never retry or use paid fallback. Re-running the
-same command can only replay identical received requests; changed inputs stop.
+snapshots existing source, package, audit and terminology. The old free-form audit is
+historical diagnostic evidence, never edit authority. A fresh contract-bound review,
+adjudication, optional repair and verification permit at most four subscription calls.
+This command is an explicit experiment, not automatic continuation of a failed run.
+The old `final-correct` blind-repair action is disabled before any call or mutation.
 
-An empty missing-answer anchor may be resolved only by an explicit original-source
-excerpt with a reason, retained in evidence history. Nonempty anchors cannot be
-replaced. Inconsistent missing-answer prose now fails before verification, matching
-import validation. This does not permit inventing an answer from an unclear fragment.
-No production routing, provider, scheduling or meeting-list default changes.
+Exact evidence binding retains existing narrow case/filler/nonnumeric-comma recovery
+with original receipts and diagnostics. It cannot rewrite narrative meaning, original
+question/answer anchors or source bytes. Model patches cannot edit generated provenance
+or uncertainty appendix prose; structured uncertainty changes rebuild the appendix.
+Source/answer navigation windows reconstruct the entire original; they are not inferred
+speaker boundaries. Missing answers remain explicit and cannot carry invented claims.
 
-### Lossless source/answer alignment
+## Validation and rollout
 
-Audit and repair inputs now place each saved Q&A beside the exact contiguous original
-window beginning at its question anchor. The preamble plus all windows reconstruct
-all original source bytes, including private closing comments; nothing is summarized
-or dropped. These are navigation windows, NOT inferred speaker or reply boundaries.
-Ambiguous/repeated/out-of-order anchors retain the full unsegmented source instead.
-Narratives remain separately identifiable. This reduces the need to match distant
-source and output blocks when checking omissions and conditions. It does not certify
-semantic correctness or alter the frozen source or question inventory.
-
-Review evidence binding also restores optional nonnumeric commas in a long uniquely
-matching quote. All other characters must match (apart from existing case-only and
-narrow leading-filler recovery); numeric separators, negation, words and periods stay
-strict. The returned evidence is always the original span, and the proposed quote is
-retained. This applies only to reviewer excerpts, never original question/answer
-anchors. Receipt-only recovery is labelled as intervention/replay, not a new unattended
-run. Failed or contradictory model findings are never silently downgraded to pass.
+Use saved CVX/CP failures and synthetic adversarial tests first. These can prove edit
+scope, preservation and no-loop behavior, not fresh note quality. A future authorized
+fresh comparison must judge unedited outputs against originals and the approved human
+benchmark, including missed questions, attribution, qualifications, readable compression
+and separate Assessment. Count verified errors rather than raw model finding counts.
+No paid tests, production routing/default changes or retirement of legacy outputs.
+This is not a provider-only A/B test: prompts and orchestration also changed.

@@ -25,7 +25,7 @@ class CandidateTests(unittest.TestCase):
   with self.assertRaises(ValueError):m.audit_result(SOURCE,{'allQuestionsCovered':True,'issues':[{'severity':'material','detail':'Unsupported','sourceAnchors':['Invented passage']} ]})
  def test_legacy_instructions_reused_without_importing_application(self):
   self.assertIn('This is NOT a summary',m.assessment_instruction())
-  self.assertIn(m.legacy.RULES,m.rules())
+  self.assertNotIn(m.legacy.RULES,m.rules());self.assertIn("completeness is defined",m.rules())
   self.assertNotIn('Rate on the 1-5 scale',m.assessment_instruction())
  def test_received_response_replays_without_model_and_uncertain_never_retries(self):
   with tempfile.TemporaryDirectory() as d:
@@ -77,32 +77,35 @@ class CandidateTests(unittest.TestCase):
   p['qaEntries'][0]['source_uncertainties']=[{'anchor':'subject to demand','note':''}]
   with self.assertRaises(ValueError):m.validate(SOURCE,p)
 
- def test_automatic_final_correction_is_verified_and_failures_do_not_loop(self):
-  for final_issues in ([],[{'severity':'material','detail':'Still unsupported','sourceAnchors':['Question about margins?']}]):
-   with self.subTest(final_issues=bool(final_issues)),tempfile.TemporaryDirectory() as d:
+ def test_canonical_first_then_adjudicated_repair_and_fixed_scope_verification(self):
+  for new_issue in (False,True):
+   with self.subTest(new_issue=new_issue),tempfile.TemporaryDirectory() as d:
     root=Path(d);(root/'input.json').write_text(json.dumps({'source':SOURCE,'title':'Test','parentSummaryId':'p'}))
     (root/'terminology.json').write_text(json.dumps({'sourceHash':m.subscription.sha(SOURCE),'review':{'corrections':[],'unresolved':[]}}))
     p=package();p['qaEntries'][0]['source_uncertainties']=[];seen=[]
-    issue={'severity':'material','detail':'Add qualification','sourceAnchors':['Management expects margins to improve, subject to demand.']}
+    issue={'kind':'qualification','target':'qa:Q01:concise','outputQuote':'Could improve.','expectedMeaning':'Demand condition remains.','impact':'Condition dropped.','sourceAnchors':['subject to demand']}
+    ident=m.review_contract.findings(SOURCE,p,[issue],m.bind_review_excerpt)[0]['id']
+    coverage=[{'id':'Q01','status':'covered','reason':'Reply present.'}]
     def call(step,prompt,tokens=0):
      seen.append(step)
-     if step=='narratives':return {'sections':p['sections']}
-     if step=='qa':return {'qaEntries':p['qaEntries']}
-     if step in ('audit','verify'):return {'allQuestionsCovered':True,'issues':[issue]}
-     if step=='repair':return {'patches':[],'qa_additions':[],'findingChecks':[{'findingIndex':0,'resolution':'disputed','reason':'Fixture','attribution':'Management conditional','preservedQualifications':['subject to demand'],'sourceAnchors':issue['sourceAnchors']}]}
-     if step=='final_correction':return {'patches':[{'target':'qa:Q01:concise','before':'Could improve.','after':'Could improve, subject to demand.','sourceAnchors':issue['sourceAnchors']}],'qa_additions':[],'findingChecks':[{'findingIndex':0,'resolution':'corrected','reason':'Preserved condition','attribution':'Management conditional','preservedQualifications':['subject to demand'],'sourceAnchors':issue['sourceAnchors']}]}
-     if step=='final_verification':
-      self.assertIn(SOURCE,prompt);self.assertIn('Could improve, subject to demand.',prompt)
-      return {'allQuestionsCovered':True,'issues':final_issues}
+     if step=='qa_record':return {'qaEntries':[{k:v for k,v in p['qaEntries'][0].items() if k not in ('concise','working')}]}
+     if step=='narratives':
+      self.assertTrue((root/'canonical-record.json').exists());self.assertIn(p['qaEntries'][0]['detailed'],prompt)
+      return {'sections':p['sections'],'qaViews':[{'id':'Q01','concise':'Could improve.','working':'Demand matters.'}],'sectionSources':{k:['Q01'] for k in m.REQUIRED}}
+     if step=='audit':return {'coverage':coverage,'findings':[issue]}
+     if step=='adjudicate':return {'decisions':[{'findingId':ident,'verdict':'confirmed','reason':'Condition matters.','sourceAnchors':['subject to demand']}]}
+     if step=='repair':return {'patches':[{'findingId':ident,'target':'qa:Q01:concise','before':'Could improve.','after':'Could improve, subject to demand.','sourceAnchors':['subject to demand']}],'qa_additions':[]}
+     if step=='verify':
+      self.assertIn('Could improve, subject to demand.',prompt)
+      return {'checks':[{'findingId':ident,'status':'fixed','reason':'Condition restored.','sourceAnchors':['subject to demand']}],'coverage':coverage,'newFindings':[dict(issue,target='investor_note',outputQuote=p['sections']['investor_note'])] if new_issue else []}
      raise AssertionError(step)
-    pilot=m.Pilot(root)
-    with patch.object(pilot,'call',side_effect=call):result=pilot.run()
-    self.assertEqual(set(seen),{'narratives','qa','audit','repair','verify','final_correction','final_verification'})
-    self.assertEqual(len(seen),7);self.assertEqual(result['passed'],not bool(final_issues));self.assertTrue(result['automaticFinalVerification'])
-    saved=json.loads((root/'final.json').read_text());audit=json.loads((root/'final-audit.json').read_text())
-    self.assertEqual(audit['reviewedOutputHash'],m.subscription.sha(json.dumps(saved,sort_keys=True)))
-    self.assertEqual(len(saved['qaEntries']),1);self.assertEqual(saved['sections']['meeting_assessment'],p['sections']['meeting_assessment'])
-    self.assertFalse(result['manualIntervention']);self.assertTrue((root/'first-verified.json').exists())
+    with patch.object(m.Pilot,'call',side_effect=call):result=m.Pilot(root).run()
+    self.assertEqual(seen,['qa_record','narratives','audit','adjudicate','repair','verify'])
+    self.assertEqual(result['passed'],not new_issue)
+    final=json.loads((root/'final.json').read_text());audit=json.loads((root/'final-audit.json').read_text())
+    self.assertEqual(audit['reviewedOutputHash'],m.subscription.sha(json.dumps(final,sort_keys=True)))
+    self.assertEqual(final['sections']['meeting_assessment'],p['sections']['meeting_assessment']);self.assertEqual(len(final['qaEntries']),1)
+    self.assertTrue((root/'review-contract.json').exists());self.assertFalse((root/'final-correction.json').exists())
 
  def test_eight_call_cap_stops_before_any_new_submission(self):
   with tempfile.TemporaryDirectory() as d:
@@ -166,36 +169,36 @@ class CandidateTests(unittest.TestCase):
   e['detailed']='The company expects revenue to rise sharply.'
   with self.assertRaises(ValueError):m.validate(SOURCE,p)
 
- def test_saved_revision_reuses_package_and_never_regenerates_or_loops(self):
+ def test_saved_revision_requires_new_adjudication_not_old_audit_authority(self):
   with tempfile.TemporaryDirectory() as d:
-   root=Path(d);p=package();issue={'severity':'material','detail':'Condition','sourceAnchors':['subject to demand']}
-   baseline={'allQuestionsCovered':True,'issues':[issue],'sourceHash':m.subscription.sha(SOURCE),'reviewedOutputHash':m.subscription.sha(json.dumps(p,sort_keys=True))}
+   root=Path(d);p=package()
+   baseline={'allQuestionsCovered':True,'issues':[],'sourceHash':m.subscription.sha(SOURCE),'reviewedOutputHash':m.subscription.sha(json.dumps(p,sort_keys=True))}
    files={'input.json':{'source':SOURCE,'title':'Test','parentSummaryId':'p'},'baseline.json':p,'baseline-audit.json':baseline}
    for name,value in files.items():(root/name).write_text(json.dumps(value))
-   (root/'revision-manifest.json').write_text(json.dumps({'parentWorkspace':'original','snapshots':{name:m.subscription.sha((root/name).read_text()) for name in files}}))
-   seen=[]
+   (root/'revision-manifest.json').write_text(json.dumps({'freshCallLimit':4,'parentWorkspace':'original','snapshots':{name:m.subscription.sha((root/name).read_text()) for name in files}}))
+   issue={'kind':'qualification','target':'qa:Q01:concise','outputQuote':'Could improve.','expectedMeaning':'Preserve demand condition.','impact':'Condition matters.','sourceAnchors':['subject to demand']}
+   ident=m.review_contract.findings(SOURCE,p,[issue],m.bind_review_excerpt)[0]['id'];seen=[]
    def call(step,prompt,tokens=0):
     seen.append(step)
-    if step=='saved_correction':return {'patches':[],'qa_additions':[],'findingChecks':[{'findingIndex':0,'resolution':'disputed','reason':'Fixture','attribution':'Management','preservedQualifications':[],'sourceAnchors':['subject to demand']}]}
-    if step=='saved_verification':return {'allQuestionsCovered':True,'issues':[issue]}
-    raise AssertionError('Must not regenerate')
+    if step=='audit':return {'coverage':[{'id':'Q01','status':'covered','reason':'Question present.'}],'findings':[issue]}
+    if step=='adjudicate':return {'decisions':[{'findingId':ident,'verdict':'uncertain','reason':'Needs source review.','sourceAnchors':['subject to demand']}]}
+    raise AssertionError('No blind rewriting or regeneration')
    pilot=m.Pilot(root)
    with patch.object(pilot,'call',side_effect=call):result=pilot.revise_saved()
-   self.assertEqual(seen,['saved_correction','saved_verification']);self.assertFalse(result['passed'])
-   self.assertEqual(json.loads((root/'baseline.json').read_text()),p)
-   final=json.loads((root/'final.json').read_text());self.assertEqual(final['qaEntries'],p['qaEntries']);self.assertEqual(final['sections']['meeting_assessment'],p['sections']['meeting_assessment'])
+   self.assertEqual(seen,['audit','adjudicate']);self.assertFalse(result['passed'])
+   self.assertEqual(json.loads((root/'final.json').read_text()),p)
    (root/'baseline.json').write_text('{}')
    with patch.object(pilot,'call',side_effect=AssertionError('No changed-input generation')):
     with self.assertRaisesRegex(ValueError,'Frozen revision input'):pilot.revise_saved()
 
- def test_saved_revision_has_two_call_cap(self):
+ def test_saved_revision_has_four_call_cap(self):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d);(root/'input.json').write_text(json.dumps({'source':SOURCE,'title':'Test','parentSummaryId':'p'}))
    (root/'revision-manifest.json').write_text('{}');pilot=m.Pilot(root)
-   for name in ('saved_correction','saved_verification'):
+   for name in ('audit','adjudicate','repair','verify'):
     folder=root/'steps'/name/'calls'/'a';folder.mkdir(parents=True);(folder/'receipt.json').write_text('{}')
    with patch.object(m.subscription,'CodexSubscription',side_effect=AssertionError('No extra call')):
-    with self.assertRaisesRegex(RuntimeError,'Two-call'):pilot.call('extra','No retry')
+    with self.assertRaisesRegex(RuntimeError,'Four-call'):pilot.call('extra','No retry')
 
  def test_alignment_preserves_original_preamble_and_private_closing(self):
   p=package();source='Intro. '+SOURCE+' Private closing.'
@@ -218,3 +221,24 @@ class CandidateTests(unittest.TestCase):
   with self.assertRaises(ValueError):m.bind_review_excerpt(source+source,proposed)
   source='The full long-term investment estimate remains 1,000 million subject to demand.'
   with self.assertRaises(ValueError):m.bind_review_excerpt(source,source.replace('1,000','1000'))
+
+class CanonicalProjectionTests(unittest.TestCase):
+ def test_short_views_cannot_rewrite_or_drop_canonical_evidence(self):
+  p=package();record={'qaEntries':[{k:v for k,v in e.items() if k not in ('concise','working')} for e in p['qaEntries']]}
+  views={'sections':p['sections'],'qaViews':[{'id':e['id'],'concise':e['concise'],'working':e['working']} for e in p['qaEntries']], 'sectionSources':{k:[p['qaEntries'][0]['id']] for k in p['sections']}}
+  result=m.assemble_views(SOURCE,record,views)
+  self.assertEqual(result['qaEntries'][0]['detailed'],p['qaEntries'][0]['detailed'])
+  self.assertEqual(result['sections']['meeting_assessment'],p['sections']['meeting_assessment'])
+  views['qaViews'][0]['question']='Changed question'
+  with self.assertRaises(ValueError):m.assemble_views(SOURCE,record,views)
+  views['qaViews']=[]
+  with self.assertRaises(ValueError):m.assemble_views(SOURCE,record,views)
+ def test_invalid_canonical_record_stops_before_projection_call(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);(root/'input.json').write_text(json.dumps({'source':SOURCE,'title':'Test','parentSummaryId':'p'}))
+   (root/'terminology.json').write_text(json.dumps({'sourceHash':m.subscription.sha(SOURCE),'review':{'corrections':[],'unresolved':[]}}))
+   e={k:v for k,v in package()['qaEntries'][0].items() if k not in ('concise','working')};e['source_uncertainties']=[]
+   with patch.object(m.Pilot,'call',return_value={'qaEntries':[e,e]}) as call:
+    with self.assertRaisesRegex(ValueError,'Duplicate'):m.Pilot(root).run()
+   self.assertEqual(call.call_count,1);self.assertEqual(call.call_args.args[0],'qa_record')
+   self.assertTrue((root/'generation-contract.json').exists())

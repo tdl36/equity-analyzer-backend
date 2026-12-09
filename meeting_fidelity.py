@@ -19,9 +19,11 @@ Do not substitute a plausible nearby claim for the actual claim:
 - Pronouns such as 'that doubles' require an unambiguous referent. Otherwise preserve
   the supported direction publicly and the unresolved scope/figure privately.
 - A qualification such as 'in a strong economy' can define the entire claim; retain it.
-Detailed and working Q&A must retain all substantive reply points, comparisons,
-examples, qualified judgments and meaningful initial agreements, not only a takeaway.
-Concise answers may select, but cannot strengthen certainty or change claim scope.
+Detailed Q&A retains the substantive record, including material figures and comparisons.
+Concise and working Q&A cover every exchange, with the main answer and decisive
+qualifications; secondary examples and anecdotes may be selected, not exhaustively repeated.
+No format may strengthen certainty or change claim scope. A public speculative
+question remains a question, not an endorsement and not automatically private.
 Narrative sections may select topics; do not strip decisive conditions from selected claims.
 Keep analyst synthesis distinguishable from management claims without repetitive
 'management said' labels. Preserve natural prose and raw working-note style.
