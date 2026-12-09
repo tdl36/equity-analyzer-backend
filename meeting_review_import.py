@@ -27,17 +27,27 @@ def prepare(parent_id, source, body):
         raise ValueError('Provide the complete Q&A inventory.')
     ids=set()
     for entry in entries:
-        if not isinstance(entry,dict) or any(not isinstance(entry.get(k),str) or not entry[k].strip() for k in ('id','question','concise','detailed','working','question_anchor','answer_anchor')):
+        if not isinstance(entry,dict) or any(not isinstance(entry.get(k),str) or (not entry[k].strip() and not (candidate and k=='answer_anchor' and entry.get('answerMissing') is True)) for k in ('id','question','concise','detailed','working','question_anchor','answer_anchor')):
             raise ValueError('Every exchange requires three answers and exact question/answer anchors.')
         if entry['id'] in ids:
             raise ValueError('Duplicate question ID.')
         ids.add(entry['id'])
         if candidate and entry.get('visibility') not in ('public','private'):raise ValueError('Candidate Q&A requires explicit privacy classification.')
         for key in ('question_anchor','answer_anchor'):
+            if candidate and key=='answer_anchor' and entry.get('answerMissing') is True and entry[key]=='':
+                import re
+                if not all(len(entry[k].split())<=15 and re.search(r'not captured|no (?:substantive |clear )?(?:answer|response|position)',entry[k],re.I) for k in ('concise','detailed','working')):raise ValueError('Missing-answer record cannot carry unsupported answer claims.')
+                continue
             if len(entry[key])<8 or entry[key] not in source:
                 raise ValueError('Question or answer anchor is not in the saved original: '+entry['id'])
     frozen={'parentSummaryId':parent_id,'sourceHash':source_hash,'title':title.strip(),'sections':sections,'qaEntries':entries}
     if candidate:frozen['candidateProfile']=candidate
+    review=body.get('candidateReview')
+    if review is not None:
+        if not candidate or not isinstance(review,dict) or set(review)!={'passed','allQuestionsCovered','materialIssues','editorialIssues'} or any(type(review[k]) is not bool for k in ('passed','allQuestionsCovered')) or any(type(review[k]) is not int or not 0<=review[k]<=1000 for k in ('materialIssues','editorialIssues')):
+            raise ValueError('Invalid candidate audit receipt.')
+        if review['passed'] and (not review['allQuestionsCovered'] or review['materialIssues']):raise ValueError('Candidate audit result is inconsistent.')
+        frozen['candidateReview']=copy.deepcopy(review)
     usage = body.get('subscriptionUsage')
     if usage is not None:
         fields = {'receivedCalls','inputTokens','cachedInputTokens','outputTokens'}
@@ -63,7 +73,13 @@ def prepare(parent_id, source, body):
     state['inventory']={'exchanges':[{k:e[k] for k in ('id','question','question_anchor','answer_anchor')} for e in entries], 'facts':[], 'broker_names':[]}
     state['sections']['corrections_log']='Imported as a separate review version. Exact question and answer anchors were checked against the saved original. Existing meeting versions remain unchanged. Investor review is still required.'
     if candidate:
+        state['qualityGate']['missingAnswerClaims']=[e['id'] for e in entries if e.get('answerMissing')]
         state['candidateProfile']=candidate
+        if review is not None:
+            state['candidateReview']=copy.deepcopy(review)
+            state['qualityGate']['independentAuditPassed']=review['passed']
+            if not review['passed']:
+                state['issues'].insert(0,'Comparison candidate did not pass its independent audit: '+str(review['materialIssues'])+' material and '+str(review['editorialIssues'])+' editorial findings. Read Private Review before using these outputs.')
         state['meetingEdition']='meetings-v2'
         state['reviewImport']['candidateProfile']=candidate
         state['inventory']['exchanges']=[{k:e[k] for k in ('id','question','question_anchor','answer_anchor','visibility')} for e in entries]

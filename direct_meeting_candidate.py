@@ -44,6 +44,46 @@ rules below override generic formatting, but never source fidelity. No tools or 
 '''
 
 
+
+def parse_saved(raw):
+    """Recover only a literal case replacement in an anchor; never execute model code."""
+    try:return c.parse(raw)
+    except ValueError:
+        literal = r'"(?:[^"\\]|\\.)*"'
+        pattern = r'("(?:question|answer)_anchor"\s*:\s*)(' + literal + r')\.replace\((' + literal + r'),\s*(' + literal + r')\)'
+        def replace(match):
+            original, before, after = (json.loads(match.group(i)) for i in (2,3,4))
+            if not before or before.lower()!=after.lower():
+                raise ValueError('Only literal case corrections in anchors can be recovered.')
+            return match.group(1)+json.dumps(original.replace(before,after))
+        recovered,count=re.subn(pattern,replace,raw)
+        if not count:raise
+        return c.parse(recovered)
+
+
+def bind_exact(source, anchor):
+    """Restore original case only; never rewrite words, punctuation or numbers."""
+    if not isinstance(anchor,str) or len(anchor)<8:raise ValueError('Missing evidence anchor.')
+    if anchor in source:return anchor
+    matches=list(re.finditer(re.escape(anchor),source,re.IGNORECASE))
+    if len(matches)!=1:raise ValueError('Evidence anchor has no unique case-only source match.')
+    return source[matches[0].start():matches[0].end()]
+
+
+def bind_package(source, package):
+    value=copy.deepcopy(package)
+    for entry in value.get('qaEntries',[]):
+        for key in ('question','concise','detailed','working'):
+            if isinstance(entry.get(key),str):entry[key]=re.sub(r'^[QA]:\s*','',entry[key]).strip()
+        entry['question_anchor']=bind_exact(source,entry.get('question_anchor'))
+        if entry.get('answer_anchor')=='':
+            if not all(len(entry.get(k,'').split())<=15 and re.search(r'not captured|no (?:substantive |clear )?(?:answer|response|position)',entry.get(k,''),re.I) for k in ('concise','detailed','working')):
+                raise ValueError('An answer claim needs source evidence.')
+            entry['answerMissing']=True
+        else:entry['answer_anchor']=bind_exact(source,entry.get('answer_anchor'))
+    return value
+
+
 def validate(source, package):
     sections=package.get('sections');entries=package.get('qaEntries')
     if not isinstance(sections,dict) or set(sections)!=REQUIRED:
@@ -53,12 +93,13 @@ def validate(source, package):
     if not isinstance(entries,list) or not entries:raise ValueError('Complete Q&A missing.')
     ids=set()
     for entry in entries:
-        if any(not isinstance(entry.get(k),str) or not entry[k].strip() for k in QA_FIELDS):
+        if any(not isinstance(entry.get(k),str) or (not entry[k].strip() and not (k=='answer_anchor' and entry.get('answerMissing') is True)) for k in QA_FIELDS):
             raise ValueError('Incomplete Q&A entry.')
         if entry['id'] in ids:raise ValueError('Duplicate Q&A ID.')
         ids.add(entry['id'])
         if entry['visibility'] not in ('public','private'):raise ValueError('Q&A visibility required.')
         for key in ('question_anchor','answer_anchor'):
+            if key=='answer_anchor' and entry.get('answerMissing') is True and entry[key]=='':continue
             if len(entry[key])<8 or entry[key] not in source:raise ValueError('Q&A evidence anchor does not match original.')
     return package
 
@@ -70,6 +111,8 @@ def audit_result(source, result):
         if not isinstance(issue,dict) or issue.get('severity') not in ('material','editorial') or not isinstance(issue.get('detail'),str):
             raise ValueError('Invalid review issue.')
         anchors=issue.get('sourceAnchors')
+        if isinstance(anchors,list):
+            anchors=[bind_exact(source,a) for a in anchors];issue['sourceAnchors']=anchors
         if not isinstance(anchors,list) or not anchors or any(not isinstance(a,str) or len(a)<8 or a not in source for a in anchors):
             raise ValueError('Review finding lacks original evidence.')
     return result
@@ -79,7 +122,7 @@ def apply_repairs(source, package, repair):
     result=copy.deepcopy(package)
     if not isinstance(repair,dict) or not isinstance(repair.get('patches'),list) or not isinstance(repair.get('qa_additions'),list):raise ValueError('Invalid repair format.')
     for patch in repair['patches']:
-        anchors=patch.get('sourceAnchors',[])
+        anchors=[bind_exact(source,a) for a in patch.get('sourceAnchors',[])]
         if not anchors or any(not isinstance(a,str) or len(a)<8 or a not in source for a in anchors):raise ValueError('Repair has no exact source support.')
         target=patch.get('target','');before=patch.get('before');after=patch.get('after')
         if not isinstance(before,str) or not before or not isinstance(after,str):raise ValueError('Invalid exact edit.')
@@ -92,7 +135,7 @@ def apply_repairs(source, package, repair):
             if key not in REQUIRED:raise ValueError('Unknown section.')
         if obj[key].count(before)!=1:raise ValueError('Edit location is not unique; original draft retained.')
         obj[key]=obj[key].replace(before,after,1)
-    result['qaEntries'].extend(copy.deepcopy(repair['qa_additions']))
+    result['qaEntries'].extend(bind_package(source,{'qaEntries':repair['qa_additions']})['qaEntries'])
     validate(source,result)
     result['qaEntries'].sort(key=lambda x:source.index(x['question_anchor']))
     return result
@@ -119,10 +162,17 @@ class Pilot:
             if r['status']!='received':raise RuntimeError('Uncertain prior subscription call; reconcile, never retry.')
             raw=(folder/'answer.txt').read_text()
             if subscription.sha(raw)!=r['answerHash']:raise ValueError('Saved response changed.')
-            return c.parse(raw)
+            return parse_saved(raw)
         if len(list((self.root/'steps').glob('*/calls/*/receipt.json')))>=6:raise RuntimeError('Six-call pilot cap reached; no paid fallback.')
         state={'progress':step};adapter=subscription.CodexSubscription(root,state,lambda value:None,max_calls=1)
-        return c.parse(adapter(system,prompt,tokens))
+        try:return parse_saved(adapter(system,prompt,tokens))
+        except ValueError:
+            # A received malformed answer is parsed offline, never submitted again.
+            receipts=list((root/'calls').glob('*/receipt.json'))
+            if len(receipts)!=1:raise
+            r=json.loads(receipts[0].read_text());raw=(receipts[0].parent/'answer.txt').read_text()
+            if r.get('status')!='received' or r.get('answerHash')!=subscription.sha(raw):raise
+            return parse_saved(raw)
 
     def run(self):
         with (self.root/'run.lock').open('w') as lock:
@@ -167,7 +217,7 @@ unaltered original, never the contextual terminology reading. Do not use ellipse
             with ThreadPoolExecutor(max_workers=2) as pool:
                 n=pool.submit(self.call,'narratives',narrative,24000)
                 q=pool.submit(self.call,'qa',qa,24000)
-                package=validate(self.source,{'sections':n.result()['sections'],'qaEntries':q.result()['qaEntries']})
+                package=validate(self.source,bind_package(self.source,{'sections':n.result()['sections'],'qaEntries':q.result()['qaEntries']}))
             subscription.save_json(self.root/'draft.json',package)
             instruction='''Independently compare every output against the entire ORIGINAL, not another model's summary.
 Check every source question (including re-asks and closing questions), full three-answer coverage,

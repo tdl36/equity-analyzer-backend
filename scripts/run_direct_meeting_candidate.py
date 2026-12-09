@@ -21,7 +21,10 @@ def publish(root):
     package['sections']['private_review']+='\n'+'\n'.join('- '+i['severity']+': '+i['detail'] for i in audit['issues'])
     package['sections']['private_review']+='\n\n## Terminology review\nContextual only; not verified against audio.\n'+'\n'.join('- '+x['original']+' → '+x['replacement'] for x in terminology['corrections'])
     package['sections']['private_review']+='\n'+'\n'.join('- Unresolved: '+x for x in terminology['unresolved'])
-    usage=result['usage'];body={**package,'candidateProfile':PROFILE,'title':inp['title']+' — Direct-source candidate','sourceHash':sha(inp['source']),
+    review={'passed':result['passed'],'allQuestionsCovered':audit['allQuestionsCovered'],
+            'materialIssues':sum(x['severity']=='material' for x in audit['issues']),
+            'editorialIssues':sum(x['severity']=='editorial' for x in audit['issues'])}
+    usage=result['usage'];body={**package,'candidateProfile':PROFILE,'candidateReview':review,'title':inp['title']+' — Direct-source candidate','sourceHash':sha(inp['source']),
           'subscriptionUsage':{'receivedCalls':result['calls'],'inputTokens':usage['input_tokens'],'cachedInputTokens':usage['cached_input_tokens'],'outputTokens':usage['output_tokens']}}
     sid,jid,expected=prepare(inp['parentSummaryId'],inp['source'],body)
     session,base=connection()
@@ -51,6 +54,9 @@ if __name__=='__main__':
     root=args.workspace.resolve();repo=Path(__file__).resolve().parents[1]
     if root==repo or repo in root.parents:raise ValueError('Private sources belong outside repository.')
     if args.action=='run':
-        start=time.monotonic();result=Pilot(root).run();result['wallSeconds']=round(time.monotonic()-start,1);save_json(root/'result.json',result)
+        start=time.monotonic();result=Pilot(root).run();result['invocationSeconds']=round(time.monotonic()-start,1)
+        receipts=[json.loads(p.read_text()) for p in (root/'steps').glob('*/calls/*/receipt.json')]
+        result['wallSeconds']=round(max(r['startedAt']+r['seconds'] for r in receipts)-min(r['startedAt'] for r in receipts),1)
+        save_json(root/'result.json',result)
     else:result=publish(root)
     print(json.dumps(result,indent=2))

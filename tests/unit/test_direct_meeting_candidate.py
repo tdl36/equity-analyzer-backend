@@ -38,3 +38,22 @@ class CandidateTests(unittest.TestCase):
     self.assertEqual(pilot.call('audit','test'),{'ok':True})
     receipt['status']='submitted';(folder/'receipt.json').write_text(json.dumps(receipt))
     with self.assertRaises(RuntimeError):pilot.call('audit','test')
+
+ def test_case_only_anchor_binding_never_changes_source_words(self):
+  self.assertEqual(m.bind_exact(SOURCE,'question about margins?'),'Question about margins?')
+  for bad in ['Management expects margins to decline, subject to demand.','Management expects margins to improve subject to demand.']:
+   with self.assertRaises(ValueError):m.bind_exact(SOURCE,bad)
+  with self.assertRaises(ValueError):m.bind_exact('Some Answer. SOME ANSWER.','some answer.')
+ def test_missing_answer_preserved_without_invented_anchor(self):
+  p=package();e=p['qaEntries'][0];e['answer_anchor']=''
+  for k in ['concise','detailed','working']:e[k]='A: The response was not captured.'
+  result=m.bind_package(SOURCE,p);m.validate(SOURCE,result)
+  self.assertTrue(result['qaEntries'][0]['answerMissing']);self.assertEqual(result['qaEntries'][0]['answer_anchor'],'')
+  e['concise']='Margins will grow by ten percent.'
+  with self.assertRaises(ValueError):m.bind_package(SOURCE,p)
+
+ def test_literal_anchor_case_recovery_never_executes_or_rewrites_prose(self):
+  raw='{ "question_anchor": "what is growth?".replace("what", "What"), "concise": "Growth." }'
+  self.assertEqual(m.parse_saved(raw)['question_anchor'],'What is growth?')
+  for bad in [raw.replace('"What"','"Where"'),raw.replace('question_anchor','concise'),raw.replace('.replace(','.danger(')]:
+   with self.assertRaises(ValueError):m.parse_saved(bad)

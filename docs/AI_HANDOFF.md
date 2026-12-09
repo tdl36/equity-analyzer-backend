@@ -1,3 +1,10 @@
+## 2026-12-09 — T463 bounded direct-source comparison validation
+
+- Follow-up to T462. Opt-in direct-source subscription pilot preserves all narrative views, three Q&A variants, private exchanges and separate Meeting Assessment; production default/worker unchanged. Saved-response anchor capitalization and narrowly literal case-replacement syntax can recover offline without modifying original receipts or prose. Explicit nonanswers keep a missing-answer flag rather than fabricated evidence. Candidate import surfaces failed independent audits.
+- Live subscription-only candidates on frozen saved sources completed: CVX five calls, 554.8 seconds wall including validation pauses; CP six calls, 398.3 seconds. No paid API calls or manual editorial cleanup. Both failed final independent factual audits; do not promote. CVX has 34 total Q&A (31 public), CP 19. Counts differ through splits/chatter and are not coverage proof. CP audit reports complete questions; CVX coverage flags concern additional private/procedural questions. Remaining substantive issues include ambiguous attribution/scope and strengthened qualifications.
+- Source/receipts/drafts/audits under private direct-source-comparison-20261209/{cvx,cp}. CVX prior controlled comparison took 25 calls/42.6 minutes. CP controlled baseline lacks Investor Note despite completion flag; legacy and prior edited versions remain separate comparators. No claim of a pure provider-only comparison.
+- Validation: 2,217 broader backend tests, nine candidate tests and seven importer tests, 315 frontend tests, Python compilation and build passed. T463 source/frontend release verification and candidate publication follow this commit. Next: inspect review links/private comparison; improve exchange attribution and uncertain-source handling without adding another rewrite loop; keep defaults and all originals until quality evidence warrants change.
+
 ## December 9 — T462 opt-in direct-source comparison (verification in progress)
 
 User authorized a parallel simpler subscription candidate, not a rollback/default switch.

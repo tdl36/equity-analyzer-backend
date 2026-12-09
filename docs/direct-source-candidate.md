@@ -53,3 +53,13 @@ qualifications/examples/nonanswers, readable working notes, distinct Assessment,
 privacy, elapsed time and usage. Exact anchors validate source references, not truth
 or completeness by themselves. Investor review remains necessary. No default switch
 without evidence; no paid benchmark calls.
+
+## Received-response validation
+
+The pilot can restore a uniquely matching anchor's original capitalization and
+recover a literal case-only `.replace` expression in an anchor from saved JSON.
+It never evaluates model code or edits narrative prose. Original answer bytes and
+hash receipts remain unchanged. Other malformed responses stop without retry.
+An explicit nonanswer can retain an empty answer anchor with a visible missing-answer
+flag; no evidence quotation is invented. Wall duration spans first submission to
+last receipt, including validation pauses; summed model time overlaps concurrent calls.

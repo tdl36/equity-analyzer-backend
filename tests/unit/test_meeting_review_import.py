@@ -69,3 +69,18 @@ class ImportTests(unittest.TestCase):
   self.assertEqual(len(state['qaEntries']),1)
   self.assertEqual(state['sections']['meeting_assessment'],b['sections']['meeting_assessment'])
   self.assertFalse(state['qualityGate']['investorAccepted'])
+ def test_candidate_missing_answer_is_explicit_not_fabricated(self):
+  b=payload();b['candidateProfile']='direct-source-candidate-v1';e=b['qaEntries'][0];e.update(visibility='public',answerMissing=True,answer_anchor='')
+  for k in ['concise','detailed','working']:e[k]='Chevron gave no clear position on building refining capacity in Kazakhstan.'
+  state=m.prepare('parent',SOURCE,b)[2]
+  self.assertEqual(state['qualityGate']['missingAnswerClaims'],['Q1'])
+  e['detailed']='Growth will reach twenty percent.'
+  with self.assertRaises(ValueError):m.prepare('parent',SOURCE,b)
+
+ def test_failed_candidate_audit_remains_visible_and_frozen(self):
+  b=payload();b['candidateProfile']='direct-source-candidate-v1';b['qaEntries'][0]['visibility']='public'
+  b['candidateReview']={'passed':False,'allQuestionsCovered':True,'materialIssues':2,'editorialIssues':1}
+  sid,_,state=m.prepare('parent',SOURCE,b)
+  self.assertFalse(state['qualityGate']['independentAuditPassed']);self.assertIn('did not pass',state['issues'][0])
+  b['candidateReview']['passed']=True
+  with self.assertRaises(ValueError):m.prepare('parent',SOURCE,b)
