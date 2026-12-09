@@ -118,6 +118,22 @@ def bind_exact(source, anchor):
     return source[matches[0].start():matches[0].end()]
 
 
+def bind_review_excerpt(source, proposed):
+    """Bind a long unique review excerpt, dropping only an unsupported lead-in.
+
+    Not used for question/answer anchors. Retain all substantive words, numbers,
+    qualifiers and negation; callers retain rejected quotations in diagnostics.
+    """
+    try:return bind_exact(source,proposed)
+    except ValueError:
+        if not isinstance(proposed,str):raise
+        suffix=re.sub(r"^(?:(?:and|but|well)\s+|it(?:'s| is)\s+)",'',proposed,flags=re.I)
+        if suffix==proposed or len(suffix)<40 or len(suffix)<len(proposed)*0.9:raise
+        actual=bind_exact(source,suffix)
+        if len(list(re.finditer(re.escape(suffix),source,re.I)))!=1:raise ValueError('Review excerpt is not unique.')
+        return actual
+
+
 def bind_package(source, package):
     value=copy.deepcopy(package)
     for entry in value.get('qaEntries',[]):
@@ -130,7 +146,13 @@ def bind_package(source, package):
             entry['answerMissing']=True
         else:entry['answer_anchor']=bind_exact(source,entry.get('answer_anchor'))
         for item in entry.get('source_uncertainties',[]):
-            item['anchor']=bind_exact(source,item.get('anchor'))
+            proposed=item.get('anchor')
+            try:item['anchor']=bind_exact(source,proposed)
+            except ValueError:
+                item['anchor']=bind_review_excerpt(source,proposed)
+                item['proposed_anchor']=proposed
+                item['anchorNormalization']=('Removed unsupported leading copula; remaining quoted words occur verbatim exactly once.' if re.match(r"^(?:it's |it is )",proposed,re.I) else 'Removed unsupported leading filler; remaining quoted words occur verbatim exactly once.')
+
     return value
 
 
@@ -180,7 +202,8 @@ def audit_result(source, result):
             raise ValueError('Invalid review issue.')
         anchors=issue.get('sourceAnchors')
         if isinstance(anchors,list):
-            anchors=[bind_exact(source,a) for a in anchors];issue['sourceAnchors']=anchors
+            proposed=list(anchors);anchors=[bind_review_excerpt(source,a) for a in anchors];issue['sourceAnchors']=anchors
+            if anchors!=proposed:issue['proposedSourceAnchors']=proposed
         if not isinstance(anchors,list) or not anchors or any(not isinstance(a,str) or len(a)<8 or a not in source for a in anchors):
             raise ValueError('Review finding lacks original evidence.')
     return result
@@ -190,12 +213,18 @@ def apply_repairs(source, package, repair):
     result=copy.deepcopy(package)
     if not isinstance(repair,dict) or not isinstance(repair.get('patches'),list) or not isinstance(repair.get('qa_additions'),list):raise ValueError('Invalid repair format.')
     for patch in repair['patches']:
-        anchors=[bind_exact(source,a) for a in patch.get('sourceAnchors',[])]
+        anchors=[bind_review_excerpt(source,a) for a in patch.get('sourceAnchors',[])]
         if not anchors or any(not isinstance(a,str) or len(a)<8 or a not in source for a in anchors):raise ValueError('Repair has no exact source support.')
         target=patch.get('target','');before=patch.get('before');after=patch.get('after')
         if not isinstance(before,str) or not before or not isinstance(after,str):raise ValueError('Invalid exact edit.')
         if target.startswith('qa:'):
-            _,ident,key=target.split(':')
+            parts=target.split(':')
+            if len(parts)==4 and parts[2]=='source_uncertainties' and parts[3] in ('anchorNormalization','proposed_anchor'):
+                # These are code-generated provenance, never editable model prose.
+                # Preserve the proposal and tell subsequent verification it was not applied.
+                result.setdefault('repairDiagnostics',[]).append({'target':target,'applied':False,'reason':'Protected machine-generated evidence-binding diagnostic; not a note output.'})
+                continue
+            _,ident,key=parts
             if key not in ('question','concise','detailed','working','visibility'):raise ValueError('Cannot replace original evidence anchors.')
             obj=next(x for x in result['qaEntries'] if x['id']==ident)
         else:
@@ -206,7 +235,8 @@ def apply_repairs(source, package, repair):
     result['qaEntries'].extend(bind_package(source,{'qaEntries':repair['qa_additions']})['qaEntries'])
     for item in repair.get('qa_uncertainty_additions',[]):
         entry=next(x for x in result['qaEntries'] if x['id']==item['id'])
-        row={'anchor':bind_exact(source,item['anchor']),'note':item['note']}
+        row={'anchor':bind_review_excerpt(source,item['anchor']),'note':item['note']}
+        if row['anchor']!=item['anchor']:row['proposed_anchor']=item['anchor']
         if row not in entry.setdefault('source_uncertainties',[]):entry['source_uncertainties'].append(row)
     validate(source,result)
     result['qaEntries'].sort(key=lambda x:source.index(x['question_anchor']))
@@ -325,6 +355,10 @@ new issues; do not assume an exact patch was factually successful.
 '''
             audit=audit_result(self.source,self.call('audit',instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package),10000))
             subscription.save_json(self.root/'audit.json',audit)
+            verification_instruction=instruction+'''\nMachine-generated fields proposed_anchor, anchorNormalization and repairDiagnostics
+are provenance diagnostics, not note prose. Do not grade or rewrite those fields.
+Evaluate the actual source-bound uncertainty anchor/note and all published sections.
+Rejected diagnostic-only edits do not establish a defect in the notes.\n'''
             if audit['issues'] or not audit['allQuestionsCovered']:
                 repair=self.call('repair','''Correct only the attached evidenced findings with minimal exact edits.
 Return {"patches":[{"target":"section key or qa:Q01:concise (or detailed/working/question/visibility)",
@@ -343,7 +377,7 @@ with recording-language caveats. No new guesses or inference to make an answer n
 '''+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit),18000)
                 subscription.save_json(self.root/'repair.json',repair)
                 package=apply_repairs(self.source,package,repair)
-                audit=audit_result(self.source,self.call('verify',instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nPRIOR FINDINGS TO RECHECK:\n'+json.dumps(audit),10000))
+                audit=audit_result(self.source,self.call('verify',verification_instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nPRIOR FINDINGS TO RECHECK:\n'+json.dumps(audit),10000))
             subscription.save_json(self.root/'first-verified.json',package)
             subscription.save_json(self.root/'first-verification.json',audit)
             final_correction_used=False
@@ -355,7 +389,7 @@ with recording-language caveats. No new guesses or inference to make an answer n
                 subscription.save_json(self.root/'corrected-before-verification.json',package)
                 # New full-source judgment, not a repairer's self-certification or an
                 # assistant-written approval. Persistent failures stop here visibly.
-                audit=audit_result(self.source,self.call('final_verification',instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nPRIOR FINDINGS TO RECHECK:\n'+json.dumps(audit)+'\nAPPLIED PATCHES (verify, do not assume correct):\n'+json.dumps(repair),12000))
+                audit=audit_result(self.source,self.call('final_verification',verification_instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nPRIOR FINDINGS TO RECHECK:\n'+json.dumps(audit)+'\nPROPOSED PATCHES (check repairDiagnostics for unapplied metadata edits):\n'+json.dumps(repair),12000))
             attach_uncertainties(package)
             audit['reviewedOutputHash']=subscription.sha(json.dumps(package,sort_keys=True))
             audit['reviewMethod']='automated_full_source_verification'
@@ -364,7 +398,7 @@ with recording-language caveats. No new guesses or inference to make an answer n
             subscription.save_json(self.root/'final-audit.json',audit)
             receipts=[json.loads(p.read_text()) for p in (self.root/'steps').glob('*/calls/*/receipt.json')]
             summary={'profile':PROFILE,'status':'candidate_review','passed':audit['allQuestionsCovered'] and not any(x['severity']=='material' for x in audit['issues']),
-                     'manualEdits':False,'manualIntervention':False,'automaticFinalVerification':True,'finalCorrectionUsed':final_correction_used,'requiresBoundReview':True,'defaultChanged':False,'paidApiCalls':0,'calls':len(receipts),
+                     'replayedSteps':json.loads((self.root/'replay-lineage.json').read_text()).get('steps',[]) if (self.root/'replay-lineage.json').exists() else [],'manualEdits':False,'manualIntervention':False,'automaticFinalVerification':True,'finalCorrectionUsed':final_correction_used,'requiresBoundReview':True,'defaultChanged':False,'paidApiCalls':0,'calls':len(receipts),
                      'usage':{k:sum(x.get('usage',{}).get(k,0) for x in receipts) for k in ('input_tokens','cached_input_tokens','output_tokens')},
                      'elapsedModelSeconds':sum(x.get('seconds',0) for x in receipts)}
             subscription.save_json(self.root/'result.json',summary)

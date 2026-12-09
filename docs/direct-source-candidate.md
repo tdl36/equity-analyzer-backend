@@ -93,3 +93,19 @@ procedural invitations and greetings are not independent investment questions.
 runs that have already completed the automatic final verification; it cannot extend
 the new bounded sequence with another correction. Previously saved outputs and
 review receipts remain unchanged. Production defaults are not switched by this pilot.
+
+## Private quotation validation recovery
+
+A private uncertainty fragment or audit/repair quotation with an unsupported leading
+`it's` / `it is` / `and` / `but` / `well` can
+bind only to the unique verbatim remainder, provided it retains at least 90% of the
+fragment and 40 characters. The rejected proposal and normalization reason stay in
+diagnostics. No fuzzy matching, word/number changes or question/answer-anchor
+relaxation occurs. Offline replay validates this mechanical recovery; it is not
+fresh generation. Replay lineage explicitly records reused steps and any failed
+initial attempt rather than presenting it as an uninterrupted run.
+
+Model patches cannot rewrite machine-generated evidence-binding provenance. Such
+proposals are retained as unapplied diagnostics while valid note corrections proceed.
+Subsequent source verification evaluates note prose and bound evidence, not diagnostic
+labels. This is not permission to suppress substantive attribution/uncertainty findings.

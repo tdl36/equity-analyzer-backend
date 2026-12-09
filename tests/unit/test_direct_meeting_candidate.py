@@ -111,3 +111,33 @@ class CandidateTests(unittest.TestCase):
     folder=root/'steps'/str(i)/'calls'/'a';folder.mkdir(parents=True);(folder/'receipt.json').write_text('{}')
    with patch.object(m.subscription,'CodexSubscription',side_effect=AssertionError('No extra call')):
     with self.assertRaisesRegex(RuntimeError,'Eight-call'):pilot.call('extra','No retry')
+
+ def test_private_anchor_copula_recovery_preserves_rejected_proposal(self):
+  src=SOURCE+' Just track capacity, locomotive capacity and people capacity must all be maintained.'
+  p=package();anchor="it's track capacity, locomotive capacity and people capacity must all be maintained."
+  p['qaEntries'][0]['source_uncertainties']=[{'anchor':anchor,'note':'Capacity categories.'}]
+  recovered=m.bind_package(src,p);row=recovered['qaEntries'][0]['source_uncertainties'][0]
+  self.assertEqual(row['proposed_anchor'],anchor);self.assertIn(row['anchor'],src);self.assertEqual(p['qaEntries'][0]['source_uncertainties'][0]['anchor'],anchor)
+  for bad in [anchor.replace('people','capital'),anchor.replace("it's ","not "),"it's short words"]:
+   p['qaEntries'][0]['source_uncertainties'][0]['anchor']=bad
+   with self.assertRaises(ValueError):m.bind_package(src,p)
+  p['qaEntries'][0]['source_uncertainties'][0]['anchor']=anchor
+  with self.assertRaises(ValueError):m.bind_package(src+src,p)
+  p['qaEntries'][0]['source_uncertainties']=[];p['qaEntries'][0]['answer_anchor']=anchor
+  with self.assertRaises(ValueError):m.bind_package(src,p)
+
+ def test_review_excerpt_keeps_negation_numbers_and_rejects_fuzzy_words(self):
+  source="That's not in the cyber attack world. That's just in an everyday world."
+  proposed="And that's not in the cyber attack world. That's just in an everyday world."
+  self.assertEqual(m.bind_review_excerpt(source,proposed),source)
+  audit=m.audit_result(source,{'allQuestionsCovered':True,'issues':[{'severity':'material','detail':'Context','sourceAnchors':[proposed]}]})
+  self.assertEqual(audit['issues'][0]['proposedSourceAnchors'],[proposed])
+  for bad in [proposed.replace('not in','in'),proposed.replace('cyber','military'),proposed.replace('And ', 'Not '),proposed.replace('everyday','annual')]:
+   with self.assertRaises(ValueError):m.bind_review_excerpt(source,bad)
+
+ def test_model_cannot_rewrite_evidence_binding_diagnostics(self):
+  p=package();p['qaEntries'][0]['source_uncertainties']=[{'anchor':'subject to demand','note':'Conditional.','anchorNormalization':'Verified by code.'}]
+  r=m.apply_repairs(SOURCE,p,{'patches':[{'target':'qa:Q01:source_uncertainties:anchorNormalization','before':'Verified by code.','after':'Invented provenance','sourceAnchors':['subject to demand']},{'target':'qa:Q01:concise','before':'Could improve.','after':'Could improve, subject to demand.','sourceAnchors':['subject to demand']}],'qa_additions':[]})
+  self.assertEqual(r['qaEntries'][0]['source_uncertainties'][0]['anchorNormalization'],'Verified by code.')
+  self.assertFalse(r['repairDiagnostics'][0]['applied']);self.assertEqual(r['qaEntries'][0]['concise'],'Could improve, subject to demand.')
+  self.assertEqual(p['qaEntries'][0]['concise'],'Could improve.')
