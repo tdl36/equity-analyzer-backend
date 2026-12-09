@@ -67,7 +67,7 @@ def assemble(source, canonical, views):
             if isinstance(item,dict) and isinstance(item.get('note'),str):
                 uncertainties.append('### '+e['id']+' — '+e['question']+'\n\nOriginal fragment: '+str(item.get('anchor',''))+'\n\nUnresolved: '+item['note'])
     if 'private_review' in sections:
-        sections['private_review']=sections['private_review'].split(marker)[0]
+        sections['private_review']=re.sub(re.escape(marker)+r'.*?(?=\n\n## |\Z)','',sections['private_review'],flags=re.S)
         if uncertainties:sections['private_review']+=marker+'\n\n'.join(uncertainties)
     missing=sorted(SECTIONS-set(sections))
     issues.extend('Section not generated: '+k for k in missing)

@@ -31,6 +31,8 @@ class DraftTests(unittest.TestCase):
   r=record();r['qaEntries'][0]['source_uncertainties']=[{'anchor':'unclear words','note':'Speaker transition uncertain.'}]
   package=m.assemble(SOURCE,r,views());again=m.validate(SOURCE,package)
   self.assertEqual(again,package)
+  package['sections']['private_review']+='\n\n## Terminology review\nRetain this later appendix.'
+  self.assertIn('Retain this later appendix.',m.validate(SOURCE,package)['sections']['private_review'])
   self.assertIn('Speaker transition uncertain.',package['sections']['private_review'])
   self.assertNotIn('Speaker transition uncertain.',package['sections']['investor_note'])
  def test_shape_failure_is_not_fake_completed_output(self):
