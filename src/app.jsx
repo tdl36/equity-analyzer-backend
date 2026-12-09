@@ -108,7 +108,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-09T476';
+        const BUILD_VERSION = '2026-12-09T477';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -19178,7 +19178,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                     </div>
                                                 </div>
 
-                                                <ConsolidatedNotes key={currentSummary.id} summary={currentSummary} allSummaries={savedSummaries} api={API_URL} renderHtml={sanitizeHtml}>
+                                                <ConsolidatedNotes key={currentSummary.id} summary={currentSummary} allSummaries={savedSummaries} api={API_URL} renderHtml={sanitizeHtml} onOpenLegacyLab={()=>setActiveTab('summarylab')}>
                                                 <SummaryComparison key={currentSummary.id} summary={currentSummary} api={API_URL} getKey={loadApiKeyFromStorage} renderHtml={sanitizeHtml}>
 
                                                 {/* Expand/Collapse All Toggle. Skips sections that aren't present

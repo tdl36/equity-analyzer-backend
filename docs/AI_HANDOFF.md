@@ -1,3 +1,9 @@
+## 2026-12-09 — T477 meeting readability and substantive Details
+
+- Meeting reader explicitly restores visible unordered/ordered list markers, including nested bullets. Consolidated notes expose an unchanged full-transcript/source accordion with copy and jump controls above outputs, rather than requiring the technical coverage panel. Legacy Summary Lab buttons use the application navigation callback and remain visible even without a current package.
+- Simple drafting now requires Investor Meeting Note Details to represent substantive topic answers, especially opening leadership priorities, mechanisms, timing and success measures. Complete Q&A and separate Assessment remain unchanged requirements. DHR writing-only revision reuses saved original, terminology and QA receipts; one new subscription writing call, no paid API or transcription rerun. Prior versions preserved; publication/verification pending.
+- Frontend 315 tests pass; production build passes. Broad backend suite passed: 2,262 tests. Exact release verification pending. No global workflow default switch or investor acceptance.
+
 ## 2026-12-09 — T476 DHR live-test writing refinement
 
 - DHR local audio extraction completed with English policy checks and no issues; original audio retained. The old intake dispatcher was stopped only after extraction finished; the existing Mac agent then completed explicit simple-draft-v1 terminology, Q&A and writing in three received subscription calls. Folder receipt complete; saved job needs_review with Investor Note, Q&A, Assessment and terminology Corrections Log. No paid APIs or default switch.

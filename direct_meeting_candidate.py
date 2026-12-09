@@ -540,6 +540,15 @@ unaltered original, never the contextual terminology reading. Do not use ellipse
                 qa+='\nFor each entry include answerStatus: answered, not_answered or unclear. Evidence locators are optional navigation metadata. Do not guess a quotation; leave an uncertain locator empty and explain privately. Missing evidence links do not mean the answer itself was absent.'
                 narrative+='\nKeep the supplied answerStatus separate from natural answer wording. Preserve every Q&A ID and the separate Meeting Assessment. A missing source locator is not a missing answer. Do not describe locator issues in shareable prose. Follow-up questions must not presuppose a change that was never established; ask whether it changed before asking why.'
                 narrative+='''
+Investor Meeting Note Details must stand alone as a substantive account of the meeting,
+not merely selected investment debates. Preserve the opening strategic answer: stated
+leadership priorities, what changes operationally, mechanisms, timing, and the measures
+of success, when actually discussed. Give this a clear topic heading and concise bullets.
+Before returning, check each substantive topic in the detailed Q&A has its material
+answer represented in Details, grouping related exchanges without repeating every
+question. Do not assume a reader will open Q&A or Meeting Notes to recover a central
+answer. Compress repetition and incidental color, not distinct priorities or mechanisms.
+Do not fabricate a priority or timing when absent. Keep the complete Q&A separate.
 The detailed Q&A is a first draft, not an immutable authority. Before producing the
 reading views, reread its answers against the original in this same writing step.
 Return qaEdits:[{id,question,detailed,source_uncertainties,answerStatus}] only for
