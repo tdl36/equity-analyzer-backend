@@ -78,3 +78,13 @@ exchange or changing its original evidence anchors. Verification rechecks prior
 findings and all outputs; it is still model judgment, not investor acceptance.
 Coverage means all substantive questions, followups/re-asks and closing exchanges;
 procedural invitations and greetings are not independent investment questions.
+
+## Explicit final correction after verification
+
+The standard run still stops after one repair/verification. An explicitly requested
+`final-correct` action can use the remaining sixth call for the final recorded
+findings, reusing the source and completed outputs. It is not a scheduler retry or a
+new full run. The earlier candidate remains untouched; a separate child package has
+no publishable audit until independent source review is bound to its exact output
+hash. No seventh call or paid fallback is available through this candidate allowance.
+This recovery action is opt-in and does not change production defaults.
