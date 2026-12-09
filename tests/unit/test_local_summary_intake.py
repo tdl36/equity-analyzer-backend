@@ -109,7 +109,7 @@ class LocalTranscriptionTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    engine=Mock(return_value={'text':'We are testing the cost of the service. '*40,'segments':[]})
    with patch.dict(sys.modules,{'mlx_whisper':SimpleNamespace(transcribe=engine)}):
-    with self.assertRaises(ValueError):audio.extract(Path(d)/'audio.wav',d)
+    with self.assertRaises(ValueError):audio.require_quality(audio.extract(Path(d)/'audio.wav',d))
    self.assertFalse(engine.call_args.kwargs['condition_on_previous_text'])
  def test_complete_local_text_is_not_rewritten_or_given_invented_speakers(self):
   import sys
@@ -120,3 +120,39 @@ class LocalTranscriptionTests(unittest.TestCase):
    engine=Mock(return_value={'text':text,'segments':[{'start':0,'end':8,'text':text}],'language':'en'})
    with patch.dict(sys.modules,{'mlx_whisper':SimpleNamespace(transcribe=engine)}):result=audio.extract(Path(d)/'audio.wav',d)
    self.assertEqual(result['text'],text);self.assertFalse(result['speakerIdentification']);self.assertEqual(result['segments'][0]['end'],8)
+
+class TranscriptionQualityGateTests(unittest.TestCase):
+ def test_wrong_language_and_local_loop_block_even_in_long_meeting(self):
+  import local_audio_transcribe as audio
+  with self.assertRaises(ValueError):audio.require_quality({'text':'A substantial meeting about the company.', 'language':'nn'})
+  text='Femke '*40 + ' '.join('unique'+str(i) for i in range(10000))
+  with self.assertRaises(ValueError):audio.require_quality({'text':text,'language':'en'})
+ def test_jargon_numbers_and_natural_repetition_preserved(self):
+  import local_audio_transcribe as audio
+  value={'text':'LNG, FID and Permian production: 1.2 million barrels. No, no, no. That is not guidance.', 'language':'en'}
+  audio.require_quality(value)
+  self.assertIn('1.2 million',value['text'])
+ def test_english_is_explicit_and_translation_never_requested(self):
+  import sys
+  from types import SimpleNamespace
+  import local_audio_transcribe as audio
+  with tempfile.TemporaryDirectory() as d:
+   engine=Mock(return_value={'text':'Growth remains subject to demand.', 'language':'en'})
+   with patch.dict(sys.modules,{'mlx_whisper':SimpleNamespace(transcribe=engine)}):
+    result=audio.extract(Path(d)/'audio.wav',d)
+   self.assertEqual(engine.call_args.kwargs['language'],'en')
+   self.assertEqual(engine.call_args.kwargs['task'],'transcribe')
+   self.assertEqual(result['quality']['issues'],[])
+ def test_cached_bad_audio_cannot_bypass_gate(self):
+  with tempfile.TemporaryDirectory() as d:
+   folder=Path(d);(folder/'meeting.wav').write_bytes(b'audio');session=Mock()
+   def extract(src,out):m.save(out,{'text':'Saved bad language source', 'engine':'mlx-whisper-local','language':'nn'})
+   with self.assertRaises(ValueError):m.process(folder,'meeting.wav',{'status':'observed','historyChecked':True},session,'base',folder/'state',extract)
+   session.post.assert_not_called()
+
+ def test_extended_low_confidence_blocks_without_deleting_words(self):
+  import local_audio_transcribe as audio
+  text='These are twelve or more uncertain words about the future of this business.'
+  value={'text':text,'language':'en','segments':[{'start':10,'end':30,'text':text,'avg_logprob':-1.5}]}
+  with self.assertRaises(ValueError):audio.require_quality(value)
+  self.assertEqual(value['text'],text)

@@ -1,3 +1,17 @@
+## December 9 — T461 English transcription quality gate (release in progress)
+
+English is now explicit for local folder audio. Local repeated-token/phrase loops,
+language mismatch, excessive repeated sentences and sustained low-confidence speech
+block generation, including cached audio extractions. Rejected extraction remains
+private with its diagnostic report; originals are unchanged. Errors surface as needs
+attention, with no paid fallback. These are conservative checks, not acoustic proof.
+Explicitly approved transcription revisions use a distinct, idempotent source/job
+linked to the original meeting; no prior versions are updated. CVX English extraction
+and subscription rerun authorized; private work: ~/.codex/private/cvx-english-review-20261209/.
+Validation: 2205 backend tests, 314 frontend tests, final 15 focused intake tests,
+Python compile and frontend build pass. No paid API calls. Next verify T461 release,
+inspect English extraction, submit one preserved CVX rerun, review unedited outputs.
+
 ## December 8 — T460 unified Meetings update (deployment verification pending)
 
 New meetings-v2 requests add source-bound terminology review and a separate reading

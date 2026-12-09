@@ -79,6 +79,13 @@ def intake_payload(body):
     if not isinstance(sha,str) or not re.fullmatch('[0-9a-f]{64}',sha):raise ValueError('Original file hash required.')
     if body.get('localProcessing') is not True:raise ValueError('Local transcription/extraction required.')
     parent=str(uuid.uuid5(uuid.NAMESPACE_URL,'charlie:local-summary-source:'+sha))
+    revision=body.get('transcriptionRevision')
+    if revision is not None:
+        if body.get('approveReprocess') is not True:
+            raise ValueError('Explicit approval is required for a new transcription version.')
+        try: revision=str(uuid.UUID(revision))
+        except (ValueError,TypeError,AttributeError):raise ValueError('Invalid transcription revision ID.')
+        parent=str(uuid.uuid5(uuid.NAMESPACE_URL,'charlie:local-transcription-revision:'+parent+':'+revision))
     return parent,filename,source,sha
 
 def register(bp,get_db,ensure,version,invalidate=None):
@@ -93,7 +100,13 @@ def register(bp,get_db,ensure,version,invalidate=None):
         ensure();sid,jid=identity(parent,source)
         meta={'method':'local-folder-intake','fileHash':file_hash,'filename':filename,'paidApiCalls':0,
               'transcription':'local; speaker identity is not inferred'}
+        if body.get('transcriptionRevision'):
+            meta.update(parentSummaryId=str(uuid.uuid5(uuid.NAMESPACE_URL,'charlie:local-summary-source:'+file_hash)),
+                        transcriptionRevision=body['transcriptionRevision'])
         with get_db(commit=True) as (_,cur):
+            if body.get('transcriptionRevision'):
+                cur.execute('SELECT raw_notes FROM meeting_summaries WHERE id=%s',(meta['parentSummaryId'],))
+                if not cur.fetchone():return jsonify(error='Original meeting transcript not found; cannot create a linked revision.'),409
             cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('meeting-api:'+hashlib.sha256(source.encode()).hexdigest(),))
             cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('local-intake:'+parent,))
             cur.execute('SELECT raw_notes FROM meeting_summaries WHERE id=%s',(parent,));original=cur.fetchone()

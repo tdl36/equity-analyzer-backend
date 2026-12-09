@@ -84,9 +84,15 @@ def process(folder,name,row,session,base,root=ROOT,extractor=None):
         else:
             env={k:v for k,v in os.environ.items() if k in ('HOME','USER','LOGNAME','TMPDIR','LANG')}
             env.update(PATH='/opt/homebrew/bin:/usr/bin:/bin',HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1')
-            subprocess.run([str(AUDIO_RUNTIME/'.venv/bin/python'),str(Path(__file__).with_name('local_audio_transcribe.py')),
-                str(snapshot),str(work/'extracted.json'),str(AUDIO_RUNTIME/'model-large-v3')],env=env,capture_output=True,check=True,timeout=14400)
+            outcome=subprocess.run([str(AUDIO_RUNTIME/'.venv/bin/python'),str(Path(__file__).with_name('local_audio_transcribe.py')),
+                str(snapshot),str(work/'extracted.json'),str(AUDIO_RUNTIME/'model-large-v3')],env=env,capture_output=True,check=False,timeout=14400)
+            if outcome.returncode and not (work/'extracted.json').exists():
+                raise RuntimeError('Local extraction failed; no readable saved result.')
     extracted=json.loads((work/'extracted.json').read_text());text=extracted['text']
+    is_audio = source.suffix.lower() in {'.mp3','.mp4','.m4a','.wav','.webm','.ogg','.flac','.mpeg','.mpga'}
+    if (is_audio and extractor is None) or extracted.get('engine') == 'mlx-whisper-local':
+        from local_audio_transcribe import require_quality
+        require_quality(extracted, 'en')
     if not isinstance(text,str) or not text.strip() or len(text)>300000:raise ValueError('Local text is empty or exceeds the supported limit; original preserved, no truncation.')
     if not row.get('jobId'):
         checkpoint(status='submitting',progress='Saving local transcript and subscription request.')
@@ -122,7 +128,8 @@ def once(folder,session,base,root=ROOT):
             except requests.RequestException:
                 row['progress']='Charlie connection unavailable; local result retained. No paid fallback.'
             except Exception as exc:
-                row.update(status='attention',progress='Local processing stopped ('+type(exc).__name__+'); original retained. No paid fallback.')
+                reason=str(exc) if isinstance(exc,ValueError) and str(exc).startswith('Transcription quality blocked:') else 'Local processing stopped ('+type(exc).__name__+').'
+                row.update(status='attention',progress=reason+' Original retained. No paid fallback.')
                 if row.get('fileHash'):save(root/row['fileHash']/'receipt.json',row)
             save(root/'inventory.json',inventory)
             if row['status'] in ('complete','attention') and not row.get('alerted'):

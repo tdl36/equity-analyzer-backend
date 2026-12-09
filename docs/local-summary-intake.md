@@ -38,3 +38,18 @@ The generated package includes Investor Meeting Note, all three complete Q&A vie
 and a separate Meeting Assessment. Investor review is still required; transcription
 and model checks are not guarantees of factual truth. Uncertain recordings, names,
 figures and speaker attribution still need review before sharing.
+
+## English speech and transcription quality (T461)
+
+Automatic audio intake now explicitly transcribes English instead of guessing the
+language from opening room noise. Other-language meetings require a deliberately
+selected extraction language; do not use the English folder route for them. The
+local extractor accepts an optional language argument for explicit recovery.
+
+Before generation, both fresh and cached audio extractions must pass the language,
+local repeated-token/phrase, excessive repeated-sentence and sustained low-confidence
+checks. A blocked extraction is retained privately, along with the original audio,
+and appears as needs-attention; it is never silently cleaned, truncated or sent to
+paid fallback. These checks detect known failure patterns, not every transcription
+error. Industry-term review remains a separate later step. Failed CVX versions are
+preserved; corrected transcripts must use a new saved version.
