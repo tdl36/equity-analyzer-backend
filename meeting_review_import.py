@@ -6,6 +6,7 @@ import uuid
 from flask import jsonify, request
 import consolidated_notes as c
 import controlled_meeting
+import meeting_draft
 
 REQUIRED = {'investor_note','quick_take','meeting_notes','meeting_assessment','followup_questions','private_review'}
 
@@ -17,8 +18,11 @@ def prepare(parent_id, source, body):
     if not isinstance(title,str) or not 1 <= len(title.strip()) <= 240:
         raise ValueError('A review title of 1–240 characters is required.')
     candidate=body.get('candidateProfile')
-    if candidate is not None and candidate!='direct-source-candidate-v1':raise ValueError('Unknown comparison candidate.')
-    sections, entries = body.get('sections'), body.get('qaEntries')
+    if candidate is not None and candidate not in ('direct-source-candidate-v1',meeting_draft.PROFILE):raise ValueError('Unknown comparison candidate.')
+    simple=candidate==meeting_draft.PROFILE
+    normalized=meeting_draft.validate(source,body) if simple else None
+    if simple and not normalized['draftReview']['complete']:raise ValueError('Partial draft: preserve saved sections; do not label complete.')
+    sections, entries = (normalized['sections'],normalized['qaEntries']) if simple else (body.get('sections'),body.get('qaEntries'))
     if not isinstance(sections,dict) or set(sections) != REQUIRED:
         raise ValueError('Provide all six review sections, including the separate assessment and private review.')
     if any(not isinstance(v,str) or not v.strip() or len(v)>100000 for v in sections.values()):
@@ -27,6 +31,7 @@ def prepare(parent_id, source, body):
         raise ValueError('Provide the complete Q&A inventory.')
     ids=set()
     for entry in entries:
+        if simple:continue  # Typed draft validation above; locator issues do not discard prose.
         if not isinstance(entry,dict) or any(not isinstance(entry.get(k),str) or (not entry[k].strip() and not (candidate and k=='answer_anchor' and entry.get('answerMissing') is True)) for k in ('id','question','concise','detailed','working','question_anchor','answer_anchor')):
             raise ValueError('Every exchange requires three answers and exact question/answer anchors.')
         if entry['id'] in ids:
@@ -72,6 +77,12 @@ def prepare(parent_id, source, body):
         state['sections'][key]='\n\n'.join('### '+e['id']+'\n\n**Q:** '+e['question']+'\n\n**A:**\n\n'+e[field] for e in entries)
     state['inventory']={'exchanges':[{k:e[k] for k in ('id','question','question_anchor','answer_anchor')} for e in entries], 'facts':[], 'broker_names':[]}
     state['sections']['corrections_log']='Imported as a separate review version. Exact question and answer anchors were checked against the saved original. Existing meeting versions remain unchanged. Investor review is still required.'
+    if simple:
+        state['draftReview']=copy.deepcopy(normalized['draftReview'])
+        state['qualityGate']['sourceAnchorsMatched']=normalized['draftReview']['sourceAnchorsMatched']
+        state['issues'].extend(normalized['draftReview']['issues'])
+        state['sections']['corrections_log']='Original source preserved. Source links are navigation aids, not factual verification. Unmatched links are listed separately; no note prose was changed.'
+        state['sections']['private_review']+='\n\n### Source links and completeness\n'+'\n'.join('- '+x for x in normalized['draftReview']['issues'])
     if candidate:
         state['qualityGate']['missingAnswerClaims']=[e['id'] for e in entries if e.get('answerMissing')]
         state['candidateProfile']=candidate

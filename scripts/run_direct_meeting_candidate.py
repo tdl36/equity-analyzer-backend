@@ -37,20 +37,28 @@ def publish(root):
     from scripts.run_subscription_meeting import connection
     from meeting_review_import import prepare
     inp=json.loads((root/'input.json').read_text())
-    package=validate(inp['source'],json.loads((root/'final.json').read_text()))
-    result=json.loads((root/'result.json').read_text());audit=json.loads((root/'final-audit.json').read_text())
-    if (result.get('parentWorkspace') or result.get('requiresBoundReview')) and audit.get('reviewedOutputHash')!=sha(json.dumps(package,sort_keys=True)):
+    import meeting_draft
+    simple=inp.get('generationMode')==meeting_draft.MODE
+    raw_package=json.loads((root/'final.json').read_text())
+    if simple:
+        package=meeting_draft.validate(inp['source'],raw_package)
+        if not package['draftReview']['complete']:raise ValueError('Partial draft cannot be imported as complete.')
+        result=json.loads((root/'result.json').read_text())
+        audit={'allQuestionsCovered':False,'issues':[]}
+    else:package=validate(inp['source'],raw_package)
+    result=json.loads((root/'result.json').read_text());audit=audit if simple else json.loads((root/'final-audit.json').read_text())
+    if not simple and (result.get('parentWorkspace') or result.get('requiresBoundReview')) and audit.get('reviewedOutputHash')!=sha(json.dumps(package,sort_keys=True)):
         raise ValueError('Final correction requires independent review bound to these exact outputs.')
     terminology=json.loads((root/'terminology.json').read_text())['review']
-    review_message=('Targeted independent source review found no remaining material defects in the recorded corrections. Complete Q&A structure was checked. No further automated full-package audit was run after the final correction. This is not investor approval.' if audit.get('reviewMethod')=='independent_assistant_source_comparison' and result['passed'] else 'No material issues reported by the independent model audit. This is not proof of factual truth.' if result['passed'] else 'Candidate did not pass the independent model audit; inspect findings before use.')
-    package['sections']['private_review']+='\n\n## Comparison candidate review\nNot the production default. No investor approval. Unedited model output; bounded automatic corrections only.\n'+review_message
+    review_message=('Generated draft; no independent model audit or investor acceptance. Review source-link issues separately.' if simple else 'Targeted independent source review found no remaining material defects in the recorded corrections. Complete Q&A structure was checked. No further automated full-package audit was run after the final correction. This is not investor approval.' if audit.get('reviewMethod')=='independent_assistant_source_comparison' and result['passed'] else 'No material issues reported by the independent model audit. This is not proof of factual truth.' if result['passed'] else 'Candidate did not pass the independent model audit; inspect findings before use.')
+    package['sections']['private_review']+='\n\n## Comparison candidate review\nNot the production default. No investor approval. Model-generated draft; no investor acceptance.\n'+review_message
     package['sections']['private_review']+='\n'+'\n'.join('- '+i['severity']+': '+i['detail'] for i in audit['issues'])
     package['sections']['private_review']+='\n\n## Terminology review\nContextual only; not verified against audio.\n'+'\n'.join('- '+x['original']+' → '+x['replacement'] for x in terminology['corrections'])
     package['sections']['private_review']+='\n'+'\n'.join('- Unresolved: '+x for x in terminology['unresolved'])
     review={'passed':result['passed'],'allQuestionsCovered':audit['allQuestionsCovered'],
             'materialIssues':sum(x['severity']=='material' for x in audit['issues']),
             'editorialIssues':sum(x['severity']=='editorial' for x in audit['issues'])}
-    usage=result['usage'];body={**package,'candidateProfile':PROFILE,'candidateReview':review,'title':inp['title']+(' — Automatic review candidate' if result.get('automaticFinalVerification') else ' — Direct-source candidate'),'sourceHash':sha(inp['source']),
+    usage=result['usage'];body={**package,'candidateProfile':meeting_draft.PROFILE if simple else PROFILE,**({} if simple else {'candidateReview':review}),'title':inp['title']+(' — Meeting draft' if simple else ' — Automatic review candidate' if result.get('automaticFinalVerification') else ' — Direct-source candidate'),'sourceHash':sha(inp['source']),
           'subscriptionUsage':{'receivedCalls':result['calls'],'inputTokens':usage['input_tokens'],'cachedInputTokens':usage['cached_input_tokens'],'outputTokens':usage['output_tokens']}}
     sid,jid,expected=prepare(inp['parentSummaryId'],inp['source'],body)
     session,base=connection()

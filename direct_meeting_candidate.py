@@ -20,6 +20,7 @@ import summary_comparison as legacy
 from investor_meeting_note import EDITORIAL_CONTRACT
 from meeting_fidelity import CLAIM_CONTRACT, CORRECTION_CHECKS, VERIFY_CONTRACT
 import meeting_review_contract as review_contract
+import meeting_draft
 
 PROFILE = 'direct-source-candidate-v1'
 REQUIRED = {'investor_note','quick_take','meeting_notes','meeting_assessment','followup_questions','private_review'}
@@ -375,8 +376,9 @@ class Pilot:
     def __init__(self, root):
         self.root=Path(root);self.input=json.loads((self.root/'input.json').read_text())
         self.source=self.input['source']
+        self.simple=self.input.get('generationMode')==meeting_draft.MODE
         if not self.source.strip() or len(self.source)>c.SOURCE_MAX_CHARS:raise ValueError('Unsupported source; never truncate.')
-        self.recipe=subscription.sha(rules()+Path(review_contract.__file__).read_text()+CORRECTION_CHECKS+VERIFY_CONTRACT+assessment_instruction()+meeting_notes.INSTRUCTION+EDITORIAL_CONTRACT+Path(__file__).read_text()+Path(terminology.__file__).read_text())
+        self.recipe=subscription.sha(rules()+Path(review_contract.__file__).read_text()+CORRECTION_CHECKS+VERIFY_CONTRACT+assessment_instruction()+meeting_notes.INSTRUCTION+EDITORIAL_CONTRACT+Path(__file__).read_text()+Path(terminology.__file__).read_text()+Path(meeting_draft.__file__).read_text()+str(self.simple))
         identity={'profile':PROFILE,'sourceHash':subscription.sha(self.source),'recipeHash':self.recipe,'title':self.input['title'],'parentSummaryId':self.input['parentSummaryId']}
         if (self.root/'revision-manifest.json').exists():
             identity['revisionManifestHash']=subscription.sha((self.root/'revision-manifest.json').read_text())
@@ -458,6 +460,8 @@ class Pilot:
         return result
 
     def call(self, step, prompt, tokens=16000):
+        before_call=getattr(self,'before_call',None)
+        if before_call:before_call(step)
         root=self.root/'steps'/step;root.mkdir(parents=True,exist_ok=True,mode=0o700)
         system=rules();expected=subscription.sha(system+'\n\n'+prompt)
         receipts=list((root/'calls').glob('*/receipt.json'))
@@ -468,7 +472,7 @@ class Pilot:
             raw=(folder/'answer.txt').read_text()
             if subscription.sha(raw)!=r['answerHash']:raise ValueError('Saved response changed.')
             return parse_saved(raw)
-        limit=4 if (self.root/'revision-manifest.json').exists() else 8
+        limit=3 if self.simple else 4 if (self.root/'revision-manifest.json').exists() else 8
         if len(list((self.root/'steps').glob('*/calls/*/receipt.json')))>=limit:raise RuntimeError(('Four-call saved review' if limit==4 else 'Eight-call pilot')+' cap reached; no paid fallback.')
         state={'progress':step};adapter=subscription.CodexSubscription(root,state,lambda value:None,max_calls=1)
         try:return parse_saved(adapter(system,prompt,tokens))
@@ -488,9 +492,13 @@ class Pilot:
             if t.exists():
                 saved=json.loads(t.read_text())
                 if saved['sourceHash']!=subscription.sha(self.source):raise ValueError('Terminology belongs to another source.')
-                review=terminology.validate(self.source,saved['review'])
+                review=(meeting_draft.terminology_review if self.simple else terminology.validate)(self.source,saved['review'])
             else:
-                review=terminology.validate(self.source,self.call('terminology',terminology.PROMPT+'\nORIGINAL:\n'+self.source,6000))
+                try:raw_terminology=self.call('terminology',terminology.PROMPT+'\nORIGINAL:\n'+self.source,6000)
+                except ValueError:
+                    if not self.simple:raise
+                    raw_terminology={}
+                review=(meeting_draft.terminology_review if self.simple else terminology.validate)(self.source,raw_terminology)
                 subscription.save_json(t,{'sourceHash':subscription.sha(self.source),'review':review})
             context=terminology.context({'terminologyReview':review})
             evidence='\nMEETING TITLE (not proof of identity): '+self.input['title']+'\nORIGINAL SOURCE:\n'+self.source+context
@@ -528,7 +536,23 @@ Explicit private/off-record dialogue must be retained privately. A speculative q
 No fabricated question count, speakers or numerical precision. Anchors must be from the
 unaltered original, never the contextual terminology reading. Do not use ellipses in anchors.
 '''+evidence
+            if self.simple:
+                qa+='\nFor each entry include answerStatus: answered, not_answered or unclear. Evidence locators are optional navigation metadata. Do not guess a quotation; leave an uncertain locator empty and explain privately. Missing evidence links do not mean the answer itself was absent.'
+                narrative+='\nKeep the supplied answerStatus separate from natural answer wording. Preserve every Q&A ID and the separate Meeting Assessment. A missing source locator is not a missing answer. Do not describe locator issues in shareable prose. Follow-up questions must not presuppose a change that was never established; ask whether it changed before asking why.'
             record_raw=self.call('qa_record',qa,24000)
+            if self.simple:
+                record=meeting_draft.record(self.source,record_raw)
+                subscription.save_json(self.root/'canonical-record.json',record)
+                checkpoint=getattr(self,'on_checkpoint',None)
+                if checkpoint:checkpoint(meeting_draft.assemble(self.source,record,{}))
+                views=self.call('narratives',narrative+'\nCANONICAL DETAILED RECORD (original remains authoritative):\n'+json.dumps(record),26000)
+                package=meeting_draft.assemble(self.source,record,views)
+                subscription.save_json(self.root/'final.json',package)
+                if checkpoint:checkpoint(package)
+                receipts=[json.loads(p.read_text()) for p in (self.root/'steps').glob('*/calls/*/receipt.json')]
+                result={'profile':meeting_draft.PROFILE,'status':package['draftReview']['status'],'passed':False,'manualEdits':False,'defaultChanged':False,'paidApiCalls':0,'calls':len(receipts),'usage':{k:sum(r.get('usage',{}).get(k,0) for r in receipts) for k in ('input_tokens','cached_input_tokens','output_tokens')}}
+                subscription.save_json(self.root/'result.json',result)
+                return result
             # Validate source anchors without publishing any temporary projection.
             entries=copy.deepcopy(record_raw['qaEntries'])
             for e in entries:e.update(concise=e['detailed'],working=e['detailed'])

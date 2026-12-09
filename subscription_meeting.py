@@ -132,6 +132,8 @@ def run(workspace, max_calls=20, on_checkpoint=None):
     import fcntl
     import controlled_meeting as workflow
     root = Path(workspace).resolve()
+    if (root/'state.json').exists() and json.loads((root/'state.json').read_text()).get('generationMode')=='simple-draft-v1':
+        return run_simple(root,on_checkpoint)
     with (root/'run.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         inp = json.loads((root/'input.json').read_text())
@@ -193,3 +195,45 @@ def package(workspace):
     importer.prepare(inp['parentSummaryId'],inp['source'],body)
     save_json(root/'package.json',body)
     return body
+
+
+def run_simple(root, on_checkpoint=None):
+    """Use the same receipt runner and agent lease; no new worker or fallback."""
+    import direct_meeting_candidate as candidate
+    import meeting_draft
+    root=Path(root);state=json.loads((root/'state.json').read_text());inp=json.loads((root/'input.json').read_text())
+    folder=root/'simple-draft';folder.mkdir(exist_ok=True,mode=0o700)
+    request={'source':inp['source'],'parentSummaryId':inp['parentSummaryId'],
+             'title':inp.get('reviewTitle',inp.get('title','Meeting')),'generationMode':meeting_draft.MODE}
+    if (folder/'input.json').exists():
+        if json.loads((folder/'input.json').read_text())!=request:raise ValueError('Frozen draft input changed.')
+    else:save_json(folder/'input.json',request)
+    def save_package(package):
+        state.update(sections=copy.deepcopy(package['sections']),qaEntries=copy.deepcopy(package['qaEntries']),
+                     draftReview=package['draftReview'],qualityGate=package['draftReview'],reviewStatus='needs_review',
+                     supportingComplete=package['draftReview']['complete'],investorComplete=bool(package['sections'].get('investor_note')))
+        state['issues']=list(package['draftReview']['issues'])
+        state['completedSections']=list(state['sections'])
+        state['inventory']={'exchanges':copy.deepcopy(package['qaEntries']),'facts':[],'broker_names':[]}
+        for key,field in [('qa_detailed','detailed'),('qa_concise','concise'),('qa_working','working')]:
+            state['sections'][key]='\n\n'.join('**Q:** '+e['question']+'\n\n**A:** '+e.get(field,'') for e in package['qaEntries'] if e.get(field) and e.get('visibility')!='private')
+        private=[e for e in package['qaEntries'] if e.get('visibility')=='private']
+        if private:state['sections']['private_review']=state['sections'].get('private_review','')+'\n\n## Private exchanges\n'+'\n\n'.join(e['question']+'\n'+e['detailed'] for e in private)
+        state['sections']['private_review']=state['sections'].get('private_review','')+'\n\n## Review issues\n'+'\n'.join('- '+x for x in state['issues'])
+        state['progress']='Draft saved for review.' if package['draftReview']['complete'] else 'Available sections saved; remaining views are not yet available.'
+        state['completedSections']=list(state['sections'])
+        save_json(root/'state.json',state)
+        if on_checkpoint:on_checkpoint(state)
+    def before_call(step):
+        state['progress']={'terminology':'Checking terminology against the original.','qa_record':'Preparing the complete Q&A.','narratives':'Writing the meeting note versions.'}[step]
+        save_json(root/'state.json',state)
+        if on_checkpoint:on_checkpoint(state)
+    pilot=candidate.Pilot(folder);pilot.on_checkpoint=save_package;pilot.before_call=before_call
+    try:pilot.run()
+    except Exception:
+        state['progress']='Generation stopped. Available sections and received responses are preserved; no paid fallback.'
+        save_json(root/'state.json',state);raise
+    receipts=[json.loads(p.read_text()) for p in (folder/'steps').glob('*/calls/*/receipt.json')]
+    save_json(root/'status.json',{'status':'generated' if state.get('investorComplete') else 'partial','reviewStatus':'needs_review','receivedSteps':len(receipts),'paidApiCalls':0,
+              'subscriptionUsage':{k:sum(r.get('usage',{}).get(k,0) for r in receipts) for k in ('input_tokens','cached_input_tokens','output_tokens')}})
+    return state

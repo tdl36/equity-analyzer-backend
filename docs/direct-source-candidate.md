@@ -99,3 +99,33 @@ final prose is reproduced, both repeated rejected objections are recognized, and
 other allegations remain. HUM's 38-finding saved audit validates after locator recovery;
 its later adjudication/repair/verification responses do not exist. Neither is accepted
 as a quality pass. No model calls/default change are needed for these regression checks.
+
+## Simple meeting drafts (T473, opt-in; defaults unchanged)
+
+An explicit `generationMode: simple-draft-v1` selects the same runner's shorter
+path: terminology context, full-source detailed Q&A, then full-source reading views.
+It uses no source-audit/adjudication/repair loop. Terminology is reused when source-bound;
+unsupported proposed corrections remain unresolved without changing the original.
+
+Evidence links and answer status are metadata, not tests of prose phrasing. A unique
+verbatim locator links to original character offsets; otherwise the proposed locator
+is retained as unresolved/ambiguous. Neither condition proves factual truth. Missing
+links and nonanswer synonyms never discard a draft or block writing. Structural missing
+views are marked partial; available sections and Q&A are saved, with source issues
+kept in private review. Missing privacy classification defaults to private pending review.
+Original recordings/transcripts and previous versions are never overwritten.
+
+The existing subscription enqueue endpoint accepts this explicit mode with a new
+requestId, preserving versions. The existing Mac lease/worker calls the same runner
+and checkpoints available sections, including before narratives complete. Frozen
+legacy jobs and automatic folder intake retain their previous recipe. No paid fallback,
+new scheduler, automatic approval, default switch, or bulk reprocessing is introduced.
+The existing review-import endpoint accepts the simple draft profile, recomputes source
+links server-side, and saves it as a nondefault review candidate. It cannot certify
+source truth or investor acceptance. This route requires all views for a full import;
+the agent can show partial checkpoints when generation is interrupted.
+
+Runtime/parser/recovery tests use saved receipts first. Fresh comparisons must assess
+actual content; successful packaging alone is not a quality certificate. Local audio
+transcription, English detection and audio-quality checks remain on the existing intake
+path and are not reimplemented by this source-to-note change.

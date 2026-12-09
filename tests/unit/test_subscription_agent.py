@@ -26,6 +26,16 @@ class AgentTests(unittest.TestCase):
    with patch('controlled_meeting.generate',side_effect=flow),patch.object(s.CodexSubscription,'__call__') as call:
     with self.assertRaises(ConnectionError):s.run(root,on_checkpoint=Mock(side_effect=ConnectionError('offline')))
     call.assert_not_called()
+ def test_simple_checkpoint_failure_prevents_submission(self):
+  import direct_meeting_candidate as d
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);state=self.job()['state'];state['generationMode']='simple-draft-v1'
+   s.save_json(root/'input.json',{'source':'Saved source','parentSummaryId':'original','reviewTitle':'Synthetic'})
+   s.save_json(root/'state.json',state)
+   def run(pilot):pilot.before_call('qa_record');pilot.call('qa_record','never submitted')
+   with patch.object(d.Pilot,'run',run),patch.object(d.Pilot,'call') as call:
+    with self.assertRaises(ConnectionError):s.run(root,on_checkpoint=Mock(side_effect=ConnectionError('cancelled')))
+    call.assert_not_called()
  def test_restart_reconciles_finished_job_without_generation(self):
   class Thread:
    def __init__(self,target,**kwargs):self.target=target
@@ -42,3 +52,19 @@ class AgentTests(unittest.TestCase):
    run.return_value.returncode=0
    a.execute(self.job(),'https://example.test',{'Authorization':'secret-header'})
    self.assertEqual(run.call_args.args[0][1:3],['-E','-s']);self.assertIn('.venv/bin/python',run.call_args.args[0][0]);self.assertNotIn('secret-header',run.call_args.kwargs['input'])
+ def test_simple_mode_uses_existing_runner_saves_partial_then_complete(self):
+  import direct_meeting_candidate as d
+  import meeting_draft as md
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);state=self.job()['state'];state['generationMode']=md.MODE
+   s.save_json(root/'input.json',{'source':'Saved source','parentSummaryId':'original','reviewTitle':'Synthetic'})
+   s.save_json(root/'state.json',state);seen=[]
+   package={'sections':{k:'Draft '+k for k in md.SECTIONS},'qaEntries':[{'id':'Q1','question':'Question','detailed':'No substantive reply.','concise':'No reply.','working':'No answer.','question_anchor':'unmatched question','answer_anchor':'','visibility':'public'}]}
+   def run(pilot):
+    pilot.on_checkpoint(md.assemble('Saved source',package,{}))
+    pilot.on_checkpoint(md.validate('Saved source',package))
+   with patch.object(d.Pilot,'run',run),patch.object(s.CodexSubscription,'__call__',side_effect=AssertionError('No provider call')):
+    final=s.run(root,on_checkpoint=lambda v:seen.append(__import__('copy').deepcopy(v)))
+   self.assertFalse(seen[0]['supportingComplete']);self.assertTrue(final['supportingComplete'])
+   self.assertEqual(final['sections']['meeting_assessment'],'Draft meeting_assessment')
+   self.assertIn('Q:',final['sections']['qa_detailed']);self.assertFalse(final['qualityGate']['sourceTruthVerified'])

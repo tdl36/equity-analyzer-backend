@@ -1,3 +1,10 @@
+## 2026-12-09 — T473 simpler meeting drafts (release preparation)
+
+- Reused the existing subscription runner and Mac job handler for an explicit simple-draft-v1 mode: terminology context, full-source detailed Q&A, then reading views. No audit/adjudication/rewrite loop, new worker, paid fallback or default switch.
+- Nonverbatim/ambiguous source locators and natural nonanswer wording are private review metadata, not generation failures. Partial sections and full detailed Q&A are checkpointed; unknown privacy stays private. Server import recomputes evidence links and never certifies factual accuracy or investor acceptance. Exchange uncertainty remains visible in private review.
+- Safe backend suite: 2,256 passed; frontend: 315 passed; focused subscription tests: 26 passed; production build passed. Latest metadata/display tests run separately. Existing frozen CVX replay now retains all 32 exchanges and Assessment without prose edits. Fresh CVX/HUM source-to-note subscription tests in private simple-meetings-20261209 remain under review; no claim of live audio/agent proof or investor acceptance. Originals, legacy and default versions preserved.
+- Release source and exact deployment verification to be recorded after completion. Automatic folder intake remains unchanged pending content proof. Next: finish fresh outputs, review against originals, publish separate review versions, verify preservation; do not confuse structural completion with output quality.
+
 ## 2026-12-09 — T472 source binding and review consistency (release pending)
 
 - Opt-in review v2 restores unique source locator/quotation formatting with originals retained, normalizes question-target review kinds without weakening adjudication, and preserves exact output-case locations. Numbers, negation, unsupported substantive changes and ambiguous recovery stay blocked.

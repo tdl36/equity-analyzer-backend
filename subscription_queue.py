@@ -34,7 +34,8 @@ def checked_state(row,body):
         raise ValueError('Terminal checkpoint differs; reconcile before continuing.')
     result=copy.deepcopy(state);result['subscriptionLease']=lease
     result['reviewImport']=before['reviewImport']
-    if status=='needs_review' and not result.get('investorComplete'):raise ValueError('Generation is not finished.')
+    if state.get('generationMode')!=before.get('generationMode'):raise ValueError('Frozen generation mode changed.')
+    if status=='needs_review' and not result.get('investorComplete') and not (result.get('generationMode')=='simple-draft-v1' and result.get('sections')):raise ValueError('Generation is not finished.')
     return result,status
 
 def saved_resume_state(row,parent,source,editorial_only=False):
@@ -137,7 +138,10 @@ def register(bp,get_db,ensure,version,invalidate=None):
             if not original:return jsonify(error='Saved meeting not found.'),404
             source=original.get('raw_notes') or ''
             if not source.strip() or len(source)>c.SOURCE_MAX_CHARS:return jsonify(error='A saved transcript within the supported length is required. No transcription or API generation was started.'),409
+            generation_mode=(request.get_json(silent=True) or {}).get('generationMode')
+            if generation_mode not in (None,'simple-draft-v1'):return jsonify(error='Unknown generation mode.'),400
             request_id=(request.get_json(silent=True) or {}).get('requestId')
+            if generation_mode and not request_id:return jsonify(error='A distinct requestId preserves existing versions.'),400
             try:sid,jid=identity(parent,source,request_id)
             except (ValueError,TypeError,AttributeError):return jsonify(error='Rerun requestId must be a UUID; no generation started.'),400
             cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('meeting-api:'+hashlib.sha256(source.encode()).hexdigest(),))
@@ -147,8 +151,10 @@ def register(bp,get_db,ensure,version,invalidate=None):
                 cur.execute("SELECT id,status,state FROM summary_lab_experiments WHERE source_hash=%s AND state->>'generationProvider'='paid_api' AND status IN ('queued','running') LIMIT 1",(hashlib.sha256(source.encode()).hexdigest(),))
                 if cur.fetchone():return jsonify(error='An API version is already queued or running for this transcript. Open that version before starting another.'),409
                 state=controlled_meeting.initial_state(hashlib.sha256(source.encode()).hexdigest())
+                if generation_mode:state['generationMode']=generation_mode
                 resume_id=(request.get_json(silent=True) or {}).get('resumeFromJobId')
                 if resume_id:
+                    if generation_mode:return jsonify(error='A different recipe cannot resume frozen work.'),400
                     if not request_id:return jsonify(error='A distinct requestId is required for a preserved continuation.'),400
                     try:resume_id=str(uuid.UUID(resume_id))
                     except (ValueError,TypeError,AttributeError):return jsonify(error='Invalid saved job ID.'),400

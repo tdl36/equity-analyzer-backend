@@ -20,6 +20,13 @@ class QueueTests(unittest.TestCase):
   state=copy.deepcopy(row['state']);state['investorComplete']=True
   out,status=q.checked_state(row,{'token':'owner','state':state,'status':'needs_review'})
   self.assertEqual(status,'needs_review');self.assertEqual(out['reviewImport'],row['state']['reviewImport'])
+ def test_simple_partial_checkpoint_preserves_frozen_mode(self):
+  row=self.row();row['state']['generationMode']='simple-draft-v1'
+  state=copy.deepcopy(row['state']);state['sections']={'qa_detailed':'Available Q&A'}
+  out,status=q.checked_state(row,{'token':'owner','state':state,'status':'needs_review'})
+  self.assertEqual(status,'needs_review');self.assertFalse(out.get('investorComplete'))
+  state['generationMode']=None
+  with self.assertRaises(ValueError):q.checked_state(row,{'token':'owner','state':state,'status':'needs_review'})
  def test_terminal_ack_replay_idempotent(self):
   row=self.row();row['state']['investorComplete']=True;row['status']='needs_review'
   self.assertEqual(q.checked_state(row,{'token':'owner','state':row['state'],'status':'needs_review'})[1],'needs_review')
