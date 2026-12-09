@@ -133,3 +133,14 @@ excerpt with a reason, retained in evidence history. Nonempty anchors cannot be
 replaced. Inconsistent missing-answer prose now fails before verification, matching
 import validation. This does not permit inventing an answer from an unclear fragment.
 No production routing, provider, scheduling or meeting-list default changes.
+
+### Lossless source/answer alignment
+
+Audit and repair inputs now place each saved Q&A beside the exact contiguous original
+window beginning at its question anchor. The preamble plus all windows reconstruct
+all original source bytes, including private closing comments; nothing is summarized
+or dropped. These are navigation windows, NOT inferred speaker or reply boundaries.
+Ambiguous/repeated/out-of-order anchors retain the full unsegmented source instead.
+Narratives remain separately identifiable. This reduces the need to match distant
+source and output blocks when checking omissions and conditions. It does not certify
+semantic correctness or alter the frozen source or question inventory.

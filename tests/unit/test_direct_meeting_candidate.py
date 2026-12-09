@@ -196,3 +196,14 @@ class CandidateTests(unittest.TestCase):
     folder=root/'steps'/name/'calls'/'a';folder.mkdir(parents=True);(folder/'receipt.json').write_text('{}')
    with patch.object(m.subscription,'CodexSubscription',side_effect=AssertionError('No extra call')):
     with self.assertRaisesRegex(RuntimeError,'Two-call'):pilot.call('extra','No retry')
+
+ def test_alignment_preserves_original_preamble_and_private_closing(self):
+  p=package();source='Intro. '+SOURCE+' Private closing.'
+  text=m.aligned_evidence(source,p)
+  self.assertIn('ORIGINAL PREAMBLE:\nIntro. ',text)
+  packets=json.loads(text.split('SOURCE/ANSWER WINDOWS:\n')[1].split('\nNARRATIVE OUTPUTS:')[0])
+  self.assertEqual('Intro. '+''.join(x['original'] for x in packets),source)
+  self.assertEqual(packets[0]['savedAnswer'],p['qaEntries'][0])
+  repeated=m.aligned_evidence(source+source,p)
+  self.assertNotIn('SOURCE/ANSWER WINDOWS:',repeated)
+  self.assertIn(source+source,repeated)
