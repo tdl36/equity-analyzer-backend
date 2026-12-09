@@ -61,10 +61,11 @@ class AgentTests(unittest.TestCase):
    s.save_json(root/'state.json',state);seen=[]
    package={'sections':{k:'Draft '+k for k in md.SECTIONS},'qaEntries':[{'id':'Q1','question':'Question','detailed':'No substantive reply.','concise':'No reply.','working':'No answer.','question_anchor':'unmatched question','answer_anchor':'','visibility':'public'}]}
    def run(pilot):
+    s.save_json(pilot.root/'terminology.json',{'review':{'corrections':[],'unresolved':['Term needs review.']}})
     pilot.on_checkpoint(md.assemble('Saved source',package,{}))
     pilot.on_checkpoint(md.validate('Saved source',package))
    with patch.object(d.Pilot,'run',run),patch.object(s.CodexSubscription,'__call__',side_effect=AssertionError('No provider call')):
     final=s.run(root,on_checkpoint=lambda v:seen.append(__import__('copy').deepcopy(v)))
    self.assertFalse(seen[0]['supportingComplete']);self.assertTrue(final['supportingComplete'])
    self.assertEqual(final['sections']['meeting_assessment'],'Draft meeting_assessment')
-   self.assertIn('Q:',final['sections']['qa_detailed']);self.assertFalse(final['qualityGate']['sourceTruthVerified'])
+   self.assertIn('Term needs review.',final['sections']['corrections_log']);self.assertIn('Q:',final['sections']['qa_detailed']);self.assertFalse(final['qualityGate']['sourceTruthVerified'])

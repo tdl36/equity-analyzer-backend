@@ -220,6 +220,13 @@ def run_simple(root, on_checkpoint=None):
         private=[e for e in package['qaEntries'] if e.get('visibility')=='private']
         if private:state['sections']['private_review']=state['sections'].get('private_review','')+'\n\n## Private exchanges\n'+'\n\n'.join(e['question']+'\n'+e['detailed'] for e in private)
         state['sections']['private_review']=state['sections'].get('private_review','')+'\n\n## Review issues\n'+'\n'.join('- '+x for x in state['issues'])
+        terminology_file=folder/'terminology.json'
+        if terminology_file.exists():
+            terminology=json.loads(terminology_file.read_text()).get('review',{})
+            lines=['Contextual terminology review. Original transcript and recording remain unchanged. These are reading-context corrections, not verification against audio.']
+            lines += ['- '+item['original']+' → '+item['replacement'] for item in terminology.get('corrections',[])]
+            lines += ['- Unresolved: '+item for item in terminology.get('unresolved',[])]
+            state['sections']['corrections_log']='\n\n'.join(lines)
         state['progress']='Draft saved for review.' if package['draftReview']['complete'] else 'Available sections saved; remaining views are not yet available.'
         state['completedSections']=list(state['sections'])
         save_json(root/'state.json',state)
