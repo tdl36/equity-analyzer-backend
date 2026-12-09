@@ -24,6 +24,42 @@ REQUIRED = {'investor_note','quick_take','meeting_notes','meeting_assessment','f
 QA_FIELDS = ('id','question','concise','detailed','working','question_anchor','answer_anchor','visibility')
 
 
+ATTRIBUTION_CONTRACT = """
+EXCHANGE-LOCAL FIDELITY (applies to every narrative and all three Q&A answers):
+Before writing an answer, distinguish the questioner's premise, the actual reply,
+and any later reply. A nearby fact is not necessarily an answer to this question.
+Do not move an adjacent exchange's figures or explanation into the current answer.
+Preserve substantive followups/re-asks; an invitation for questions or social chatter
+is not a substantive exchange. Keep substantive closing dialogue, with privacy intact.
+
+Attribute only what the reply supports. A questioner's assertion, third-party view,
+or unclear interjection is not management confirmation. Where the boundary is unclear,
+retain the supported part and put the disputed exact words in private review. Do not
+invent speaker titles. For multi-part questions, attach yes/no to the particular part
+answered, rather than a bare yes/no that appears to answer all parts.
+
+Preserve modality and evidential status: possible versus expected, personal conjecture
+versus company view, hypothetical transaction versus actual terms, allegation versus
+established fact. 'Could', 'if', 'probably', and 'I think' can change the investment
+meaning: retain that qualification naturally rather than stripping it as filler.
+Don't add specificity (an invoice, a dispute, a filing type, a technology subtype,
+a geographic ranking, an original target) merely because it sounds plausible.
+Don't assign ordinal progress statements to individual milestones unless the source
+unambiguously maps them. Don't invent currency, denominators, dates or time horizons.
+
+When words/numbers are ambiguous, preserve the exact fragment and unresolved basis
+in private review keyed to the exchange. Do not simply erase the useful estimate.
+In public answers give the supported direction; do not choose one uncertain reading.
+Uncertainty belongs near the affected claim without repetitive caution boilerplate.
+Do not mention recordings or transcripts in shareable prose.
+
+Meeting Assessment must distinguish refusal, explicit lack of knowledge, speculation,
+partial reply and total nonanswer. Do not say a question was not answered just because
+no definitive answer was offered. Separate questions actually asked from useful new
+follow-ups the analyst proposes. Assess communication, not hidden motives.
+"""
+
+
 def assessment_instruction():
     # Read the legacy constant without importing the Flask application or workers.
     tree=ast.parse(Path(__file__).with_name('app_v3.py').read_text())
@@ -32,7 +68,7 @@ def assessment_instruction():
 
 
 def rules():
-    return legacy.RULES + shareable_notes.RULES + '''
+    return legacy.RULES + shareable_notes.RULES + ATTRIBUTION_CONTRACT + '''
 Use full original evidence directly; do not summarize another model's summary.
 No broker/sell-side names in shareable notes. Preserve financial scope, tense and attribution.
 An unanswered question is not a negative answer; do not convert absence into confirmation.
@@ -81,6 +117,8 @@ def bind_package(source, package):
                 raise ValueError('An answer claim needs source evidence.')
             entry['answerMissing']=True
         else:entry['answer_anchor']=bind_exact(source,entry.get('answer_anchor'))
+        for item in entry.get('source_uncertainties',[]):
+            item['anchor']=bind_exact(source,item.get('anchor'))
     return value
 
 
@@ -101,7 +139,25 @@ def validate(source, package):
         for key in ('question_anchor','answer_anchor'):
             if key=='answer_anchor' and entry.get('answerMissing') is True and entry[key]=='':continue
             if len(entry[key])<8 or entry[key] not in source:raise ValueError('Q&A evidence anchor does not match original.')
+    validate_uncertainties(source,package)
     return package
+
+
+def validate_uncertainties(source, package, required=False):
+    for entry in package['qaEntries']:
+        rows=entry.get('source_uncertainties',None if required else [])
+        if not isinstance(rows,list):raise ValueError('Exchange uncertainty record required.')
+        for row in rows:
+            if not isinstance(row,dict) or not isinstance(row.get('anchor'),str) or len(row['anchor'])<8 or row['anchor'] not in source or not isinstance(row.get('note'),str) or not row['note'].strip():
+                raise ValueError('Uncertainty must retain its original words and unresolved basis.')
+
+
+def attach_uncertainties(package):
+    records=[]
+    for entry in package['qaEntries']:
+        for row in entry.get('source_uncertainties',[]):
+            records.append('### '+entry['id']+' — '+entry['question']+'\n\nOriginal fragment: '+row['anchor']+'\n\nUnresolved: '+row['note'])
+    if records:package['sections']['private_review']+='\n\n## Exchange-linked source uncertainties\n\n'+'\n\n'.join(records)
 
 
 def audit_result(source, result):
@@ -136,6 +192,10 @@ def apply_repairs(source, package, repair):
         if obj[key].count(before)!=1:raise ValueError('Edit location is not unique; original draft retained.')
         obj[key]=obj[key].replace(before,after,1)
     result['qaEntries'].extend(bind_package(source,{'qaEntries':repair['qa_additions']})['qaEntries'])
+    for item in repair.get('qa_uncertainty_additions',[]):
+        entry=next(x for x in result['qaEntries'] if x['id']==item['id'])
+        row={'anchor':bind_exact(source,item['anchor']),'note':item['note']}
+        if row not in entry.setdefault('source_uncertainties',[]):entry['source_uncertainties'].append(row)
     validate(source,result)
     result['qaEntries'].sort(key=lambda x:source.index(x['question_anchor']))
     return result
@@ -207,7 +267,14 @@ Return {"qaEntries":[{"id":"Q01","question":"...","concise":"short answer retain
 "working":"raw human shorthand answer with full substance",
 "question_anchor":"exact contiguous original words >=8 chars",
 "answer_anchor":"exact contiguous original words >=8 chars",
-"visibility":"public or private","visibilityReason":"brief reason"}]}.
+"visibility":"public or private","visibilityReason":"brief reason",
+"source_uncertainties":[{"anchor":"exact ambiguous original passage >=8 chars","note":"what cannot safely be concluded; retain any ambiguous figure and its unresolved basis"}]}]}.
+Each entry must include source_uncertainties (empty array when none). This private
+metadata stays beside its exchange, preserving ambiguous material without laundering
+it into a confident public answer. Do not mark ordinary business uncertainty as bad source.
+If there is no substantive answer, use an empty answer_anchor and the short answer
+"No substantive answer." in all three variants. Never fabricate a supporting quote.
+Return literal JSON only, never expressions or string methods.
 Preserve every substantive exchange including re-asked questions and closing exchanges.
 Keep source order. Do not invent an answer or move a later answer into another exchange.
 Private investor speculation/after-meeting dialogue must be retained with private visibility.
@@ -218,6 +285,7 @@ unaltered original, never the contextual terminology reading. Do not use ellipse
                 n=pool.submit(self.call,'narratives',narrative,24000)
                 q=pool.submit(self.call,'qa',qa,24000)
                 package=validate(self.source,bind_package(self.source,{'sections':n.result()['sections'],'qaEntries':q.result()['qaEntries']}))
+                validate_uncertainties(self.source,package,required=True)
             subscription.save_json(self.root/'draft.json',package)
             instruction='''Independently compare every output against the entire ORIGINAL, not another model's summary.
 Check every source question (including re-asks and closing questions), full three-answer coverage,
@@ -230,6 +298,18 @@ Return {"allQuestionsCovered":true/false,"issues":[{"severity":"material or edit
 "detail":"specific evidenced defect and location","sourceAnchors":["exact original passage"]}]}.
 For unsupported generated claims, quote the original exchange that limits or contradicts the claim.
 Each issue requires exact source anchors. Do not invent an issue to fill a quota.
+Apply the exchange-local fidelity contract to every answer, not a sample. Complete
+one exhaustive pass before returning; no quota or top-N list. Inspect each numerical
+basis, modality, premise/reply boundary, implied specificity and ambiguous wording.
+A substantive question counts as covered if its answer/nonanswer is preserved,
+including a clearly linked followup. Do not fail coverage for greetings, social chatter
+or invitations to ask questions. Do not demand the question premise be repeated in an
+answer when it is already accurately present in that same Q&A question. A private
+uncertainty record linked to the exchange preserves the unresolved fragment; it need
+not also be duplicated in shareable text. Flag actual altered meaning, not synonymous
+word choice. Classify a defect material only if it changes the fact, attribution,
+qualification or useful coverage. In verification, recheck prior issues as well as
+new issues; do not assume an exact patch was factually successful.
 '''
             audit=audit_result(self.source,self.call('audit',instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package),10000))
             subscription.save_json(self.root/'audit.json',audit)
@@ -237,14 +317,22 @@ Each issue requires exact source anchors. Do not invent an issue to fill a quota
                 repair=self.call('repair','''Correct only the attached evidenced findings with minimal exact edits.
 Return {"patches":[{"target":"section key or qa:Q01:concise (or detailed/working/question/visibility)",
 "before":"unique exact text in that output","after":"replacement preserving all unaffected substance",
-"sourceAnchors":["exact original passage"]}],"qa_additions":[complete missing entries in the same QA schema]}.
+"sourceAnchors":["exact original passage"]}],"qa_additions":[complete missing entries in the same QA schema],
+"qa_uncertainty_additions":[{"id":"existing question id","anchor":"exact original ambiguous fragment","note":"unresolved basis or attribution"}]}.
 Never delete an exchange, replace its anchors, rewrite whole sections, remove useful headings,
 or drop financial labels, comparisons and qualifications to shorten prose. Add genuinely missing
 exchanges with unused IDs and exact original anchors. Fix factual issues before cosmetic ones.
+For each finding inspect the entire affected exchange and all three variants plus
+matching narrative claims. Preserve all unaffected meaning. Do not fix missing
+qualification by adding unsupported specificity elsewhere. If a useful figure cannot
+be safely interpreted, retain its exact original words in qa_uncertainty_additions
+and keep the public answer faithful to the supported direction. Do not patch prose
+with recording-language caveats. No new guesses or inference to make an answer neat.
 '''+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit),18000)
                 subscription.save_json(self.root/'repair.json',repair)
                 package=apply_repairs(self.source,package,repair)
-                audit=audit_result(self.source,self.call('verify',instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package),10000))
+                audit=audit_result(self.source,self.call('verify',instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nPRIOR FINDINGS TO RECHECK:\n'+json.dumps(audit),10000))
+            attach_uncertainties(package)
             subscription.save_json(self.root/'final.json',package)
             subscription.save_json(self.root/'final-audit.json',audit)
             receipts=[json.loads(p.read_text()) for p in (self.root/'steps').glob('*/calls/*/receipt.json')]

@@ -1,3 +1,9 @@
+## 2026-12-09 — T464 exchange-local attribution candidate
+
+- User authorized fresh CVX/CP subscription reruns, no paid API calls, no default switch. Candidate writing/audit/repair now preserve question premise versus reply, nearby exchange boundaries, conditional/opinion status, uncertain speaker identity, financial basis and ambiguous milestone mapping. Each fresh Q&A has source-bound uncertainty records preserved on the exchange and assembled privately; shareable prose keeps supported meaning without recording diagnostics. Complete substantive Q&A, three answer variants, separate Assessment and all old versions retained.
+- One bounded repair may append uncertainty records without deleting exchanges or replacing their source anchors. Verification revisits prior findings; coverage excludes procedural invitations/greetings, not substantive followups. No production worker/provider/default changes.
+- Offline prior-package validation and 11 focused candidate tests passed; a six-case fresh subscription synthetic check preserved the targeted attribution/uncertainty distinctions. Broader 2,220 backend and 315 frontend tests, compilation and build passed. No paid API calls. Fresh full-source CVX/CP reruns underway privately at direct-source-attribution-20261209, using unchanged originals and reusable terminology. Do not claim factual acceptance until actual outputs/audits are reviewed. T464 release verification and final candidate publication follow.
+
 ## 2026-12-09 — T463 verified publication checkpoint
 
 - Backend /health verified source revision 8b9189b2867277edb837a418a00f919163a544f9; hosted /version T463 and /dist/app.js + service-worker byte hashes matched local release. No Mac agent/default change.

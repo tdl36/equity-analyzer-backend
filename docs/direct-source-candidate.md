@@ -63,3 +63,18 @@ hash receipts remain unchanged. Other malformed responses stop without retry.
 An explicit nonanswer can retain an empty answer anchor with a visible missing-answer
 flag; no evidence quotation is invented. Wall duration spans first submission to
 last receipt, including validation pauses; summed model time overlaps concurrent calls.
+
+## Exchange attribution and uncertainty
+
+The candidate now explicitly separates question premises, actual replies and later
+exchanges. Writers, audit and repair share the same rules for speaker attribution,
+conditional claims, hypothetical transactions, unresolved units and milestone mapping.
+Every fresh Q&A entry includes source_uncertainties, empty when unnecessary; each
+uncertain fragment is exact-source-bound and retains its unresolved basis. These
+records remain on the saved exchange and are assembled in Private Review, never
+inserted as diagnostic language into shareable notes. Existing versions remain valid.
+The bounded repair can add a source-bound uncertainty record without deleting an
+exchange or changing its original evidence anchors. Verification rechecks prior
+findings and all outputs; it is still model judgment, not investor acceptance.
+Coverage means all substantive questions, followups/re-asks and closing exchanges;
+procedural invitations and greetings are not independent investment questions.

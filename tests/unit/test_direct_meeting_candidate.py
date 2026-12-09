@@ -57,3 +57,22 @@ class CandidateTests(unittest.TestCase):
   self.assertEqual(m.parse_saved(raw)['question_anchor'],'What is growth?')
   for bad in [raw.replace('"What"','"Where"'),raw.replace('question_anchor','concise'),raw.replace('.replace(','.danger(')]:
    with self.assertRaises(ValueError):m.parse_saved(bad)
+
+ def test_exchange_uncertainty_survives_repairs_and_stays_private(self):
+  p=package();p['qaEntries'][0]['source_uncertainties']=[]
+  result=m.apply_repairs(SOURCE,p,{'patches':[],'qa_additions':[],
+   'qa_uncertainty_additions':[{'id':'Q01','anchor':'subject to demand','note':'The outcome remains conditional.'}]})
+  self.assertEqual(p['qaEntries'][0]['source_uncertainties'],[])
+  self.assertEqual(result['qaEntries'][0]['concise'],p['qaEntries'][0]['concise'])
+  self.assertEqual(result['sections']['meeting_assessment'],p['sections']['meeting_assessment'])
+  m.attach_uncertainties(result)
+  self.assertIn('Q01',result['sections']['private_review'])
+  self.assertIn('subject to demand',result['sections']['private_review'])
+  self.assertNotIn('Original fragment',result['sections']['investor_note'])
+ def test_uncertainty_requires_source_not_an_invented_interpretation(self):
+  p=package()
+  with self.assertRaises(ValueError):m.validate_uncertainties(SOURCE,p,required=True)
+  p['qaEntries'][0]['source_uncertainties']=[{'anchor':'Invented original statement','note':'Basis unclear'}]
+  with self.assertRaises(ValueError):m.validate(SOURCE,p)
+  p['qaEntries'][0]['source_uncertainties']=[{'anchor':'subject to demand','note':''}]
+  with self.assertRaises(ValueError):m.validate(SOURCE,p)
