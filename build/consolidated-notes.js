@@ -1,3 +1,4 @@
+import { meetingBrief, meetingPurposes } from './meeting-brief.mjs';
 import { meetingVersions } from './meeting-versions.mjs';
 import { MeetingProcessing } from './meeting-processing';
 import { MeetingReaderStyle, ReadingIndex } from './meeting-reader';
@@ -13,6 +14,7 @@ export function ConsolidatedNotes({
   allSummaries = [],
   api,
   renderHtml,
+  onOpenLegacyLab,
   children
 }) {
   var [view, setView] = useState('preview'),
@@ -77,10 +79,17 @@ export function ConsolidatedNotes({
       });
     }
   }, [email?.key]);
-  var state = row?.state || {},
+  var savedState = row?.state || {},
+    state = {
+      ...savedState,
+      sections: {
+        ...savedState.sections,
+        brief: meetingBrief(savedState)
+      }
+    },
     controlled = state.workflowProfile === 'automatic-controlled-meeting-v1';
-  var availableViews = legacyViews.filter(([k]) => k !== 'qa_private' || state.meetingEdition === 'meetings-v2' || state.sections?.qa_private);
-  var views = controlled ? [['investor_note', 'Investor Meeting Note'], ...availableViews.filter(([k]) => !['expanded_brief', 'investor_takeaways', 'narrative'].includes(k))] : availableViews;
+  var availableViews = [['brief', 'Brief'], ...legacyViews.filter(([k]) => !['quick_take', 'qa_concise'].includes(k) && (k !== 'qa_private' || state.meetingEdition === 'meetings-v2' || state.sections?.qa_private))];
+  var views = controlled ? [['brief', 'Brief'], ['investor_note', 'Investor Meeting Note'], ...availableViews.filter(([k]) => !['brief', 'expanded_brief', 'investor_takeaways', 'narrative'].includes(k))] : availableViews;
   var knownCost = (state.callUsage || []).reduce((n, r) => n + (typeof r.costUsd === 'number' ? r.costUsd : 0), 0);
   var unknownCost = (state.callUsage || []).some(r => typeof r.costUsd !== 'number');
   var active = row && ['queued', 'running'].includes(row.status),
@@ -193,9 +202,50 @@ export function ConsolidatedNotes({
     key: v.id
   }, /*#__PURE__*/React.createElement("a", {
     href: `?reviewSummary=${encodeURIComponent(v.id)}#view=summary`
-  }, v.title), " \xB7 ", v.id === summary.id ? 'Currently viewing' : v.sourceType === 'review-import' ? 'Generated version' : 'Original / legacy outputs')), /*#__PURE__*/React.createElement("a", {
-    href: "#view=summarylab"
-  }, "Browse legacy Summary Lab experiments"))), /*#__PURE__*/React.createElement(MeetingProcessing, {
+  }, v.title), " \xB7 ", v.id === summary.id ? 'Currently viewing' : v.sourceType === 'review-import' ? 'Generated version' : 'Original / legacy outputs')), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onOpenLegacyLab
+  }, "Browse legacy Summary Lab outputs"))), /*#__PURE__*/React.createElement("div", {
+    className: "preview-bar"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onOpenLegacyLab
+  }, "Open legacy Summary Lab outputs"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => {
+      setOpen(prev => ({
+        ...prev,
+        transcript: true
+      }));
+      requestAnimationFrame(() => document.getElementById('meeting-original-transcript')?.scrollIntoView({
+        block: 'start'
+      }));
+    }
+  }, "Read full transcript")), /*#__PURE__*/React.createElement("details", {
+    id: "meeting-original-transcript",
+    className: "preview-section",
+    open: !!open.transcript,
+    onToggle: e => {
+      if (e.target === e.currentTarget) {
+        var expanded = e.currentTarget.open;
+        setOpen(prev => ({
+          ...prev,
+          transcript: expanded
+        }));
+      }
+    }
+  }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
+    className: "preview-chevron",
+    "aria-hidden": "true"
+  }, "\u203A"), /*#__PURE__*/React.createElement("strong", null, "Full transcript / original source"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: e => {
+      e.preventDefault();
+      navigator.clipboard.writeText(row?.source || summary.rawNotes || '').then(() => setNotice('Original source copied.')).catch(() => setError('Unable to copy the original source.'));
+    }
+  }, "Copy transcript")), /*#__PURE__*/React.createElement("div", {
+    className: "preview-document"
+  }, /*#__PURE__*/React.createElement("p", null, "Original saved text, unchanged. Contextual terminology corrections are listed separately in Corrections Log."), /*#__PURE__*/React.createElement("pre", null, row?.source || summary.rawNotes || 'No original source text is available for this version. Open its original meeting under Saved versions.'))), /*#__PURE__*/React.createElement(MeetingProcessing, {
     summary: summary,
     api: api,
     row: row,
@@ -248,7 +298,7 @@ export function ConsolidatedNotes({
     "aria-label": "Consolidated Notes Preview"
   }, /*#__PURE__*/React.createElement("h2", {
     className: "comparison-heading"
-  }, "Meeting outputs"), /*#__PURE__*/React.createElement("p", null, "Start with the Investor Meeting Note. Supporting notes, complete Q&A and the private Meeting Assessment follow."), controlled ? /*#__PURE__*/React.createElement("div", {
+  }, "Meeting outputs"), /*#__PURE__*/React.createElement("p", null, "Brief combines key takeaways and short Q&A. Choose the other sections for polished analysis, raw notes, full answers or meeting assessment."), controlled ? /*#__PURE__*/React.createElement("div", {
     className: "workflow-status"
   }, /*#__PURE__*/React.createElement("strong", null, "Source-based draft \xB7 Investor review required"), /*#__PURE__*/React.createElement("p", null, state.contextPolicy, " Original outputs remain available; nothing has been accepted or replaced."), /*#__PURE__*/React.createElement("p", null, state.generationProvider === 'codex_subscription' && !state.subscriptionUsage ? /*#__PURE__*/React.createElement(React.Fragment, null, "ChatGPT subscription \xB7 Usage pending \xB7 No API fallback") : state.subscriptionUsage ? /*#__PURE__*/React.createElement(React.Fragment, null, "ChatGPT subscription \xB7 ", state.subscriptionUsage.receivedCalls, " completed stages \xB7 No model API spend \xB7 Uses subscription allowance") : state.generationProvider === 'paid_api' ? /*#__PURE__*/React.createElement(React.Fragment, null, "Paid API \xB7 ", row.model, " \xB7 Recorded $", knownCost.toFixed(2), unknownCost ? ' + unreconciled usage' : '', " \xB7 Limit $", state.apiBudget?.maxUsd) : state.reviewImport ? /*#__PURE__*/React.createElement(React.Fragment, null, "Imported review \xB7 Generation usage not supplied; zero server generation calls") : /*#__PURE__*/React.createElement(React.Fragment, null, row.model, " \xB7 ", state.callUsage?.length || 0, " model calls recorded \xB7 Estimated recorded cost $", knownCost.toFixed(2), unknownCost ? ' + usage awaiting reconciliation' : ''))) : /*#__PURE__*/React.createElement(InvestorMeetingNote, {
     summary: summary,
@@ -317,9 +367,10 @@ export function ConsolidatedNotes({
     onClick: () => setOpen(Object.fromEntries(views.map(([k]) => [k, true])))
   }, "Expand all"), /*#__PURE__*/React.createElement("button", {
     onClick: () => setOpen(Object.fromEntries(views.map(([k]) => [k, false])))
-  }, "Collapse all"), /*#__PURE__*/React.createElement("a", {
-    href: "#view=summarylab"
-  }, "Legacy Summary Lab & experiments")), /*#__PURE__*/React.createElement(ReadingIndex, {
+  }, "Collapse all"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onOpenLegacyLab
+  }, "Legacy Summary Lab outputs")), /*#__PURE__*/React.createElement(ReadingIndex, {
     items: views,
     onSelect: key => setOpen(prev => ({
       ...prev,
@@ -342,7 +393,11 @@ export function ConsolidatedNotes({
   }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
     className: "preview-chevron",
     "aria-hidden": "true"
-  }, "\u203A"), /*#__PURE__*/React.createElement("strong", null, label), key === 'meeting_notes' && /*#__PURE__*/React.createElement("small", null, "Working notes \xB7 short bullets and fragments"), privateKeys.has(key) && /*#__PURE__*/React.createElement("small", null, "Private"), /*#__PURE__*/React.createElement(SummaryHeaderActions, {
+  }, "\u203A"), /*#__PURE__*/React.createElement("strong", null, label), meetingPurposes[key] && /*#__PURE__*/React.createElement("small", {
+    style: {
+      flexBasis: '100%'
+    }
+  }, meetingPurposes[key]), key === 'brief' && (state.qaEntries || []).some(e => (e.visibility === 'public' || e.visibility == null) && !e.briefQuestion) && /*#__PURE__*/React.createElement("small", null, "Earlier versions retain original question wording where no shortened question was saved."), privateKeys.has(key) && /*#__PURE__*/React.createElement("small", null, "Private"), /*#__PURE__*/React.createElement(SummaryHeaderActions, {
     label: label,
     busy: busy,
     disabled: !finished || !state.sections?.[key],

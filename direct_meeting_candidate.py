@@ -537,6 +537,8 @@ No fabricated question count, speakers or numerical precision. Anchors must be f
 unaltered original, never the contextual terminology reading. Do not use ellipses in anchors.
 '''+evidence
             if self.simple:
+                narrative=narrative.replace('qaViews:[{id,concise,working}]', 'qaViews:[{id,briefQuestion,concise,working}]').replace('(only those three keys)', '(only those four keys)')
+                narrative+='\nFor this simple meeting draft, qaViews must also include briefQuestion for every ID: shorten the question itself while preserving its intent and material subquestions. Do not alter the full canonical question. quick_take must be 3–5 concise key-takeaway bullets, without a Q&A section. Meeting Notes stays raw-style thematic shorthand; working answers stay raw-style exchange notes. Neither is polished narrative. These are separate from detailed Q&A and Meeting Assessment.'
                 qa+='\nFor each entry include answerStatus: answered, not_answered or unclear. Evidence locators are optional navigation metadata. Do not guess a quotation; leave an uncertain locator empty and explain privately. Missing evidence links do not mean the answer itself was absent.'
                 narrative+='\nKeep the supplied answerStatus separate from natural answer wording. Preserve every Q&A ID and the separate Meeting Assessment. A missing source locator is not a missing answer. Do not describe locator issues in shareable prose. Follow-up questions must not presuppose a change that was never established; ask whether it changed before asking why.'
                 narrative+='''

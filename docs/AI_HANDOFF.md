@@ -1,3 +1,9 @@
+## 2026-12-09 — T478 Brief and distinct meeting formats
+
+- Meetings now present Brief (key takeaways plus every public short Q&A), Investor Meeting Note, raw-style thematic Meeting Notes, Detailed Q&A and exchange-style Q&A Working Notes separately. Section headers explain purpose. Quick Take and Concise Q&A are composed read-only into Brief; saved source sections and legacy outputs remain unchanged.
+- Simple subscription writer adds briefQuestion per exchange and 3–5 takeaway bullets, while preserving full canonical questions and separate raw notes/Assessment. Brief question survives normalization/import. Existing versions use saved questions when no short question exists and disclose this; no silent truncation or paid backfill.
+- Copy/email use the composed Brief; iCloud export composes the same saved fields server-side. Private exchanges excluded; original full questions untouched. Focused draft/export tests and 318 frontend tests pass; 2,265 broader backend tests and production build pass; exact release verification pending. No live model calls or defaults changed for this implementation.
+
 ## 2026-12-09 — T477 meeting readability and substantive Details
 
 - Meeting reader explicitly restores visible unordered/ordered list markers, including nested bullets. Consolidated notes expose an unchanged full-transcript/source accordion with copy and jump controls above outputs, rather than requiring the technical coverage panel. Legacy Summary Lab buttons use the application navigation callback and remain visible even without a current package.

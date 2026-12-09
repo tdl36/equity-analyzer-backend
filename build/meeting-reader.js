@@ -17,6 +17,10 @@ export function MeetingReaderStyle() {
 .meeting-reader :is(.preview-document,.reader,.original,.summary-content) :is(h1,h2,h3,h4){font-size:18px;line-height:1.4;font-weight:700;margin-top:24px;margin-bottom:10px}
 .meeting-reader :is(.preview-document,.reader,.original,.summary-content) p{margin-bottom:12px}
 .meeting-reader :is(.preview-document,.reader,.original,.summary-content) li{margin:6px 0}
+.meeting-reader :is(.preview-document,.reader,.original,.summary-content) ul{list-style:disc outside!important;padding-left:1.6em!important;margin:12px 0}
+.meeting-reader :is(.preview-document,.reader,.original,.summary-content) ol{list-style:decimal outside!important;padding-left:1.6em!important;margin:12px 0}
+.meeting-reader :is(.preview-document,.reader,.original,.summary-content) li{display:list-item!important}
+.meeting-reader :is(.preview-document,.reader,.original,.summary-content) ul ul{list-style-type:circle!important}
 .meeting-reader :is(.preview-document,.reader,.original,.summary-content) table{display:block;overflow:auto;max-width:100%;border-collapse:collapse}
 .meeting-reader :is(.preview-document,.reader,.original,.summary-content) :is(th,td){border:1px solid #ddd;padding:9px 12px}
 .meeting-reader :is(.preview-document,.reader,.original,.summary-content) th{background:#f4f4f0}

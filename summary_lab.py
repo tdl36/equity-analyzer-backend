@@ -418,6 +418,10 @@ def export_row(row, section='all'):
         labels = {'investor_note':investor_meeting_note.LABEL} if row.get('output_mode') == investor_meeting_note.MODE else consolidated_notes.LABELS
         if (row.get('state') or {}).get('workflowProfile') == controlled_meeting.PROFILE:
             labels = controlled_meeting.LABELS
+        if section == 'brief':
+            import meeting_draft
+            values = {**values, 'brief': meeting_draft.brief(row.get('state') or {})}
+            labels = {**labels, 'brief': 'Brief'}
         wanted = [k for k in labels if k not in consolidated_notes.PRIVATE] if section == 'all' else [section]
         if any(k not in labels or not values.get(k) for k in wanted):
             raise ValueError('The requested consolidated section is not available.')
@@ -1053,7 +1057,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             return jsonify(error=str(exc)),409
         columns=['takeaways'] if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE) else (None if section=='all' else [section])
         data=render_docx(projected,sections=columns)
-        label=({'investor_note':investor_meeting_note.LABEL,**consolidated_notes.LABELS}).get(section,LAB_EXPORT_LABELS.get(section,section.title()))
+        label=({'brief':'Brief','investor_note':investor_meeting_note.LABEL,**consolidated_notes.LABELS}).get(section,LAB_EXPORT_LABELS.get(section,section.title()))
         name=safe_filename(projected['title'],60)
         filename=f'{name} - {label}.docx' if section!='all' else f'{name} - Summary Lab.docx'
         task=str(uuid.uuid4())

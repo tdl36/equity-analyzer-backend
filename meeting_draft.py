@@ -67,6 +67,8 @@ def assemble(source, canonical, views):
         if e['id'] in by:projection_error=True;issues.append('Duplicate short-answer entry '+e['id']+'; first occurrence retained.');continue
         by[e['id']]=e
     for e in entries:
+        short=by.get(e['id'],{}).get('briefQuestion')
+        if isinstance(short,str) and short.strip():e['briefQuestion']=short.strip()
         for k in ('concise','working'):
             text=by.get(e['id'],{}).get(k)
             e[k]=text if isinstance(text,str) and text.strip() else ''
@@ -95,7 +97,7 @@ def assemble(source, canonical, views):
 def validate(source, package):
     """Recompute evidence on import; a client cannot claim a fabricated match."""
     return assemble(source,package,{'sections':package.get('sections'),
-                    'qaViews':[{k:e.get(k) for k in ('id','concise','working')} for e in package.get('qaEntries',[])]})
+                    'qaViews':[{k:e.get(k) for k in ('id','concise','working','briefQuestion')} for e in package.get('qaEntries',[])]})
 
 
 def terminology_review(source, raw):
@@ -110,3 +112,12 @@ def terminology_review(source, raw):
         except ValueError:issues.append('A proposed terminology correction could not be verified against the original and was not used.')
     if not isinstance(raw.get('corrections'),list):issues.append('Terminology review unavailable; original wording retained.')
     return terminology.validate(source,{'corrections':accepted,'unresolved':issues})
+
+
+def brief(state):
+    """Read-only composition for exports; old source/questions remain untouched."""
+    sections=state.get('sections') or {}
+    entries=[e for e in state.get('qaEntries',[]) if e.get('visibility') in (None,'public') and not e.get('visibilityReviewRequired')]
+    qa='\n\n'.join('**Q:** '+re.sub(r'^Q:\s*','',e.get('briefQuestion') or e['question'],flags=re.I)+'\n\n**A:** '+re.sub(r'^A:\s*','',e.get('concise') or e.get('detailed') or 'Answer not yet available.',flags=re.I) for e in entries) if state.get('qaEntries') else sections.get('qa_concise','')
+    if not sections.get('quick_take') and not qa:return ''
+    return '## Key takeaways\n\n'+(sections.get('quick_take') or 'Key takeaways are not yet available.')+'\n\n## Brief Q&A\n\n'+(qa or 'Q&A is not yet available.')

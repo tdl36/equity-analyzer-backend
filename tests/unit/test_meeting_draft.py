@@ -56,3 +56,14 @@ class DraftTests(unittest.TestCase):
  def test_invalid_terminology_is_private_and_does_not_block(self):
   r=m.terminology_review(SOURCE,{'corrections':[{'original':'Invented','replacement':'Guess','anchor':'absent','reason':'fits','confidence':'high'}],'unresolved':[]})
   self.assertEqual(r['corrections'],[]);self.assertTrue(r['unresolved'])
+
+class BriefTests(unittest.TestCase):
+ def test_short_questions_survive_import_validation_without_replacing_original(self):
+  v=views();v['qaViews'][0]['briefQuestion']='Margins?'
+  p=m.assemble(SOURCE,record(),v);p=m.validate(SOURCE,p)
+  self.assertEqual(p['qaEntries'][0]['question'],'Can you grow margins?')
+  self.assertEqual(p['qaEntries'][0]['briefQuestion'],'Margins?')
+  self.assertIn('**Q:** Margins?',m.brief(p))
+ def test_private_only_never_exports_stale_public_section(self):
+  state={'sections':{'quick_take':'Takeaways','qa_concise':'Secret'},'qaEntries':[{'visibility':'private','question':'Secret'}]}
+  self.assertNotIn('Secret',m.brief(state))
