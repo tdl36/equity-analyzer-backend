@@ -47,6 +47,10 @@ def assemble(source, canonical, views):
         entry=entries_by_id[edit['id']]
         for key in ('question','detailed'):
             if isinstance(edit.get(key),str) and edit[key].strip():entry[key]=edit[key]
+        # Editorial review may restrict sharing, never widen it.
+        if edit.get('visibility')=='private':
+            entry['visibility']='private'
+            if isinstance(edit.get('visibilityReason'),str):entry['visibilityReason']=edit['visibilityReason']
         if isinstance(edit.get('source_uncertainties'),list):entry['source_uncertainties']=edit['source_uncertainties']
         if edit.get('answerStatus') in ('answered','not_answered','unclear'):entry['answerStatus']=edit['answerStatus']
     entries=record(source,corrected)['qaEntries']

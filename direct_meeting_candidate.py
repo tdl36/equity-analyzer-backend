@@ -553,6 +553,22 @@ turn a directional answer into an unanswered question. Keep useful numerical fac
 at the specificity supported by the surrounding topic; an unstated exact period or
 denominator can be qualified without erasing the figure. Unclear speaker transitions
 must not be converted into a firm attribution. Keep unresolved details privately.
+Numeric retention: a clear number is not an unclear number merely because its
+currency, denominator or precise period was unstated. Preserve the stated value,
+approximation or alternatives in the detailed answer at the specificity supported
+by the topic. Say what it was cited for, qualify the missing basis, and never invent
+that basis. If two possible amounts were given, keep both rather than selecting one
+or replacing them with 'higher'. Private review adds uncertainty detail; it must not
+be the only place a useful, clearly spoken figure survives. Shorter views may select
+figures according to their purpose; detailed Q&A preserves the substantive figures.
+In dialogue without reliable speaker labels, do not adopt a trailing question or
+interjection as part of the preceding answer. An explicit deferral of requested
+guidance details must not become confirmation that a driver is included in guidance.
+Keep unrelated pre-meeting chatter and comments about other meetings out of the
+shareable meeting Q&A. Retain them privately. You may restrict an entry to private
+using qaEdits visibility:'private' and visibilityReason; never make private material
+public. This is separate from substantive investor questions/closing discussion in
+the actual meeting, which remain in the complete Q&A with accurate attribution.
 '''
             record_raw=self.call('qa_record',qa,24000)
             if self.simple:

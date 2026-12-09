@@ -43,6 +43,12 @@ class DraftTests(unittest.TestCase):
   self.assertEqual(result['qaEntries'][0]['visibility'],'private')
   self.assertEqual(r['qaEntries'][0]['detailed'],'No substantive reply.')
   self.assertTrue(result['draftReview']['complete'])
+ def test_editor_can_restrict_sharing_without_losing_any_answer(self):
+  r=record();v=views();v['qaEdits']=[{'id':'Q1','visibility':'private','visibilityReason':'Unrelated pre-meeting discussion'}]
+  result=m.assemble(SOURCE,r,v)
+  self.assertTrue(result['draftReview']['complete']);self.assertEqual(len(result['qaEntries']),1)
+  self.assertEqual(result['qaEntries'][0]['visibility'],'private')
+  self.assertEqual(result['qaEntries'][0]['detailed'],r['qaEntries'][0]['detailed'])
  def test_shape_failure_is_not_fake_completed_output(self):
   with self.assertRaises(ValueError):m.record(SOURCE,{'qaEntries':[]})
   r=record();r['qaEntries']*=2
