@@ -60,6 +60,18 @@ follow-ups the analyst proposes. Assess communication, not hidden motives.
 """
 
 
+FINAL_CORRECTION_INSTRUCTION = """Correct only the attached final source-review findings with minimal exact patches.
+Return {"patches":[{"target":"section key or qa:Q01:concise (or detailed/working/question/visibility)",
+"before":"unique exact text","after":"source-faithful replacement","sourceAnchors":["exact original words"]}],
+"qa_additions":[complete genuinely missing entries using the existing QA schema],"qa_uncertainty_additions":[{"id":"Q01","anchor":"exact source fragment","note":"unresolved basis"}]}.
+Do not rewrite whole sections or add new interpretation. Preserve the complete Q&A
+and separate Assessment. Check every edited word against the source; don't introduce
+new specificity, lose a qualification, or spread a fix to an unrelated exchange.
+Keep every uncertain fragment privately. Correct all affected answer variants.
+No model calls, external facts or tools. Return literal JSON only.
+"""
+
+
 def assessment_instruction():
     # Read the legacy constant without importing the Flask application or workers.
     tree=ast.parse(Path(__file__).with_name('app_v3.py').read_text())
@@ -223,7 +235,7 @@ class Pilot:
             raw=(folder/'answer.txt').read_text()
             if subscription.sha(raw)!=r['answerHash']:raise ValueError('Saved response changed.')
             return parse_saved(raw)
-        if len(list((self.root/'steps').glob('*/calls/*/receipt.json')))>=6:raise RuntimeError('Six-call pilot cap reached; no paid fallback.')
+        if len(list((self.root/'steps').glob('*/calls/*/receipt.json')))>=8:raise RuntimeError('Eight-call pilot cap reached; no paid fallback.')
         state={'progress':step};adapter=subscription.CodexSubscription(root,state,lambda value:None,max_calls=1)
         try:return parse_saved(adapter(system,prompt,tokens))
         except ValueError:
@@ -332,12 +344,27 @@ with recording-language caveats. No new guesses or inference to make an answer n
                 subscription.save_json(self.root/'repair.json',repair)
                 package=apply_repairs(self.source,package,repair)
                 audit=audit_result(self.source,self.call('verify',instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nPRIOR FINDINGS TO RECHECK:\n'+json.dumps(audit),10000))
+            subscription.save_json(self.root/'first-verified.json',package)
+            subscription.save_json(self.root/'first-verification.json',audit)
+            final_correction_used=False
+            if audit['issues'] or not audit['allQuestionsCovered']:
+                final_correction_used=True
+                repair=self.call('final_correction',FINAL_CORRECTION_INSTRUCTION+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit),18000)
+                subscription.save_json(self.root/'final-correction.json',repair)
+                package=apply_repairs(self.source,package,repair)
+                subscription.save_json(self.root/'corrected-before-verification.json',package)
+                # New full-source judgment, not a repairer's self-certification or an
+                # assistant-written approval. Persistent failures stop here visibly.
+                audit=audit_result(self.source,self.call('final_verification',instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nPRIOR FINDINGS TO RECHECK:\n'+json.dumps(audit)+'\nAPPLIED PATCHES (verify, do not assume correct):\n'+json.dumps(repair),12000))
             attach_uncertainties(package)
+            audit['reviewedOutputHash']=subscription.sha(json.dumps(package,sort_keys=True))
+            audit['reviewMethod']='automated_full_source_verification'
+            audit['sourceHash']=subscription.sha(self.source)
             subscription.save_json(self.root/'final.json',package)
             subscription.save_json(self.root/'final-audit.json',audit)
             receipts=[json.loads(p.read_text()) for p in (self.root/'steps').glob('*/calls/*/receipt.json')]
             summary={'profile':PROFILE,'status':'candidate_review','passed':audit['allQuestionsCovered'] and not any(x['severity']=='material' for x in audit['issues']),
-                     'manualEdits':False,'defaultChanged':False,'paidApiCalls':0,'calls':len(receipts),
+                     'manualEdits':False,'manualIntervention':False,'automaticFinalVerification':True,'finalCorrectionUsed':final_correction_used,'requiresBoundReview':True,'defaultChanged':False,'paidApiCalls':0,'calls':len(receipts),
                      'usage':{k:sum(x.get('usage',{}).get(k,0) for x in receipts) for k in ('input_tokens','cached_input_tokens','output_tokens')},
                      'elapsedModelSeconds':sum(x.get('seconds',0) for x in receipts)}
             subscription.save_json(self.root/'result.json',summary)

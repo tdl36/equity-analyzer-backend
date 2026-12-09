@@ -6,7 +6,7 @@ Private input.json: {source, title, parentSummaryId}. Never changes the default.
 import argparse,json,sys,time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from direct_meeting_candidate import Pilot, PROFILE, validate, apply_repairs, attach_uncertainties
+from direct_meeting_candidate import Pilot, PROFILE, validate, apply_repairs, attach_uncertainties, FINAL_CORRECTION_INSTRUCTION
 from subscription_meeting import sha, save_json
 
 
@@ -17,20 +17,13 @@ def final_correct(root):
     independent source review has supplied its final-audit.json.
     """
     import shutil
+    if json.loads((root/'result.json').read_text()).get('automaticFinalVerification'):
+        raise ValueError('Automatic final verification already completed; no extra correction loop.')
     pilot=Pilot(root)
     package=json.loads((root/'final.json').read_text())
     audit=json.loads((root/'final-audit.json').read_text())
     if not audit['issues']:raise ValueError('No recorded findings to correct.')
-    prompt="""Correct only the attached final source-review findings with minimal exact patches.
-Return {"patches":[{"target":"section key or qa:Q01:concise (or detailed/working/question/visibility)",
-"before":"unique exact text","after":"source-faithful replacement","sourceAnchors":["exact original words"]}],
-"qa_additions":[],"qa_uncertainty_additions":[{"id":"Q01","anchor":"exact source fragment","note":"unresolved basis"}]}.
-Do not rewrite whole sections or add new interpretation. Preserve the complete Q&A
-and separate Assessment. Check every edited word against the source; don't introduce
-new specificity, lose a qualification, or spread a fix to an unrelated exchange.
-Keep every uncertain fragment privately. Correct all affected answer variants.
-No model calls, external facts or tools. Return literal JSON only.
-"""+'\nORIGINAL:\n'+pilot.source+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit)
+    prompt=FINAL_CORRECTION_INSTRUCTION+'\nORIGINAL:\n'+pilot.source+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit)
     repair=pilot.call('final_correction',prompt,18000)
     result=apply_repairs(pilot.source,package,repair)
     # Reassemble only our generated appendix from the preserved structured records.
@@ -58,7 +51,7 @@ def publish(root):
     inp=json.loads((root/'input.json').read_text())
     package=validate(inp['source'],json.loads((root/'final.json').read_text()))
     result=json.loads((root/'result.json').read_text());audit=json.loads((root/'final-audit.json').read_text())
-    if result.get('parentWorkspace') and audit.get('reviewedOutputHash')!=sha(json.dumps(package,sort_keys=True)):
+    if (result.get('parentWorkspace') or result.get('requiresBoundReview')) and audit.get('reviewedOutputHash')!=sha(json.dumps(package,sort_keys=True)):
         raise ValueError('Final correction requires independent review bound to these exact outputs.')
     terminology=json.loads((root/'terminology.json').read_text())['review']
     review_message=('Targeted independent source review found no remaining material defects in the recorded corrections. Complete Q&A structure was checked. No further automated full-package audit was run after the final correction. This is not investor approval.' if audit.get('reviewMethod')=='independent_assistant_source_comparison' and result['passed'] else 'No material issues reported by the independent model audit. This is not proof of factual truth.' if result['passed'] else 'Candidate did not pass the independent model audit; inspect findings before use.')
@@ -69,7 +62,7 @@ def publish(root):
     review={'passed':result['passed'],'allQuestionsCovered':audit['allQuestionsCovered'],
             'materialIssues':sum(x['severity']=='material' for x in audit['issues']),
             'editorialIssues':sum(x['severity']=='editorial' for x in audit['issues'])}
-    usage=result['usage'];body={**package,'candidateProfile':PROFILE,'candidateReview':review,'title':inp['title']+' — Direct-source candidate','sourceHash':sha(inp['source']),
+    usage=result['usage'];body={**package,'candidateProfile':PROFILE,'candidateReview':review,'title':inp['title']+(' — Automatic review candidate' if result.get('automaticFinalVerification') else ' — Direct-source candidate'),'sourceHash':sha(inp['source']),
           'subscriptionUsage':{'receivedCalls':result['calls'],'inputTokens':usage['input_tokens'],'cachedInputTokens':usage['cached_input_tokens'],'outputTokens':usage['output_tokens']}}
     sid,jid,expected=prepare(inp['parentSummaryId'],inp['source'],body)
     session,base=connection()
@@ -99,7 +92,12 @@ if __name__=='__main__':
     root=args.workspace.resolve();repo=Path(__file__).resolve().parents[1]
     if root==repo or repo in root.parents:raise ValueError('Private sources belong outside repository.')
     if args.action=='run':
-        start=time.monotonic();result=Pilot(root).run();result['invocationSeconds']=round(time.monotonic()-start,1)
+        start=time.monotonic()
+        try:result=Pilot(root).run()
+        except Exception as exc:
+            save_json(root/'failure.json',{'status':'needs_attention','errorType':type(exc).__name__,'detail':str(exc),'paidApiCalls':0,'defaultChanged':False,'automaticRetry':False})
+            raise
+        result['invocationSeconds']=round(time.monotonic()-start,1)
         receipts=[json.loads(p.read_text()) for p in (root/'steps').glob('*/calls/*/receipt.json')]
         result['wallSeconds']=round(max(r['startedAt']+r['seconds'] for r in receipts)-min(r['startedAt'] for r in receipts),1)
         save_json(root/'result.json',result)

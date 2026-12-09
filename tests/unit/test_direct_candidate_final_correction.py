@@ -12,7 +12,7 @@ class FinalCorrectionTests(unittest.TestCase):
  def test_saved_parent_unchanged_and_child_requires_independent_review(self):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d);data=package()
-   files={'input.json':{'source':SOURCE,'title':'Synthetic','parentSummaryId':'p'},'final.json':data,'final-audit.json':{'allQuestionsCovered':True,'issues':[{'severity':'material','detail':'Overstated certainty','sourceAnchors':['Demand could improve if supply stabilizes.']}]},'terminology.json':{'review':{'corrections':[],'unresolved':[]}}}
+   files={'result.json':{'automaticFinalVerification':False},'input.json':{'source':SOURCE,'title':'Synthetic','parentSummaryId':'p'},'final.json':data,'final-audit.json':{'allQuestionsCovered':True,'issues':[{'severity':'material','detail':'Overstated certainty','sourceAnchors':['Demand could improve if supply stabilizes.']}]},'terminology.json':{'review':{'corrections':[],'unresolved':[]}}}
    for name,value in files.items():(root/name).write_text(json.dumps(value))
    prior={p.name:p.read_bytes() for p in root.iterdir()}
    folder=root/'steps'/'final_correction'/'calls'/'a';folder.mkdir(parents=True)

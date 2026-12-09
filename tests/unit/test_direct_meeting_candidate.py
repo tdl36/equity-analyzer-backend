@@ -76,3 +76,38 @@ class CandidateTests(unittest.TestCase):
   with self.assertRaises(ValueError):m.validate(SOURCE,p)
   p['qaEntries'][0]['source_uncertainties']=[{'anchor':'subject to demand','note':''}]
   with self.assertRaises(ValueError):m.validate(SOURCE,p)
+
+ def test_automatic_final_correction_is_verified_and_failures_do_not_loop(self):
+  for final_issues in ([],[{'severity':'material','detail':'Still unsupported','sourceAnchors':['Question about margins?']}]):
+   with self.subTest(final_issues=bool(final_issues)),tempfile.TemporaryDirectory() as d:
+    root=Path(d);(root/'input.json').write_text(json.dumps({'source':SOURCE,'title':'Test','parentSummaryId':'p'}))
+    (root/'terminology.json').write_text(json.dumps({'sourceHash':m.subscription.sha(SOURCE),'review':{'corrections':[],'unresolved':[]}}))
+    p=package();p['qaEntries'][0]['source_uncertainties']=[];seen=[]
+    issue={'severity':'material','detail':'Add qualification','sourceAnchors':['Management expects margins to improve, subject to demand.']}
+    def call(step,prompt,tokens=0):
+     seen.append(step)
+     if step=='narratives':return {'sections':p['sections']}
+     if step=='qa':return {'qaEntries':p['qaEntries']}
+     if step in ('audit','verify'):return {'allQuestionsCovered':True,'issues':[issue]}
+     if step=='repair':return {'patches':[],'qa_additions':[]}
+     if step=='final_correction':return {'patches':[{'target':'qa:Q01:concise','before':'Could improve.','after':'Could improve, subject to demand.','sourceAnchors':issue['sourceAnchors']}],'qa_additions':[]}
+     if step=='final_verification':
+      self.assertIn(SOURCE,prompt);self.assertIn('Could improve, subject to demand.',prompt)
+      return {'allQuestionsCovered':True,'issues':final_issues}
+     raise AssertionError(step)
+    pilot=m.Pilot(root)
+    with patch.object(pilot,'call',side_effect=call):result=pilot.run()
+    self.assertEqual(set(seen),{'narratives','qa','audit','repair','verify','final_correction','final_verification'})
+    self.assertEqual(len(seen),7);self.assertEqual(result['passed'],not bool(final_issues));self.assertTrue(result['automaticFinalVerification'])
+    saved=json.loads((root/'final.json').read_text());audit=json.loads((root/'final-audit.json').read_text())
+    self.assertEqual(audit['reviewedOutputHash'],m.subscription.sha(json.dumps(saved,sort_keys=True)))
+    self.assertEqual(len(saved['qaEntries']),1);self.assertEqual(saved['sections']['meeting_assessment'],p['sections']['meeting_assessment'])
+    self.assertFalse(result['manualIntervention']);self.assertTrue((root/'first-verified.json').exists())
+
+ def test_eight_call_cap_stops_before_any_new_submission(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);(root/'input.json').write_text(json.dumps({'source':SOURCE,'title':'Test','parentSummaryId':'p'}));pilot=m.Pilot(root)
+   for i in range(8):
+    folder=root/'steps'/str(i)/'calls'/'a';folder.mkdir(parents=True);(folder/'receipt.json').write_text('{}')
+   with patch.object(m.subscription,'CodexSubscription',side_effect=AssertionError('No extra call')):
+    with self.assertRaisesRegex(RuntimeError,'Eight-call'):pilot.call('extra','No retry')

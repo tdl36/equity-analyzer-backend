@@ -37,8 +37,16 @@ inventory/claim/repeated-rewrite chain. It cannot isolate provider-model quality
    concurrently, with no intermediate source summary or generated fact inventory.
 3. One independent full-source audit checks coverage, attribution, scope, tense,
    privacy and presentation.
-4. At most one exact, source-anchored repair pass and one verification. No repeated
-   whole-note rewrites, deletion of Q&A, or automatic restart. Six-call maximum.
+4. If needed, one exact source-anchored repair and full-source verification.
+5. If findings remain, automatically apply one final targeted correction and perform
+   another full-source verification, including prior findings and the applied patches.
+   Save all intermediate versions. Stop with remaining findings, never loop to force
+   a pass. Maximum eight calls with fresh terminology, seven with reused terminology.
+
+The final audit is bound to the exact output hash and source hash. It is a new
+subscription model judgment, not an assistant-authored source-review receipt.
+No whole-note rewrite, Q&A deletion, automatic retry or paid fallback is allowed.
+Terminal execution failures write failure.json and retain every attempted receipt.
 
 Keep source, recipe hash, prompts, responses, drafts, edits, audits and usage in a
 private pilot workspace. Saved received responses replay offline; uncertain calls
@@ -79,12 +87,9 @@ findings and all outputs; it is still model judgment, not investor acceptance.
 Coverage means all substantive questions, followups/re-asks and closing exchanges;
 procedural invitations and greetings are not independent investment questions.
 
-## Explicit final correction after verification
+## Legacy recovery action
 
-The standard run still stops after one repair/verification. An explicitly requested
-`final-correct` action can use the remaining sixth call for the final recorded
-findings, reusing the source and completed outputs. It is not a scheduler retry or a
-new full run. The earlier candidate remains untouched; a separate child package has
-no publishable audit until independent source review is bound to its exact output
-hash. No seventh call or paid fallback is available through this candidate allowance.
-This recovery action is opt-in and does not change production defaults.
+`final-correct` remains for older, explicitly selected candidates only. It rejects
+runs that have already completed the automatic final verification; it cannot extend
+the new bounded sequence with another correction. Previously saved outputs and
+review receipts remain unchanged. Production defaults are not switched by this pilot.
