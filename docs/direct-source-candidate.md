@@ -144,3 +144,11 @@ Ambiguous/repeated/out-of-order anchors retain the full unsegmented source inste
 Narratives remain separately identifiable. This reduces the need to match distant
 source and output blocks when checking omissions and conditions. It does not certify
 semantic correctness or alter the frozen source or question inventory.
+
+Review evidence binding also restores optional nonnumeric commas in a long uniquely
+matching quote. All other characters must match (apart from existing case-only and
+narrow leading-filler recovery); numeric separators, negation, words and periods stay
+strict. The returned evidence is always the original span, and the proposed quote is
+retained. This applies only to reviewer excerpts, never original question/answer
+anchors. Receipt-only recovery is labelled as intervention/replay, not a new unattended
+run. Failed or contradictory model findings are never silently downgraded to pass.

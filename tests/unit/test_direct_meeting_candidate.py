@@ -207,3 +207,14 @@ class CandidateTests(unittest.TestCase):
   repeated=m.aligned_evidence(source+source,p)
   self.assertNotIn('SOURCE/ANSWER WINDOWS:',repeated)
   self.assertIn(source+source,repeated)
+
+ def test_review_comma_binding_restores_original_without_changing_claim(self):
+  source='Assets are good today and have a you know a point in the future where things could change.'
+  proposed=source.replace('a you know a','a, you know, a')
+  self.assertEqual(m.bind_review_excerpt(source,proposed),source)
+  with self.assertRaises(ValueError):m.bind_exact(source,proposed)
+  for bad in [proposed.replace('could','will'),proposed.replace('good','not good'),proposed.replace('future','future.'),source+' extra']:
+   with self.assertRaises(ValueError):m.bind_review_excerpt(source,bad)
+  with self.assertRaises(ValueError):m.bind_review_excerpt(source+source,proposed)
+  source='The full long-term investment estimate remains 1,000 million subject to demand.'
+  with self.assertRaises(ValueError):m.bind_review_excerpt(source,source.replace('1,000','1000'))

@@ -130,10 +130,25 @@ def bind_review_excerpt(source, proposed):
     except ValueError:
         if not isinstance(proposed,str):raise
         suffix=re.sub(r"^(?:(?:and|but|well)\s+|it(?:'s| is)\s+)",'',proposed,flags=re.I)
-        if suffix==proposed or len(suffix)<40 or len(suffix)<len(proposed)*0.9:raise
-        actual=bind_exact(source,suffix)
-        if len(list(re.finditer(re.escape(suffix),source,re.I)))!=1:raise ValueError('Review excerpt is not unique.')
-        return actual
+        if len(suffix)<40 or len(suffix)<len(proposed)*0.9:raise
+        if suffix!=proposed:
+            try:
+                actual=bind_exact(source,suffix)
+                if len(list(re.finditer(re.escape(suffix),source,re.I)))!=1:raise ValueError('Review excerpt is not unique.')
+                return actual
+            except ValueError:pass
+        # Reviewers occasionally insert conversational commas. Restore the original
+        # span only if every other character matches uniquely; never alter numbers,
+        # decimal punctuation, words, negation, periods or question/answer anchors.
+        def without_commas(text):
+            removed={m.start() for m in re.finditer(r'(?<!\d),(?!\d)',text)}
+            positions=[i for i in range(len(text)) if i not in removed]
+            return ''.join(text[i] for i in positions),positions
+        candidate,_=without_commas(suffix);original,positions=without_commas(source)
+        matches=list(re.finditer(re.escape(candidate),original,re.I))
+        if len(matches)!=1:raise ValueError('Review excerpt has no unique source match.')
+        match=matches[0]
+        return source[positions[match.start()]:positions[match.end()-1]+1]
 
 
 def bind_package(source, package):
@@ -347,7 +362,7 @@ class Pilot:
             subscription.save_json(self.root/'final.json',revised);subscription.save_json(self.root/'final-audit.json',final)
             receipts=[json.loads(p.read_text()) for p in (self.root/'steps').glob('*/calls/*/receipt.json')]
             result={'profile':PROFILE,'status':'candidate_review','passed':final['allQuestionsCovered'] and not any(x['severity']=='material' for x in final['issues']),
-                    'manualEdits':False,'manualIntervention':False,'automaticFinalVerification':True,'requiresBoundReview':True,
+                    'manualEdits':False,'manualIntervention':(self.root/'replay-lineage.json').exists(),'replayedSteps':json.loads((self.root/'replay-lineage.json').read_text()).get('steps',[]) if (self.root/'replay-lineage.json').exists() else [],'automaticFinalVerification':True,'requiresBoundReview':True,
                     'defaultChanged':False,'paidApiCalls':0,'calls':len(receipts),'reusedSavedPackage':True,'parentWorkspace':manifest['parentWorkspace'],
                     'usage':{k:sum(r.get('usage',{}).get(k,0) for r in receipts) for k in ('input_tokens','cached_input_tokens','output_tokens')},
                     'wallSeconds':round(max((r['startedAt']+r['seconds'] for r in receipts),default=0)-min((r['startedAt'] for r in receipts),default=0),1)}
