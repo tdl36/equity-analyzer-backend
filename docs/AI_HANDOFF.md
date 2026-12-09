@@ -1,3 +1,10 @@
+## 2026-12-09 — T474 coherent editing inside the existing writing step
+
+- Fresh T473 CVX/HUM generation completed unattended in 450/459 seconds, two subscription calls each, all six sections plus 32/44 detailed/concise/working Q&A exchanges. No paid API, manual prose edits, default switch or legacy mutation. Successful packaging is not factual acceptance; review found an omitted directional response and excessive withholding of a useful drug-trend figure.
+- The existing second writer can now correct the first detailed Q&A by stable ID and write all reading views from the same corrected account. Privacy/IDs remain fixed. No new model stage or audit/rewrite loop. General instruction retains directional replies and context-qualified numerical facts rather than treating every unstated denominator as grounds to omit them.
+- Bounded comparison at private simple-meetings-20261209/{cvx,hum}-coherent reuses the exact saved QA receipts and source; one new subscription writing call each. Criteria unchanged; outputs pending review. This is not a fresh audio or Mac-agent test. Previous fresh runs and all legacy versions remain preserved.
+- T473 final broader suite 2,259 passed; T474 focused draft 8, direct 26, importer 7, subscription 26 passed; frontend build passed. Next: verify T474 backend/frontend exact revision, finish comparison, save separate nondefault drafts and preservation receipts. Automatic folder defaults remain unchanged.
+
 ## 2026-12-09 — T473 simpler meeting drafts (release preparation)
 
 - Reused the existing subscription runner and Mac job handler for an explicit simple-draft-v1 mode: terminology context, full-source detailed Q&A, then reading views. No audit/adjudication/rewrite loop, new worker, paid fallback or default switch.

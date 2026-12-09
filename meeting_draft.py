@@ -38,13 +38,24 @@ def record(source, raw):
 
 
 def assemble(source, canonical, views):
-    entries=record(source,canonical)['qaEntries']
+    corrected=copy.deepcopy(canonical)
+    entries_by_id={e['id']:e for e in corrected['qaEntries']}
+    edit_issues=[]
+    for edit in views.get('qaEdits',[]) if isinstance(views.get('qaEdits'),list) else []:
+        if not isinstance(edit,dict) or edit.get('id') not in entries_by_id:
+            edit_issues.append('Unrecognized editorial correction retained in the raw response.');continue
+        entry=entries_by_id[edit['id']]
+        for key in ('question','detailed'):
+            if isinstance(edit.get(key),str) and edit[key].strip():entry[key]=edit[key]
+        if isinstance(edit.get('source_uncertainties'),list):entry['source_uncertainties']=edit['source_uncertainties']
+        if edit.get('answerStatus') in ('answered','not_answered','unclear'):entry['answerStatus']=edit['answerStatus']
+    entries=record(source,corrected)['qaEntries']
     sections=views.get('sections',{})
     if not isinstance(sections,dict):sections={}
     sections={k:v for k,v in sections.items() if k in SECTIONS and isinstance(v,str) and v.strip() and len(v)<=100000}
     projections=views.get('qaViews',[])
     if not isinstance(projections,list):projections=[]
-    by={};issues=[];projection_error=False
+    by={};issues=list(edit_issues);projection_error=bool(edit_issues)
     for e in projections:
         if not isinstance(e,dict) or e.get('id') not in {x['id'] for x in entries}:
             projection_error=True

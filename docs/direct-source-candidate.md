@@ -129,3 +129,12 @@ Runtime/parser/recovery tests use saved receipts first. Fresh comparisons must a
 actual content; successful packaging alone is not a quality certificate. Local audio
 transcription, English detection and audio-quality checks remain on the existing intake
 path and are not reimplemented by this source-to-note change.
+
+T474 keeps the same two writing calls. The reading-view writer can return keyed
+qaEdits when the original supports correcting the first detailed draft. All IDs
+and privacy classifications remain fixed; concise/working/narrative views are
+written from that corrected account in the same response. This is model editing,
+not independent verification or investor approval. Unknown correction IDs make a
+package partial rather than silently dropping exchanges. Saved QA receipts can be
+reused unchanged for a writing-stage comparison; label this as reused QA plus new
+views, not a fresh end-to-end run. Original first drafts and receipts stay intact.

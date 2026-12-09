@@ -35,6 +35,14 @@ class DraftTests(unittest.TestCase):
   self.assertIn('Retain this later appendix.',m.validate(SOURCE,package)['sections']['private_review'])
   self.assertIn('Speaker transition uncertain.',package['sections']['private_review'])
   self.assertNotIn('Speaker transition uncertain.',package['sections']['investor_note'])
+ def test_writer_can_correct_detailed_account_without_changing_ids_or_privacy(self):
+  r=record();r['qaEntries'][0]['visibility']='private';v=views()
+  v['qaEdits']=[{'id':'Q1','detailed':'Directionally no; timing was not quantified.','visibility':'public','answerStatus':'answered'}]
+  result=m.assemble(SOURCE,r,v)
+  self.assertEqual(result['qaEntries'][0]['detailed'],v['qaEdits'][0]['detailed'])
+  self.assertEqual(result['qaEntries'][0]['visibility'],'private')
+  self.assertEqual(r['qaEntries'][0]['detailed'],'No substantive reply.')
+  self.assertTrue(result['draftReview']['complete'])
  def test_shape_failure_is_not_fake_completed_output(self):
   with self.assertRaises(ValueError):m.record(SOURCE,{'qaEntries':[]})
   r=record();r['qaEntries']*=2

@@ -539,6 +539,21 @@ unaltered original, never the contextual terminology reading. Do not use ellipse
             if self.simple:
                 qa+='\nFor each entry include answerStatus: answered, not_answered or unclear. Evidence locators are optional navigation metadata. Do not guess a quotation; leave an uncertain locator empty and explain privately. Missing evidence links do not mean the answer itself was absent.'
                 narrative+='\nKeep the supplied answerStatus separate from natural answer wording. Preserve every Q&A ID and the separate Meeting Assessment. A missing source locator is not a missing answer. Do not describe locator issues in shareable prose. Follow-up questions must not presuppose a change that was never established; ask whether it changed before asking why.'
+                narrative+='''
+The detailed Q&A is a first draft, not an immutable authority. Before producing the
+reading views, reread its answers against the original in this same writing step.
+Return qaEdits:[{id,question,detailed,source_uncertainties,answerStatus}] only for
+exchanges needing correction (omit unchanged fields). Keep every existing ID and
+privacy classification. Apply the corrected account consistently to concise/working
+answers, notes, assessment and follow-ups. Do not merely flag an error you can fix
+from the source, and do not add a new review or scoring stage.
+Preserve short directional replies (yes/no/maybe) even when the rest of the answer
+explains mechanics without giving numbers. A missing quantified forecast does not
+turn a directional answer into an unanswered question. Keep useful numerical facts
+at the specificity supported by the surrounding topic; an unstated exact period or
+denominator can be qualified without erasing the figure. Unclear speaker transitions
+must not be converted into a firm attribution. Keep unresolved details privately.
+'''
             record_raw=self.call('qa_record',qa,24000)
             if self.simple:
                 record=meeting_draft.record(self.source,record_raw)
