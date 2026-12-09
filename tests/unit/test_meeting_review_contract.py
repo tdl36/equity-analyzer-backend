@@ -96,3 +96,26 @@ class ReviewContractTests(unittest.TestCase):
         p,c,review=reviewed()
         with self.assertRaisesRegex(ValueError,'another review'):
             r.verify(SOURCE,p,c,review,{'reviewHash':'wrong','decisions':[]},{'checks':[],'coverage':review['coverage'],'newFindings':[]},bind)
+
+class ConsistencyTests(unittest.TestCase):
+    def test_same_rejected_issue_cannot_reopen_under_another_kind(self):
+        p,c,review=reviewed();f=review['findings'][0]
+        d=r.adjudicate(SOURCE,review,{'decisions':[{'findingId':f['id'],'verdict':'rejected','reason':'Equivalent wording.','sourceAnchors':f['sourceAnchors']}]},bind)
+        new={**f,'kind':'factual_error','id':'another'}
+        fresh,settled=r.reconcile_settled([new],review,d)
+        self.assertEqual(fresh,[]);self.assertEqual(settled[0]['priorFindingId'],f['id'])
+        for changed in [{**new,'outputQuote':'Different wording'},{**new,'sourceAnchors':['New evidence']},{**new,'fieldHash':'changed surrounding meaning'}]:
+            self.assertEqual(r.reconcile_settled([changed],review,d)[0],[changed])
+    def test_missing_cross_view_checks_block_readiness(self):
+        p,c,review=reviewed();f=review['findings'][0]
+        d=r.adjudicate(SOURCE,review,{'decisions':[{'findingId':f['id'],'verdict':'confirmed','reason':'Condition missing','sourceAnchors':f['sourceAnchors']}]},bind)
+        obligations=r.cross_view_obligations(p,review,d)
+        self.assertIn('qa:Q1:working',obligations[0]['targets'])
+        self.assertIn('meeting_assessment',obligations[0]['targets'])
+        rows=r.cross_view_checks(p,review,d,{})
+        self.assertEqual(rows[0]['status'],'uncertain')
+        with self.assertRaises(ValueError):r.cross_view_checks(p,review,d,{'crossViewChecks':[{'findingId':f['id'],'checkedTargets':['quick_take'],'status':'consistent','reason':'checked'}]})
+    def test_question_attribution_normalization_keeps_authority_narrow(self):
+        p=package();_,_,review=reviewed(p,finding('qa:Q1:question','attribution',p['qaEntries'][0]['question']))
+        self.assertEqual(review['findings'][0]['kind'],'question_meaning')
+        self.assertEqual(review['findings'][0]['originalKind'],'attribution')

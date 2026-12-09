@@ -71,3 +71,31 @@ benchmark, including missed questions, attribution, qualifications, readable com
 and separate Assessment. Count verified errors rather than raw model finding counts.
 No paid tests, production routing/default changes or retirement of legacy outputs.
 This is not a provider-only A/B test: prompts and orchestration also changed.
+
+## Review v2: source recovery and cross-view consistency
+
+Review locators restore unique original case, nonnumeric commas, and a leading
+discourse conjunction only; substantive-word/number/negation changes and ambiguity
+remain blocked. A long answer locator may drop an erroneous initial the/they only
+when its unchanged suffix uniquely locates the source. This never repairs answer
+meaning; the original proposed locator is retained. Normalized review quotations,
+question-finding kinds and output-case matches also retain their proposed values.
+
+Audit instructions require all affected exact locations before adjudication, so the
+one scoped correction can address each occurrence. Verification now requires an
+explicit consistency disposition across related Q&A and narrative views per confirmed
+finding. Missing saved checks stay uncertain; they cannot become a retrospective pass.
+
+The verifier receives all prior findings and adjudications. An objection to the same
+unchanged field, quoted wording (ignoring a trailing full stop) and source evidence
+retains the earlier rejection and reason, rather than acquiring fresh edit authority.
+Different source evidence or changed surrounding output remains reviewable. This is
+conservative location/evidence reconciliation, not a general semantic duplicate detector.
+
+`python scripts/replay_meeting_review.py --workspace <saved-private-run>` validates
+received response hashes and replays review/repair validation with sockets and model
+creation blocked. It does not publish or generate missing responses. The saved CVX
+final prose is reproduced, both repeated rejected objections are recognized, and eight
+other allegations remain. HUM's 38-finding saved audit validates after locator recovery;
+its later adjudication/repair/verification responses do not exist. Neither is accepted
+as a quality pass. No model calls/default change are needed for these regression checks.

@@ -131,34 +131,48 @@ def bind_exact(source, anchor):
 
 
 def bind_review_excerpt(source, proposed):
-    """Bind a long unique review excerpt, dropping only an unsupported lead-in.
+    """Restore a unique verbatim span; never fuzzy-match substantive words.
 
-    Not used for question/answer anchors. Retain all substantive words, numbers,
-    qualifiers and negation; callers retain rejected quotations in diagnostics.
+    A reviewer may add a leading discourse conjunction or nonnumeric commas.
+    Return original bytes, retaining the proposal in the review record. This is
+    provenance recovery, never proof of the reviewer's interpretation.
     """
     try:return bind_exact(source,proposed)
     except ValueError:
         if not isinstance(proposed,str):raise
-        suffix=re.sub(r"^(?:(?:and|but|well)\s+|it(?:'s| is)\s+)",'',proposed,flags=re.I)
-        if len(suffix)<40 or len(suffix)<len(proposed)*0.9:raise
-        if suffix!=proposed:
-            try:
-                actual=bind_exact(source,suffix)
-                if len(list(re.finditer(re.escape(suffix),source,re.I)))!=1:raise ValueError('Review excerpt is not unique.')
-                return actual
-            except ValueError:pass
-        # Reviewers occasionally insert conversational commas. Restore the original
-        # span only if every other character matches uniquely; never alter numbers,
-        # decimal punctuation, words, negation, periods or question/answer anchors.
-        def without_commas(text):
-            removed={m.start() for m in re.finditer(r'(?<!\d),(?!\d)',text)}
-            positions=[i for i in range(len(text)) if i not in removed]
-            return ''.join(text[i] for i in positions),positions
-        candidate,_=without_commas(suffix);original,positions=without_commas(source)
-        matches=list(re.finditer(re.escape(candidate),original,re.I))
-        if len(matches)!=1:raise ValueError('Review excerpt has no unique source match.')
-        match=matches[0]
-        return source[positions[match.start()]:positions[match.end()-1]+1]
+    suffix=re.sub(r"^(?:(?:and|but|well)[,]?\s+|it(?:'s| is)\s+)",'',proposed,flags=re.I)
+    if len(suffix)<24 or len(suffix.split())<7 or len(suffix)<len(proposed)*0.8:
+        raise ValueError('Review excerpt too short for safe recovery.')
+    def normalized(text):
+        positions=[i for i in range(len(text)) if not (text[i]==',' and
+                   (i==0 or not text[i-1].isdigit()) and
+                   (i+1==len(text) or not text[i+1].isdigit()))]
+        return ''.join(text[i] for i in positions),positions
+    candidate,_=normalized(suffix);original,positions=normalized(source)
+    matches=list(re.finditer(re.escape(candidate),original,re.I))
+    if len(matches)!=1:raise ValueError('Review excerpt has no unique source match.')
+    match=matches[0]
+    return source[positions[match.start()]:positions[match.end()-1]+1]
+
+
+def bind_locator(source, proposed):
+    """Recover only a long answer locator's erroneous first word, not evidence.
+
+    The unchanged suffix must locate one original span. Retain the original
+    proposal separately; the surrounding source remains authoritative.
+    """
+    try:return bind_exact(source,proposed)
+    except ValueError:
+        if not isinstance(proposed,str):raise
+    parts=proposed.split(' ',1)
+    if len(parts)!=2 or parts[0].lower() not in ('the','they'):
+        raise ValueError('Unsupported locator mismatch.')
+    suffix=parts[1]
+    if len(suffix)<60 or len(suffix)<len(proposed)*0.9:
+        raise ValueError('Locator suffix too short.')
+    if len(list(re.finditer(re.escape(suffix),source,re.I)))!=1:
+        raise ValueError('Locator suffix is ambiguous or absent.')
+    return bind_exact(source,suffix)
 
 
 def bind_package(source, package):
@@ -171,7 +185,12 @@ def bind_package(source, package):
             if not all(len(entry.get(k,'').split())<=15 and re.search(r'not captured|no (?:substantive |clear )?(?:answer|response|position)',entry.get(k,''),re.I) for k in ('concise','detailed','working')):
                 raise ValueError('An answer claim needs source evidence.')
             entry['answerMissing']=True
-        else:entry['answer_anchor']=bind_exact(source,entry.get('answer_anchor'))
+        else:
+            proposed=entry.get('answer_anchor')
+            entry['answer_anchor']=bind_locator(source,proposed)
+            if entry['answer_anchor']!=proposed:
+                entry['answerLocatorRecovery']={'proposed':proposed,'bound':entry['answer_anchor'],
+                    'purpose':'Source navigation only; no assertion of answer fidelity.'}
         for item in entry.get('source_uncertainties',[]):
             proposed=item.get('anchor')
             try:item['anchor']=bind_exact(source,proposed)
@@ -403,7 +422,7 @@ class Pilot:
             if marker in package['sections']['private_review']:package['sections']['private_review']=package['sections']['private_review'].split(marker,1)[0]
             attach_uncertainties(package)
             subscription.save_json(self.root/'corrected-before-verification.json',package)
-            raw=self.call('verify',review_contract.instructions(contract,'verify')+aligned_evidence(self.source,package)+'\nFROZEN CONFIRMED FINDINGS:\n'+json.dumps(authorized),14000)
+            raw=self.call('verify',review_contract.instructions(contract,'verify')+aligned_evidence(self.source,package)+'\nFROZEN FINDINGS AND ALL ADJUDICATIONS:\n'+json.dumps({'findings':review['findings'],'decisions':decisions['decisions'],'crossViewObligations':review_contract.cross_view_obligations(package,review,decisions)}),14000)
             verification=review_contract.verify(self.source,package,contract,review,decisions,raw,bind_review_excerpt)
             subscription.save_json(self.root/'fixed-scope-verification.json',verification)
         canonical={'qaEntries':[{k:v for k,v in e.items() if k not in ('concise','working')} for e in package['qaEntries']]}
@@ -413,7 +432,7 @@ class Pilot:
         issues=[]
         for item in outcome['pending']:
             finding=findings.get(item.get('findingId'),item)
-            issues.append({'severity':'material','detail':finding.get('impact',item.get('reason','Unresolved source finding')),
+            issues.append({'severity':'material','detail':item.get('reason',finding.get('impact','Unresolved source finding')),
                            'sourceAnchors':finding.get('sourceAnchors',[]),'findingId':finding.get('id'),
                            'status':'unadjudicated_new' if item in (verification or {}).get('newFindings',[]) else 'unresolved'})
         for finding in review['findings']+(verification or {}).get('newFindings',[]):

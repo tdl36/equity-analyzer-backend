@@ -1,3 +1,11 @@
+## 2026-12-09 — T472 source binding and review consistency (release pending)
+
+- Opt-in review v2 restores unique source locator/quotation formatting with originals retained, normalizes question-target review kinds without weakening adjudication, and preserves exact output-case locations. Numbers, negation, unsupported substantive changes and ambiguous recovery stay blocked.
+- Initial audit must identify each affected view before scoped adjudication/repair. Verification requires explicit cross-view checks for every confirmed finding; old saved responses without those checks stay uncertain. Verifier receives all decisions; unchanged same-field/same-quote/same-evidence rejected objections retain the previous decision rather than becoming new edit authority. Changed context/evidence remains reviewable. No new rewrite loop.
+- Network/model-blocked replay: CVX saved final prose reproduced; 31 Q&A and separate Assessment retained; two duplicate rejected objections recognized, eight other allegations remain, 17 cross-view checks unavailable in old responses. HUM saved 38-finding audit now validates including two recovered reviewer quotes and initial answer locator; 43 grouped Q&A and separate Assessment retained. Later HUM responses do not exist. Neither is a quality pass, fresh generation or manual prose correction.
+- Validation: 2,249 safe backend tests, 315 frontend tests, 39 final focused tests, compile and frontend build passed. Offline replay only; no fresh-generation quality claim.
+- No new subscription/API calls, production note writes, default switch or legacy retirement. Replays: ~/.codex/private/frozen-contract-cvx-hum-20261209/offline-v2-validation. Next: use these surviving findings and explicit cross-view obligations for a bounded authorized subscription continuation; do not claim missing checks passed.
+
 ## 2026-12-09 — T471 structural meeting-quality controls
 
 - Saved CVX/CP investigation identifies conflicting exhaustive/concise contracts, independent factual reconstructions, and free-form reviewer suggestions becoming edit authority. CP Q08 lost a public speculative question during correction and a later review flagged its omission. Raw finding counts are not validated error rates; provider-only cause is not established. See docs/meeting-quality-root-cause.md.

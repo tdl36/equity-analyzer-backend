@@ -97,7 +97,8 @@ class CandidateTests(unittest.TestCase):
      if step=='repair':return {'patches':[{'findingId':ident,'target':'qa:Q01:concise','before':'Could improve.','after':'Could improve, subject to demand.','sourceAnchors':['subject to demand']}],'qa_additions':[]}
      if step=='verify':
       self.assertIn('Could improve, subject to demand.',prompt)
-      return {'checks':[{'findingId':ident,'status':'fixed','reason':'Condition restored.','sourceAnchors':['subject to demand']}],'coverage':coverage,'newFindings':[dict(issue,target='investor_note',outputQuote=p['sections']['investor_note'])] if new_issue else []}
+      obligations=json.loads(prompt.split('FROZEN FINDINGS AND ALL ADJUDICATIONS:\n')[1])['crossViewObligations']
+      return {'crossViewChecks':[{'findingId':o['findingId'],'checkedTargets':o['targets'],'status':'consistent','reason':'All retained claims preserve the demand condition.'} for o in obligations],'checks':[{'findingId':ident,'status':'fixed','reason':'Condition restored.','sourceAnchors':['subject to demand']}],'coverage':coverage,'newFindings':[dict(issue,target='investor_note',outputQuote=p['sections']['investor_note'])] if new_issue else []}
      raise AssertionError(step)
     with patch.object(m.Pilot,'call',side_effect=call):result=m.Pilot(root).run()
     self.assertEqual(seen,['qa_record','narratives','audit','adjudicate','repair','verify'])
@@ -242,3 +243,16 @@ class CanonicalProjectionTests(unittest.TestCase):
     with self.assertRaisesRegex(ValueError,'Duplicate'):m.Pilot(root).run()
    self.assertEqual(call.call_count,1);self.assertEqual(call.call_args.args[0],'qa_record')
    self.assertTrue((root/'generation-contract.json').exists())
+
+class RecoveryTests(unittest.TestCase):
+ def test_review_filler_restores_exact_span_not_words(self):
+  src="So, I do not know how it gets resolved."
+  self.assertEqual(m.bind_review_excerpt(src,"But, I do not know how it gets resolved."),"I do not know how it gets resolved.")
+  for bad in ["But, I do know how it gets resolved.","But, I do not know when it gets resolved."]:
+   with self.assertRaises(ValueError):m.bind_review_excerpt(src,bad)
+  with self.assertRaises(ValueError):m.bind_review_excerpt(src+src,"But, I do not know how it gets resolved.")
+ def test_locator_recovery_does_not_edit_answer(self):
+  suffix='larger regional providers can combine with the other regional providers in these markets'
+  self.assertEqual(m.bind_locator('they '+suffix,'the '+suffix),suffix)
+  with self.assertRaises(ValueError):m.bind_locator('they '+suffix+' they '+suffix,'the '+suffix)
+  with self.assertRaises(ValueError):m.bind_locator('they '+suffix,'not '+suffix)
