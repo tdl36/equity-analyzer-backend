@@ -109,3 +109,27 @@ Model patches cannot rewrite machine-generated evidence-binding provenance. Such
 proposals are retained as unapplied diagnostics while valid note corrections proceed.
 Subsequent source verification evaluates note prose and bound evidence, not diagnostic
 labels. This is not permission to suppress substantive attribution/uncertainty findings.
+
+## Claim semantics and explicit saved revision
+
+Drafting and correction share `meeting_fidelity.py`: preserve speaker/premise,
+entity/flow, observed versus projected/aspirational status, conditions, time and
+causal scope before compressing prose. Detailed and working Q&A retain substantive
+comparisons, examples and qualified judgments. Repair passes require an evidenced
+`findingChecks` disposition for every finding (including reasoned disagreement).
+That checklist is never a quality certificate; independent verification remains required.
+
+`revise-saved --workspace <new-private-directory> --parent-workspace <completed-run>`
+is an explicitly requested recovery experiment, not an automatic extension to a
+failed run. It snapshots the saved package, bound audit, source and terminology,
+reuses them without re-drafting, and permits at most two new subscription calls:
+targeted correction, then independent full-source verification. Parent bytes and
+receipts remain untouched. Input/output hashes, dispositions and call receipts are
+retained; uncertain submissions never retry or use paid fallback. Re-running the
+same command can only replay identical received requests; changed inputs stop.
+
+An empty missing-answer anchor may be resolved only by an explicit original-source
+excerpt with a reason, retained in evidence history. Nonempty anchors cannot be
+replaced. Inconsistent missing-answer prose now fails before verification, matching
+import validation. This does not permit inventing an answer from an unclear fragment.
+No production routing, provider, scheduling or meeting-list default changes.

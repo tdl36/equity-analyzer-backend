@@ -89,8 +89,8 @@ class CandidateTests(unittest.TestCase):
      if step=='narratives':return {'sections':p['sections']}
      if step=='qa':return {'qaEntries':p['qaEntries']}
      if step in ('audit','verify'):return {'allQuestionsCovered':True,'issues':[issue]}
-     if step=='repair':return {'patches':[],'qa_additions':[]}
-     if step=='final_correction':return {'patches':[{'target':'qa:Q01:concise','before':'Could improve.','after':'Could improve, subject to demand.','sourceAnchors':issue['sourceAnchors']}],'qa_additions':[]}
+     if step=='repair':return {'patches':[],'qa_additions':[],'findingChecks':[{'findingIndex':0,'resolution':'disputed','reason':'Fixture','attribution':'Management conditional','preservedQualifications':['subject to demand'],'sourceAnchors':issue['sourceAnchors']}]}
+     if step=='final_correction':return {'patches':[{'target':'qa:Q01:concise','before':'Could improve.','after':'Could improve, subject to demand.','sourceAnchors':issue['sourceAnchors']}],'qa_additions':[],'findingChecks':[{'findingIndex':0,'resolution':'corrected','reason':'Preserved condition','attribution':'Management conditional','preservedQualifications':['subject to demand'],'sourceAnchors':issue['sourceAnchors']}]}
      if step=='final_verification':
       self.assertIn(SOURCE,prompt);self.assertIn('Could improve, subject to demand.',prompt)
       return {'allQuestionsCovered':True,'issues':final_issues}
@@ -141,3 +141,58 @@ class CandidateTests(unittest.TestCase):
   self.assertEqual(r['qaEntries'][0]['source_uncertainties'][0]['anchorNormalization'],'Verified by code.')
   self.assertFalse(r['repairDiagnostics'][0]['applied']);self.assertEqual(r['qaEntries'][0]['concise'],'Could improve, subject to demand.')
   self.assertEqual(p['qaEntries'][0]['concise'],'Could improve.')
+
+ def test_each_finding_requires_evidenced_disposition(self):
+  p=package();audit={'issues':[{'detail':'Condition missing'}]}
+  repair={'patches':[],'qa_additions':[],'findingChecks':[]}
+  with self.assertRaises(ValueError):m.checked_repairs(SOURCE,p,repair,audit)
+  row={'findingIndex':0,'resolution':'disputed','reason':'Condition already explicit','attribution':'Management expectation','preservedQualifications':['subject to demand'],'sourceAnchors':['subject to demand']}
+  repair['findingChecks']=[row];self.assertEqual(m.checked_repairs(SOURCE,p,repair,audit),p)
+  repair['findingChecks']=[row,row]
+  with self.assertRaises(ValueError):m.checked_repairs(SOURCE,p,repair,{'issues':[{},{}]})
+  repair['findingChecks']=[{**row,'sourceAnchors':['invented source']}]
+  with self.assertRaises(ValueError):m.checked_repairs(SOURCE,p,repair,audit)
+
+ def test_missing_answer_resolution_preserves_history_and_requires_original(self):
+  p=package();e=p['qaEntries'][0];e['answer_anchor']='';e['answerMissing']=True
+  for k in ('concise','detailed','working'):e[k]='No clear position.'
+  repair={'patches':[],'qa_additions':[],'qa_evidence_updates':[{'id':'Q01','answer_anchor':'subject to demand','reason':'Partial qualified reply exists'}]}
+  changed=m.apply_repairs(SOURCE,p,repair)
+  self.assertFalse(changed['qaEntries'][0]['answerMissing']);self.assertEqual(changed['qaEntries'][0]['evidenceHistory'][0]['answer_anchor'],'')
+  self.assertTrue(p['qaEntries'][0]['answerMissing'])
+  with self.assertRaises(ValueError):m.apply_repairs(SOURCE,changed,repair)
+  repair['qa_evidence_updates'][0]['answer_anchor']='fabricated original'
+  with self.assertRaises(ValueError):m.apply_repairs(SOURCE,p,repair)
+  e['detailed']='The company expects revenue to rise sharply.'
+  with self.assertRaises(ValueError):m.validate(SOURCE,p)
+
+ def test_saved_revision_reuses_package_and_never_regenerates_or_loops(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);p=package();issue={'severity':'material','detail':'Condition','sourceAnchors':['subject to demand']}
+   baseline={'allQuestionsCovered':True,'issues':[issue],'sourceHash':m.subscription.sha(SOURCE),'reviewedOutputHash':m.subscription.sha(json.dumps(p,sort_keys=True))}
+   files={'input.json':{'source':SOURCE,'title':'Test','parentSummaryId':'p'},'baseline.json':p,'baseline-audit.json':baseline}
+   for name,value in files.items():(root/name).write_text(json.dumps(value))
+   (root/'revision-manifest.json').write_text(json.dumps({'parentWorkspace':'original','snapshots':{name:m.subscription.sha((root/name).read_text()) for name in files}}))
+   seen=[]
+   def call(step,prompt,tokens=0):
+    seen.append(step)
+    if step=='saved_correction':return {'patches':[],'qa_additions':[],'findingChecks':[{'findingIndex':0,'resolution':'disputed','reason':'Fixture','attribution':'Management','preservedQualifications':[],'sourceAnchors':['subject to demand']}]}
+    if step=='saved_verification':return {'allQuestionsCovered':True,'issues':[issue]}
+    raise AssertionError('Must not regenerate')
+   pilot=m.Pilot(root)
+   with patch.object(pilot,'call',side_effect=call):result=pilot.revise_saved()
+   self.assertEqual(seen,['saved_correction','saved_verification']);self.assertFalse(result['passed'])
+   self.assertEqual(json.loads((root/'baseline.json').read_text()),p)
+   final=json.loads((root/'final.json').read_text());self.assertEqual(final['qaEntries'],p['qaEntries']);self.assertEqual(final['sections']['meeting_assessment'],p['sections']['meeting_assessment'])
+   (root/'baseline.json').write_text('{}')
+   with patch.object(pilot,'call',side_effect=AssertionError('No changed-input generation')):
+    with self.assertRaisesRegex(ValueError,'Frozen revision input'):pilot.revise_saved()
+
+ def test_saved_revision_has_two_call_cap(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);(root/'input.json').write_text(json.dumps({'source':SOURCE,'title':'Test','parentSummaryId':'p'}))
+   (root/'revision-manifest.json').write_text('{}');pilot=m.Pilot(root)
+   for name in ('saved_correction','saved_verification'):
+    folder=root/'steps'/name/'calls'/'a';folder.mkdir(parents=True);(folder/'receipt.json').write_text('{}')
+   with patch.object(m.subscription,'CodexSubscription',side_effect=AssertionError('No extra call')):
+    with self.assertRaisesRegex(RuntimeError,'Two-call'):pilot.call('extra','No retry')

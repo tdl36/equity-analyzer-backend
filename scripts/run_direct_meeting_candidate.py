@@ -10,6 +10,25 @@ from direct_meeting_candidate import Pilot, PROFILE, validate, apply_repairs, at
 from subscription_meeting import sha, save_json
 
 
+def revise_saved(root, parent):
+    """Freeze an explicitly selected saved candidate; never mutate its receipts."""
+    import shutil
+    if parent is None:raise ValueError('A saved parent workspace is required.')
+    parent=parent.resolve()
+    if root==parent or root in parent.parents:raise ValueError('Revision must use a separate child workspace.')
+    manifest=root/'revision-manifest.json'
+    if not manifest.exists():
+        if root.exists() and any(root.iterdir()):raise ValueError('Use an empty revision workspace; partial setup needs review.')
+        names={'input.json':'input.json','terminology.json':'terminology.json','final.json':'baseline.json','final-audit.json':'baseline-audit.json'}
+        for name in names:
+            if not (parent/name).is_file():raise ValueError('Incomplete saved parent.')
+        root.mkdir(parents=True,exist_ok=True,mode=0o700)
+        for src,dst in names.items():shutil.copy2(parent/src,root/dst)
+        save_json(manifest,{'parentWorkspace':str(parent),'snapshots':{dst:sha((root/dst).read_text()) for dst in names.values()},'freshCallLimit':2,'paidApiCalls':0})
+    elif json.loads(manifest.read_text())['parentWorkspace']!=str(parent):raise ValueError('Frozen revision parent changed.')
+    return Pilot(root).revise_saved()
+
+
 def final_correct(root):
     """Explicit sixth-call correction of a completed failed candidate, never a loop.
 
@@ -88,10 +107,15 @@ def publish(root):
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['run','publish','final-correct']);parser.add_argument('--workspace',type=Path,required=True);args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['run','publish','final-correct','revise-saved']);parser.add_argument('--workspace',type=Path,required=True);parser.add_argument('--parent-workspace',type=Path);args=parser.parse_args()
     root=args.workspace.resolve();repo=Path(__file__).resolve().parents[1]
     if root==repo or repo in root.parents:raise ValueError('Private sources belong outside repository.')
-    if args.action=='run':
+    if args.action=='revise-saved':
+        try:result=revise_saved(root,args.parent_workspace)
+        except Exception as exc:
+            if (root/'revision-manifest.json').exists() and args.parent_workspace is not None and root!=args.parent_workspace.resolve() and root not in args.parent_workspace.resolve().parents:save_json(root/'failure.json',{'status':'needs_attention','errorType':type(exc).__name__,'detail':str(exc),'paidApiCalls':0,'defaultChanged':False,'automaticRetry':False})
+            raise
+    elif args.action=='run':
         start=time.monotonic()
         try:result=Pilot(root).run()
         except Exception as exc:

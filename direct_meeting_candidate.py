@@ -1,7 +1,8 @@
 """Opt-in direct-source comparison. No scheduler, production default, or paid adapter.
 
 Reuse legacy writing instructions with the existing subscription receipt journal.
-Full-source drafts, one independent audit, at most one repair and verification.
+Full-source drafts with bounded corrections and independent verification.
+Explicit saved revisions reuse an immutable package with two new calls maximum.
 """
 import ast
 import copy
@@ -18,6 +19,7 @@ import shareable_notes
 import subscription_meeting as subscription
 import summary_comparison as legacy
 from investor_meeting_note import EDITORIAL_CONTRACT
+from meeting_fidelity import CLAIM_CONTRACT, CORRECTION_CHECKS, VERIFY_CONTRACT
 
 PROFILE = 'direct-source-candidate-v1'
 REQUIRED = {'investor_note','quick_take','meeting_notes','meeting_assessment','followup_questions','private_review'}
@@ -80,7 +82,7 @@ def assessment_instruction():
 
 
 def rules():
-    return legacy.RULES + shareable_notes.RULES + ATTRIBUTION_CONTRACT + '''
+    return legacy.RULES + shareable_notes.RULES + ATTRIBUTION_CONTRACT + CLAIM_CONTRACT + '''
 Use full original evidence directly; do not summarize another model's summary.
 No broker/sell-side names in shareable notes. Preserve financial scope, tense and attribution.
 An unanswered question is not a negative answer; do not convert absence into confirmation.
@@ -171,7 +173,10 @@ def validate(source, package):
         ids.add(entry['id'])
         if entry['visibility'] not in ('public','private'):raise ValueError('Q&A visibility required.')
         for key in ('question_anchor','answer_anchor'):
-            if key=='answer_anchor' and entry.get('answerMissing') is True and entry[key]=='':continue
+            if key=='answer_anchor' and entry.get('answerMissing') is True and entry[key]=='':
+                if not all(len(entry[k].split())<=15 and re.search(r'not captured|no (?:substantive |clear )?(?:answer|response|position)',entry[k],re.I) for k in ('concise','detailed','working')):
+                    raise ValueError('Missing-answer record cannot carry unsupported answer claims.')
+                continue
             if len(entry[key])<8 or entry[key] not in source:raise ValueError('Q&A evidence anchor does not match original.')
     validate_uncertainties(source,package)
     return package
@@ -232,6 +237,15 @@ def apply_repairs(source, package, repair):
             if key not in REQUIRED:raise ValueError('Unknown section.')
         if obj[key].count(before)!=1:raise ValueError('Edit location is not unique; original draft retained.')
         obj[key]=obj[key].replace(before,after,1)
+    for update in repair.get('qa_evidence_updates',[]):
+        entry=next(x for x in result['qaEntries'] if x['id']==update['id'])
+        if entry.get('answer_anchor') or entry.get('answerMissing') is not True:
+            raise ValueError('Only an existing missing-answer anchor can be resolved.')
+        if not isinstance(update.get('reason'),str) or not update['reason'].strip():
+            raise ValueError('Evidence resolution requires an explicit reason.')
+        anchor=bind_exact(source,update.get('answer_anchor'))
+        entry.setdefault('evidenceHistory',[]).append({'answer_anchor':'','answerMissing':True,'reason':update['reason']})
+        entry['answer_anchor']=anchor;entry['answerMissing']=False
     result['qaEntries'].extend(bind_package(source,{'qaEntries':repair['qa_additions']})['qaEntries'])
     for item in repair.get('qa_uncertainty_additions',[]):
         entry=next(x for x in result['qaEntries'] if x['id']==item['id'])
@@ -243,16 +257,72 @@ def apply_repairs(source, package, repair):
     return result
 
 
+def checked_repairs(source, package, repair, audit):
+    """Require an evidenced disposition for every finding, not a model pass claim."""
+    checks=repair.get('findingChecks')
+    if not isinstance(checks,list) or len(checks)!=len(audit['issues']):
+        raise ValueError('Every finding requires a correction check.')
+    seen=set()
+    for row in checks:
+        index=row.get('findingIndex')
+        if type(index) is not int or index in seen or not 0<=index<len(checks):
+            raise ValueError('Invalid or duplicate correction finding index.')
+        seen.add(index)
+        if row.get('resolution') not in ('corrected','disputed') or any(not isinstance(row.get(k),str) or not row[k].strip() for k in ('reason','attribution')):
+            raise ValueError('Correction disposition requires attribution and evidence reasoning.')
+        anchors=row.get('sourceAnchors');qualifiers=row.get('preservedQualifications')
+        if not isinstance(anchors,list) or not anchors or not isinstance(qualifiers,list) or any(not isinstance(q,str) or not q.strip() for q in qualifiers):
+            raise ValueError('Correction disposition lacks source/qualification records.')
+        for anchor in anchors:bind_review_excerpt(source,anchor)
+    return apply_repairs(source,package,repair)
+
+
 class Pilot:
     def __init__(self, root):
         self.root=Path(root);self.input=json.loads((self.root/'input.json').read_text())
         self.source=self.input['source']
         if not self.source.strip() or len(self.source)>c.SOURCE_MAX_CHARS:raise ValueError('Unsupported source; never truncate.')
-        self.recipe=subscription.sha(rules()+assessment_instruction()+meeting_notes.INSTRUCTION+EDITORIAL_CONTRACT+Path(__file__).read_text()+Path(terminology.__file__).read_text())
+        self.recipe=subscription.sha(rules()+CORRECTION_CHECKS+VERIFY_CONTRACT+assessment_instruction()+meeting_notes.INSTRUCTION+EDITORIAL_CONTRACT+Path(__file__).read_text()+Path(terminology.__file__).read_text())
         identity={'profile':PROFILE,'sourceHash':subscription.sha(self.source),'recipeHash':self.recipe,'title':self.input['title'],'parentSummaryId':self.input['parentSummaryId']}
+        if (self.root/'revision-manifest.json').exists():
+            identity['revisionManifestHash']=subscription.sha((self.root/'revision-manifest.json').read_text())
         p=self.root/'identity.json'
         if p.exists() and json.loads(p.read_text())!=identity:raise ValueError('Frozen pilot inputs/recipe changed.')
         subscription.save_json(p,identity)
+
+    def revise_saved(self):
+        """Explicit user-requested child revision: two calls, no regeneration/loop."""
+        with (self.root/'run.lock').open('w') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            manifest=json.loads((self.root/'revision-manifest.json').read_text())
+            for name,digest in manifest['snapshots'].items():
+                if subscription.sha((self.root/name).read_text())!=digest:raise ValueError('Frozen revision input changed.')
+            package=json.loads((self.root/'baseline.json').read_text())
+            audit=audit_result(self.source,json.loads((self.root/'baseline-audit.json').read_text()))
+            if audit.get('reviewedOutputHash')!=subscription.sha(json.dumps(package,sort_keys=True)) or audit.get('sourceHash')!=subscription.sha(self.source):
+                raise ValueError('Baseline audit is not bound to this output/source.')
+            # A previously rejected package can be repaired, but must validate before
+            # verification or import. Never normalize its prose or mask its failure.
+            evidence='\nORIGINAL SOURCE:\n'+self.source
+            repair=self.call('saved_correction',FINAL_CORRECTION_INSTRUCTION+CORRECTION_CHECKS+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit),24000)
+            subscription.save_json(self.root/'correction.json',repair)
+            revised=checked_repairs(self.source,package,repair,audit)
+            marker='\n\n## Exchange-linked source uncertainties\n\n'
+            if marker in revised['sections']['private_review']:
+                revised['sections']['private_review']=revised['sections']['private_review'].rsplit(marker,1)[0]
+            attach_uncertainties(revised)
+            subscription.save_json(self.root/'corrected-before-verification.json',revised)
+            final=audit_result(self.source,self.call('saved_verification',VERIFY_CONTRACT+evidence+'\nOUTPUTS:\n'+json.dumps(revised)+'\nPRIOR FINDINGS:\n'+json.dumps(audit)+'\nPROPOSED CORRECTIONS (not proof):\n'+json.dumps(repair),14000))
+            final.update(reviewedOutputHash=subscription.sha(json.dumps(revised,sort_keys=True)),sourceHash=subscription.sha(self.source),reviewMethod='automated_full_source_verification')
+            subscription.save_json(self.root/'final.json',revised);subscription.save_json(self.root/'final-audit.json',final)
+            receipts=[json.loads(p.read_text()) for p in (self.root/'steps').glob('*/calls/*/receipt.json')]
+            result={'profile':PROFILE,'status':'candidate_review','passed':final['allQuestionsCovered'] and not any(x['severity']=='material' for x in final['issues']),
+                    'manualEdits':False,'manualIntervention':False,'automaticFinalVerification':True,'requiresBoundReview':True,
+                    'defaultChanged':False,'paidApiCalls':0,'calls':len(receipts),'reusedSavedPackage':True,'parentWorkspace':manifest['parentWorkspace'],
+                    'usage':{k:sum(r.get('usage',{}).get(k,0) for r in receipts) for k in ('input_tokens','cached_input_tokens','output_tokens')},
+                    'wallSeconds':round(max((r['startedAt']+r['seconds'] for r in receipts),default=0)-min((r['startedAt'] for r in receipts),default=0),1)}
+            subscription.save_json(self.root/'result.json',result)
+            return result
 
     def call(self, step, prompt, tokens=16000):
         root=self.root/'steps'/step;root.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -265,7 +335,8 @@ class Pilot:
             raw=(folder/'answer.txt').read_text()
             if subscription.sha(raw)!=r['answerHash']:raise ValueError('Saved response changed.')
             return parse_saved(raw)
-        if len(list((self.root/'steps').glob('*/calls/*/receipt.json')))>=8:raise RuntimeError('Eight-call pilot cap reached; no paid fallback.')
+        limit=2 if (self.root/'revision-manifest.json').exists() else 8
+        if len(list((self.root/'steps').glob('*/calls/*/receipt.json')))>=limit:raise RuntimeError(('Two-call saved revision' if limit==2 else 'Eight-call pilot')+' cap reached; no paid fallback.')
         state={'progress':step};adapter=subscription.CodexSubscription(root,state,lambda value:None,max_calls=1)
         try:return parse_saved(adapter(system,prompt,tokens))
         except ValueError:
@@ -374,18 +445,18 @@ qualification by adding unsupported specificity elsewhere. If a useful figure ca
 be safely interpreted, retain its exact original words in qa_uncertainty_additions
 and keep the public answer faithful to the supported direction. Do not patch prose
 with recording-language caveats. No new guesses or inference to make an answer neat.
-'''+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit),18000)
+'''+CORRECTION_CHECKS+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit),18000)
                 subscription.save_json(self.root/'repair.json',repair)
-                package=apply_repairs(self.source,package,repair)
+                package=checked_repairs(self.source,package,repair,audit)
                 audit=audit_result(self.source,self.call('verify',verification_instruction+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nPRIOR FINDINGS TO RECHECK:\n'+json.dumps(audit),10000))
             subscription.save_json(self.root/'first-verified.json',package)
             subscription.save_json(self.root/'first-verification.json',audit)
             final_correction_used=False
             if audit['issues'] or not audit['allQuestionsCovered']:
                 final_correction_used=True
-                repair=self.call('final_correction',FINAL_CORRECTION_INSTRUCTION+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit),18000)
+                repair=self.call('final_correction',FINAL_CORRECTION_INSTRUCTION+CORRECTION_CHECKS+evidence+'\nOUTPUTS:\n'+json.dumps(package)+'\nFINDINGS:\n'+json.dumps(audit),18000)
                 subscription.save_json(self.root/'final-correction.json',repair)
-                package=apply_repairs(self.source,package,repair)
+                package=checked_repairs(self.source,package,repair,audit)
                 subscription.save_json(self.root/'corrected-before-verification.json',package)
                 # New full-source judgment, not a repairer's self-certification or an
                 # assistant-written approval. Persistent failures stop here visibly.
