@@ -1,3 +1,9 @@
+## 2026-12-09 — T463 verified publication checkpoint
+
+- Backend /health verified source revision 8b9189b2867277edb837a418a00f919163a544f9; hosted /version T463 and /dist/app.js + service-worker byte hashes matched local release. No Mac agent/default change.
+- Both failed-audit comparison candidates published through review-import, with exact imported state and unchanged parent verified: CVX dd4f71f7-a5c5-53f6-9fdd-bdda7e37b9e9; CP b0c42d83-e7ef-5825-84aa-3333cf8eda53. Private audit warnings are also surfaced in candidate issues. These are NOT approved replacements.
+- Private comparison.html, comparison-metrics.json, review-findings.json and release-verification.json under direct-source-comparison-20261209. Preserve no-paid-call policy. Next work is exchange-local attribution/qualification, not more broad orchestration or another unbounded regeneration loop.
+
 ## 2026-12-09 — T463 bounded direct-source comparison validation
 
 - Follow-up to T462. Opt-in direct-source subscription pilot preserves all narrative views, three Q&A variants, private exchanges and separate Meeting Assessment; production default/worker unchanged. Saved-response anchor capitalization and narrowly literal case-replacement syntax can recover offline without modifying original receipts or prose. Explicit nonanswers keep a missing-answer flag rather than fabricated evidence. Candidate import surfaces failed independent audits.
