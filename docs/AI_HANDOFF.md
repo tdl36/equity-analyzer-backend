@@ -1,3 +1,9 @@
+## 2026-12-09 — DHR live audio test, explicit simplified intake (T475)
+
+- User saved DHR CEO Meeting - 120926.m4a. Existing watcher detected it and started local transcription; no paid API. File-specific hash-bound workflow selection now passes simple-draft-v1 through the existing atomic intake route, with capability check before submission. Automatic defaults remain controlled. Existing requests reject mode changes; ambiguous submission cannot switch recipes or duplicate work.
+- Private workflow override selects only this DHR original. An already-started older intake parent was paused before dispatch while its transcription child continues, to preserve local work and prevent the old recipe from submitting. Resume checkpoint: ~/.codex/private/charlie-folder-intake/062fb54324305f6d907cab1286c7d2b79ba3ac7eb54a6e857bf1e8493838bc04/workflow-handoff.json. After extracted.json is saved, stop only the paused old parent and let the existing agent reload the new handler; do not retranscribe or submit twice.
+- Focused intake 16 and subscription 26 tests pass; frontend/build pass; broader backend suite running. Release and DHR delivery not yet verified. Next: deploy T475, finish local extraction handoff, verify frozen simple mode on actual queued job, observe Mac generation, review saved Q&A and Assessment, preserve source/audio and defaults.
+
 ## 2026-12-09 — T474 coherent editing inside the existing writing step
 
 - Fresh T473 CVX/HUM generation completed unattended in 450/459 seconds, two subscription calls each, all six sections plus 32/44 detailed/concise/working Q&A exchanges. No paid API, manual prose edits, default switch or legacy mutation. Successful packaging is not factual acceptance; review found an omitted directional response and excessive withholding of a useful drug-trend figure.

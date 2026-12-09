@@ -95,10 +95,25 @@ def process(folder,name,row,session,base,root=ROOT,extractor=None):
         require_quality(extracted, 'en')
     if not isinstance(text,str) or not text.strip() or len(text)>300000:raise ValueError('Local text is empty or exceeds the supported limit; original preserved, no truncation.')
     if not row.get('jobId'):
+        overrides=root/'workflow-overrides.json'
+        selection=json.loads(overrides.read_text()).get(name) if overrides.exists() else None
+        mode=None
+        if selection:
+            if selection.get('fileHash')!=sha or selection.get('generationMode')!='simple-draft-v1':
+                raise ValueError('Selected workflow does not match this original file.')
+            mode=selection['generationMode']
+        if 'dispatchMode' in row and row['dispatchMode']!=mode:
+            raise ValueError('Submitted workflow is frozen; reconcile the existing request.')
+        if mode:
+            capability=session.get(base+'/api/summary-lab/subscription-capabilities',timeout=30)
+            capability.raise_for_status()
+            if mode not in capability.json().get('generationModes',[]):
+                raise requests.RequestException('Selected workflow is not yet available; local transcript retained.')
+        checkpoint(dispatchMode=mode)
         checkpoint(status='submitting',progress='Saving local transcript and subscription request.')
         # Content-addressed server transaction makes ambiguous transport outcomes safe
         # to reconcile with the identical payload. It does not retry any model call.
-        r=session.post(base+'/api/summary-lab/subscription-intake',json={'filename':name,'fileHash':sha,'source':text,'localProcessing':True},timeout=90)
+        r=session.post(base+'/api/summary-lab/subscription-intake',json={'filename':name,'fileHash':sha,'source':text,'localProcessing':True,**({'generationMode':mode} if mode else {})},timeout=90)
         r.raise_for_status();result=r.json()
         checkpoint(status='queued',jobId=result['id'],summaryId=result['summaryId'],reviewUrl=result['reviewUrl'],progress='Local transcript saved; subscription generation queued.')
     r=session.get(base+'/api/summary-lab/'+row['jobId'],timeout=30);r.raise_for_status();job=r.json()

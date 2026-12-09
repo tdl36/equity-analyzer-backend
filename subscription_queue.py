@@ -90,6 +90,10 @@ def intake_payload(body):
     return parent,filename,source,sha
 
 def register(bp,get_db,ensure,version,invalidate=None):
+    @bp.get('/api/summary-lab/subscription-capabilities')
+    def subscription_capabilities():
+        return jsonify(generationModes=['simple-draft-v1'],automaticDefault='controlled',paidFallback=False)
+
     @bp.post('/api/summary-lab/subscription-intake')
     def local_intake():
         # This route persists a local transcript and subscription intent atomically.
@@ -98,6 +102,8 @@ def register(bp,get_db,ensure,version,invalidate=None):
         body=request.get_json(silent=True) or {}
         try:parent,filename,source,file_hash=intake_payload(body)
         except ValueError as exc:return jsonify(error=str(exc)),400
+        mode=body.get('generationMode')
+        if mode not in (None,'simple-draft-v1'):return jsonify(error='Unknown generation mode.'),400
         ensure();sid,jid=identity(parent,source)
         meta={'method':'local-folder-intake','fileHash':file_hash,'filename':filename,'paidApiCalls':0,
               'transcription':'local; speaker identity is not inferred'}
@@ -115,11 +121,14 @@ def register(bp,get_db,ensure,version,invalidate=None):
             if not original:
                 cur.execute("INSERT INTO meeting_summaries (id,title,raw_notes,source_type,doc_type,source_meta) VALUES (%s,%s,%s,'local-transcript','meeting',%s::jsonb)",
                             (parent,filename,source,json.dumps(meta)))
-            cur.execute('SELECT id FROM summary_lab_experiments WHERE id=%s',(jid,));existing=cur.fetchone()
+            cur.execute('SELECT id,state FROM summary_lab_experiments WHERE id=%s',(jid,));existing=cur.fetchone()
+            if existing and (existing.get('state') or {}).get('generationMode')!=mode:
+                return jsonify(error='This original already has a different frozen workflow. No duplicate generation started.'),409
             if not existing:
                 cur.execute("SELECT id,status,state FROM summary_lab_experiments WHERE source_hash=%s AND state->>'generationProvider'='paid_api' AND status IN ('queued','running') LIMIT 1",(hashlib.sha256(source.encode()).hexdigest(),))
                 if cur.fetchone():return jsonify(error='An API version is already queued or running for this transcript. Open that version before starting another.'),409
                 state=controlled_meeting.initial_state(hashlib.sha256(source.encode()).hexdigest())
+                if mode:state['generationMode']=mode
                 state.update(meetingTitle=filename,generationProvider=PROVIDER,progress='Local transcript saved. Waiting for your Mac and ChatGPT sign-in; no paid fallback.',
                              reviewImport={**meta,'parentSummaryId':parent})
                 title=filename+' — Subscription draft'

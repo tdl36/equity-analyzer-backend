@@ -36,6 +36,23 @@ class IntakeTests(unittest.TestCase):
    m.process(folder,'new.wav',row,session,'https://charlie',root,extractor)
    self.assertEqual(session.post.call_count,2)
    self.assertTrue(all(c.args[0].endswith('/subscription-intake') for c in session.post.call_args_list))
+ def test_file_specific_mode_checks_capability_and_freezes_dispatch(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d)/'state';folder=Path(d)/'folder';folder.mkdir();(folder/'new.wav').write_bytes(b'audio')
+   sha=hashlib.sha256(b'audio').hexdigest()
+   m.save(root/'workflow-overrides.json',{'new.wav':{'fileHash':sha,'generationMode':'simple-draft-v1'}})
+   def extract(src,out):m.save(out,{'text':'Saved original text'})
+   session=Mock();session.get.return_value.json.return_value={'generationModes':[]}
+   row={'status':'observed','historyChecked':True}
+   with self.assertRaises(requests.RequestException):m.process(folder,'new.wav',row,session,'base',root,extract)
+   session.post.assert_not_called()
+   session.get.return_value.json.return_value={'generationModes':['simple-draft-v1'],'status':'running','state':{}}
+   session.post.side_effect=requests.Timeout()
+   with self.assertRaises(requests.Timeout):m.process(folder,'new.wav',row,session,'base',root,extract)
+   self.assertEqual(session.post.call_args.kwargs['json']['generationMode'],'simple-draft-v1')
+   m.save(root/'workflow-overrides.json',{})
+   with self.assertRaises(ValueError):m.process(folder,'new.wav',row,session,'base',root,extract)
+   self.assertEqual(session.post.call_count,1)
  def test_no_output_or_changed_bytes_never_launches_generation(self):
   with tempfile.TemporaryDirectory() as d:
    folder=Path(d);(folder/'new.wav').write_bytes(b'audio');session=Mock()
@@ -54,15 +71,15 @@ class IntakeTests(unittest.TestCase):
 
 class LocalRouteTests(unittest.TestCase):
  def test_transaction_creates_only_subscription_work_and_reuses_exact_original(self):
-  parents={};jobs=set();queries=[]
+  parents={};jobs={};queries=[]
   class Cursor:
    def execute(self,sql,args):
     self.sql=sql;self.args=args;queries.append(sql)
     if 'INSERT INTO meeting_summaries' in sql and "'local-transcript'" in sql:parents[args[0]]=args[2]
-    if 'INSERT INTO summary_lab_experiments' in sql:jobs.add(args[0])
+    if 'INSERT INTO summary_lab_experiments' in sql:jobs[args[0]]=json.loads(args[5])
    def fetchone(self):
     if self.sql.startswith('SELECT raw_notes'):return {'raw_notes':parents[self.args[0]]} if self.args[0] in parents else None
-    if self.sql.startswith('SELECT id FROM summary_lab_experiments'):return {'id':self.args[0]} if self.args[0] in jobs else None
+    if self.sql.startswith('SELECT id,state FROM summary_lab_experiments'):return {'id':self.args[0],'state':jobs[self.args[0]]} if self.args[0] in jobs else None
   @contextmanager
   def db(commit=False):yield None,Cursor()
   app=Flask(__name__);bp=Blueprint('local',__name__);q.register(bp,db,lambda:None,'v');app.register_blueprint(bp)
@@ -73,6 +90,9 @@ class LocalRouteTests(unittest.TestCase):
   self.assertEqual(len(jobs),1);self.assertFalse(any('UPDATE meeting_summaries' in x for x in queries))
   self.assertEqual(client.post(url,json={**body,'source':'Changed transcript'},headers=headers).status_code,409)
   self.assertEqual(len(jobs),1)
+  self.assertEqual(client.post(url,json={**body,'generationMode':'simple-draft-v1'},headers=headers).status_code,409)
+  selected=client.post(url,json={**body,'fileHash':'b'*64,'generationMode':'simple-draft-v1'},headers=headers)
+  self.assertEqual(selected.status_code,202);self.assertEqual(jobs[selected.json['id']]['generationMode'],'simple-draft-v1')
  def test_validation_preserves_full_source_and_requires_local_hash(self):
   base={'filename':'meeting.wav','source':'Test source','fileHash':'a'*64,'localProcessing':True}
   for changes in ({'source':''},{'source':'x'*300001},{'fileHash':'wrong'},{'filename':'../audio.wav'},{'localProcessing':False}):
