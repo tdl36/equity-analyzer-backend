@@ -126,20 +126,29 @@ def process(folder,name,row,session,base,root=ROOT,extractor=None):
     else:checkpoint(progress=job['state'].get('progress','Waiting for subscription generation.'))
 
 
-def once(folder,session,base,root=ROOT):
+def once(folder,session,base,root=ROOT,notifier=None):
     root=Path(root);root.mkdir(parents=True,exist_ok=True,mode=0o700)
     with (root/'intake.lock').open('w') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:return
         inventory,ready=scan(folder,root)
+        def notify():
+            if notifier:
+                try:
+                    notifier(inventory,root)
+                    save(root/'inventory.json',inventory)
+                except Exception:log.warning('Summary Telegram delivery pending; processing continues.')
+        notify()
         # One local transcription at a time; queued jobs use the existing worker.
         for name in ready:
             row=inventory['files'][name]
+            row['telegramTracking']=True
             if not row.get('startedAlerted'):
                 try:
                     alert(session,base,'Local summary started: '+name,{'message':'Local transcription/extraction, then ChatGPT subscription. No paid API fallback.','paidApiCalls':0})
                     row['startedAlerted']=True;save(root/'inventory.json',inventory)
                 except requests.RequestException:pass
+            notify()
             try:process(folder,name,row,session,base,root)
             except requests.RequestException:
                 row['progress']='Charlie connection unavailable; local result retained. No paid fallback.'
@@ -148,6 +157,7 @@ def once(folder,session,base,root=ROOT):
                 row.update(status='attention',progress=reason+' Original retained. No paid fallback.')
                 if row.get('fileHash'):save(root/row['fileHash']/'receipt.json',row)
             save(root/'inventory.json',inventory)
+            notify()
             if row['status'] in ('complete','attention') and not row.get('alerted'):
                 try:
                     alert(session,base,'Summary '+('ready: ' if row['status']=='complete' else 'needs attention: ')+name,
@@ -182,4 +192,5 @@ if __name__=='__main__':
     os.umask(0o077)
     from charlie_local_agent import _agent_headers,CHARLIE_API
     session=requests.Session();session.headers.update(_agent_headers())
-    once(Path(sys.argv[2]),session,CHARLIE_API)
+    from local_summary_notifications import sync,send
+    once(Path(sys.argv[2]),session,CHARLIE_API,notifier=lambda inventory,root:sync(inventory,root,send))

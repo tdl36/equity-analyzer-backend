@@ -72,6 +72,16 @@ class IntakeTests(unittest.TestCase):
    def extract(src,out):m.save(out,{'text':''})
    with self.assertRaises(ValueError):m.process(folder,'new.wav',{'status':'observed','historyChecked':True},session,'base',folder/'other',extract)
    session.post.assert_not_called()
+ def test_telegram_start_survives_cloud_alert_failure_and_notifier_failure(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d)/'state';folder=Path(d)/'folder';folder.mkdir();(folder/'new.wav').write_bytes(b'audio')
+   inventory={'files':{'new.wav':{'status':'observed'}}};seen=[]
+   def notifier(inv,path):
+    seen.append(bool(inv['files']['new.wav'].get('telegramTracking')))
+    raise RuntimeError('Telegram unavailable')
+   with patch.object(m,'scan',return_value=(inventory,['new.wav'])),patch.object(m,'alert',side_effect=requests.Timeout),patch.object(m,'process') as process:
+    m.once(folder,Mock(),'base',root,notifier=notifier)
+   process.assert_called_once();self.assertIn(True,seen)
  def test_local_failure_is_visible_and_never_paid_fallback(self):
   with tempfile.TemporaryDirectory() as d:
    folder=Path(d)/'folder';folder.mkdir();root=Path(d)/'state';m.scan(folder,root,now=0)

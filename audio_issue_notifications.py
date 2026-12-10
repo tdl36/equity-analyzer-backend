@@ -25,6 +25,15 @@ def enqueue(filename, reason, job_id='', path=DEFAULT_PATH):
     return ident
 
 
+def enqueue_message(event_id, message, path=DEFAULT_PATH):
+    """Persist a lifecycle notice using the same acknowledged-delivery outbox."""
+    ident=hashlib.sha256(('lifecycle:'+str(event_id)).encode()).hexdigest()
+    with connection(path) as db, db:
+        setup(db)
+        db.execute('INSERT OR IGNORE INTO audio_issue_notifications(id,message) VALUES(?,?)',(ident,str(message)[:4000]))
+    return ident
+
+
 def deliver(sender, path=DEFAULT_PATH, now=None):
     """Bounded delivery with a durable lease; success requires acknowledged send.
 
