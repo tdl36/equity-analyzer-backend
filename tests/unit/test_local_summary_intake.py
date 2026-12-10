@@ -24,18 +24,28 @@ class IntakeTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d)/'state';folder=Path(d)/'folder';folder.mkdir();(folder/'new.wav').write_bytes(b'audio')
    def extract(src,out):m.save(out,{'text':'Question: Growth? Answer: Ten percent, subject to demand.'})
-   extractor=Mock(side_effect=extract);session=Mock();session.post.side_effect=requests.Timeout()
+   extractor=Mock(side_effect=extract);session=Mock();session.get.return_value.json.return_value={'generationModes':['simple-draft-v1']};session.post.side_effect=requests.Timeout()
    row={'status':'observed','historyChecked':True}
    with self.assertRaises(requests.Timeout):m.process(folder,'new.wav',row,session,'https://charlie',root,extractor)
    payload=copy.deepcopy(session.post.call_args.kwargs['json'])
+   self.assertEqual(payload['generationMode'],'simple-draft-v1')
    session.post.side_effect=None;session.post.return_value.json.return_value={'id':'job','summaryId':'summary','reviewUrl':'review'}
-   session.get.return_value.json.return_value={'status':'needs_review','state':{'sections':{'investor_note':'Saved note'}}}
+   session.get.return_value.json.return_value={'generationModes':['simple-draft-v1'],'status':'needs_review','state':{'sections':{'investor_note':'Saved note'}}}
    m.process(folder,'new.wav',row,session,'https://charlie',root,extractor)
    self.assertEqual(extractor.call_count,1);self.assertEqual(session.post.call_args.kwargs['json'],payload)
    self.assertEqual(row['status'],'complete');self.assertEqual((folder/'new.wav').read_bytes(),b'audio')
    m.process(folder,'new.wav',row,session,'https://charlie',root,extractor)
    self.assertEqual(session.post.call_count,2)
    self.assertTrue(all(c.args[0].endswith('/subscription-intake') for c in session.post.call_args_list))
+ def test_previously_submitted_legacy_mode_stays_frozen(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d)/'state';folder=Path(d)/'folder';folder.mkdir();(folder/'new.wav').write_bytes(b'audio')
+   def extract(src,out):m.save(out,{'text':'Saved original text'})
+   session=Mock();session.post.side_effect=requests.Timeout()
+   row={'status':'submitting','historyChecked':True,'dispatchMode':None}
+   with self.assertRaises(requests.Timeout):m.process(folder,'new.wav',row,session,'base',root,extract)
+   self.assertNotIn('generationMode',session.post.call_args.kwargs['json'])
+   self.assertIsNone(row['dispatchMode']);session.get.assert_not_called()
  def test_file_specific_mode_checks_capability_and_freezes_dispatch(self):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d)/'state';folder=Path(d)/'folder';folder.mkdir();(folder/'new.wav').write_bytes(b'audio')
@@ -51,8 +61,10 @@ class IntakeTests(unittest.TestCase):
    with self.assertRaises(requests.Timeout):m.process(folder,'new.wav',row,session,'base',root,extract)
    self.assertEqual(session.post.call_args.kwargs['json']['generationMode'],'simple-draft-v1')
    m.save(root/'workflow-overrides.json',{})
-   with self.assertRaises(ValueError):m.process(folder,'new.wav',row,session,'base',root,extract)
-   self.assertEqual(session.post.call_count,1)
+   # Removing an override cannot change a frozen submission or the new default.
+   with self.assertRaises(requests.Timeout):m.process(folder,'new.wav',row,session,'base',root,extract)
+   self.assertEqual(session.post.call_count,2)
+   self.assertEqual(row['dispatchMode'],'simple-draft-v1')
  def test_no_output_or_changed_bytes_never_launches_generation(self):
   with tempfile.TemporaryDirectory() as d:
    folder=Path(d);(folder/'new.wav').write_bytes(b'audio');session=Mock()

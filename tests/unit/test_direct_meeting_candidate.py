@@ -108,6 +108,29 @@ class CandidateTests(unittest.TestCase):
     self.assertEqual(final['sections']['meeting_assessment'],p['sections']['meeting_assessment']);self.assertEqual(len(final['qaEntries']),1)
     self.assertTrue((root/'review-contract.json').exists());self.assertFalse((root/'final-correction.json').exists())
 
+ def test_automatic_recipe_writes_short_questions_without_losing_full_answers(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);(root/'input.json').write_text(json.dumps({'source':SOURCE,'title':'Test','parentSummaryId':'p','generationMode':'simple-draft-v1'}))
+   (root/'terminology.json').write_text(json.dumps({'sourceHash':m.subscription.sha(SOURCE),'review':{'corrections':[],'unresolved':[]}}))
+   p=package();seen=[]
+   def call(step,prompt,tokens=0):
+    seen.append(step)
+    if step=='qa_record':
+     self.assertIn('Keep the figure',prompt);self.assertIn('participant',prompt)
+     return {'qaEntries':[dict(p['qaEntries'][0],answerStatus='answered')]}
+    if step=='narratives':
+     for instruction in ('briefQuestion','5–18 words','1–3 short sentences','3–5 concise','raw-style thematic','Meeting Assessment'):
+      self.assertIn(instruction,prompt)
+     return {'sections':p['sections'],'qaViews':[{'id':'Q01','briefQuestion':'Margin outlook?','concise':'Could improve, if demand holds.','working':'Margins: demand matters.'}]}
+    raise AssertionError(step)
+   with patch.object(m.Pilot,'call',side_effect=call):m.Pilot(root).run()
+   final=json.loads((root/'final.json').read_text())
+   self.assertEqual(seen,['qa_record','narratives'])
+   self.assertEqual(final['qaEntries'][0]['briefQuestion'],'Margin outlook?')
+   self.assertEqual(final['qaEntries'][0]['question'],p['qaEntries'][0]['question'])
+   self.assertEqual(final['qaEntries'][0]['detailed'],p['qaEntries'][0]['detailed'])
+   self.assertEqual(final['sections']['meeting_assessment'],p['sections']['meeting_assessment'])
+
  def test_eight_call_cap_stops_before_any_new_submission(self):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d);(root/'input.json').write_text(json.dumps({'source':SOURCE,'title':'Test','parentSummaryId':'p'}));pilot=m.Pilot(root)

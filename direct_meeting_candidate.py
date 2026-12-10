@@ -538,7 +538,17 @@ unaltered original, never the contextual terminology reading. Do not use ellipse
 '''+evidence
             if self.simple:
                 narrative=narrative.replace('qaViews:[{id,concise,working}]', 'qaViews:[{id,briefQuestion,concise,working}]').replace('(only those three keys)', '(only those four keys)')
-                narrative+='\nFor this simple meeting draft, qaViews must also include briefQuestion for every ID: shorten the question itself while preserving its intent and material subquestions. Do not alter the full canonical question. quick_take must be 3–5 concise key-takeaway bullets, without a Q&A section. Meeting Notes stays raw-style thematic shorthand; working answers stay raw-style exchange notes. Neither is polished narrative. These are separate from detailed Q&A and Meeting Assessment.'
+                narrative+='\nFor this simple meeting draft, qaViews must also include briefQuestion for every ID: genuinely shorten the question itself, typically 5–18 words, while preserving its intent and material subquestions. concise should normally be 1–3 short sentences with the main answer and decisive qualifications, not a copy of the detailed answer. Do not alter the full canonical question. quick_take must be 3–5 concise key-takeaway bullets, without a Q&A section. Meeting Notes stays raw-style thematic shorthand; working answers stay raw-style exchange notes. Neither is polished narrative. These are separate from detailed Q&A and Meeting Assessment.'
+                qa+='''
+Detailed answers preserve all substantive numerical facts, approximations, alternatives,
+examples, conditions and nonanswers from each exchange. A clear figure is not unclear
+merely because its unit, currency, denominator or period was unstated. Keep the figure
+and qualify the missing basis; never replace it with 'higher', 'small' or 'substantial'.
+Retain both amounts if alternatives were spoken. Private uncertainty notes supplement
+rather than replace these details. Do not move facts between exchanges or adopt a
+questioner's premise as the answer. Multi-analyst discussions must remain participant
+views, not be recast as company management guidance.
+'''
                 qa+='\nFor each entry include answerStatus: answered, not_answered or unclear. Evidence locators are optional navigation metadata. Do not guess a quotation; leave an uncertain locator empty and explain privately. Missing evidence links do not mean the answer itself was absent.'
                 narrative+='\nKeep the supplied answerStatus separate from natural answer wording. Preserve every Q&A ID and the separate Meeting Assessment. A missing source locator is not a missing answer. Do not describe locator issues in shareable prose. Follow-up questions must not presuppose a change that was never established; ask whether it changed before asking why.'
                 narrative+='''

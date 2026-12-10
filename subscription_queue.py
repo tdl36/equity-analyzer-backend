@@ -92,7 +92,7 @@ def intake_payload(body):
 def register(bp,get_db,ensure,version,invalidate=None):
     @bp.get('/api/summary-lab/subscription-capabilities')
     def subscription_capabilities():
-        return jsonify(generationModes=['simple-draft-v1'],automaticDefault='controlled',paidFallback=False)
+        return jsonify(generationModes=['simple-draft-v1'],automaticDefault='simple-draft-v1',paidFallback=False)
 
     @bp.post('/api/summary-lab/subscription-intake')
     def local_intake():

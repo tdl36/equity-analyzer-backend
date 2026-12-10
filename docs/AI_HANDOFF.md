@@ -1,3 +1,11 @@
+## 2026-12-09 — T480 automatic improved meeting recipe
+
+New SUMMARIES arrivals now explicitly select simple-draft-v1, as authorized by the user. Previously submitted dispatchMode (including legacy None) remains frozen; saved outputs and originals are not reprocessed. Existing Mac agent launches fresh isolated intake/subscription children from this checkout, so the new instructions load without restarting active jobs. Server capability reports the new automatic default, with paid fallback disabled.
+
+The real simple writer requests 3–5 takeaway bullets, a genuinely shortened briefQuestion per exchange (typically 5–18 words), short answers (normally 1–3 sentences), full separate Detailed Q&A, raw thematic Meeting Notes, exchange Q&A Working Notes and separate Meeting Assessment. First-pass detailed extraction now explicitly preserves figures with unstated units/bases, alternatives, conditions and participant attribution; no additional model stages or brittle word-count gates. Local transcription and contextual terminology review remain in place. Mac awake/online, iCloud sync and subscription authentication/capacity are still dependencies; no silent paid API fallback.
+
+Validation: 2,269 backend and 318 frontend tests passed; production build and Python compilation passed. Focused synthetic tests verify the actual generation prompts/output contract and frozen old routing; saved DHR (26 public) and Healthcare (24 public) outputs replay through validation. No fresh audio/model generation or paid API calls for this release. These tests establish routing and preservation, not universal factual/editorial perfection. Next live new-file run provides end-to-end output-quality evidence; do not mass reprocess old files.
+
 ## 2026-12-09 — T479 scoped meeting-section refresh
 
 - User authorized DHR and Healthcare Brief, Detailed Q&A, raw Meeting Notes, Q&A Working Notes and separate Meeting Assessment refresh, preserving all other sections and old versions, no paid APIs. Two bounded one-call subscription writes use exact saved sources/baselines; pending in ~/.codex/private/meeting-sections-20261209/{dhr,healthcare}. No transcription rerun/default switch.

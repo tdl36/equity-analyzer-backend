@@ -97,7 +97,8 @@ def process(folder,name,row,session,base,root=ROOT,extractor=None):
     if not row.get('jobId'):
         overrides=root/'workflow-overrides.json'
         selection=json.loads(overrides.read_text()).get(name) if overrides.exists() else None
-        mode=None
+        # New arrivals use the improved recipe; submitted requests stay frozen.
+        mode=row.get('dispatchMode','simple-draft-v1')
         if selection:
             if selection.get('fileHash')!=sha or selection.get('generationMode')!='simple-draft-v1':
                 raise ValueError('Selected workflow does not match this original file.')
