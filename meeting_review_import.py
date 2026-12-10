@@ -59,6 +59,14 @@ def prepare(parent_id, source, body):
         if not isinstance(usage,dict) or set(usage)!=fields or any(type(v) is not int or not 0<=v<=100000000 for v in usage.values()) or not 1<=usage['receivedCalls']<=24:
             raise ValueError('Invalid subscription usage receipt summary.')
         frozen['subscriptionUsage']=copy.deepcopy(usage)
+    preserved=body.get('_preservedSections')
+    if preserved is not None:
+        editable={'brief','quick_take','meeting_notes','meeting_assessment','qa_concise','qa_detailed','qa_working'}
+        if not isinstance(preserved,dict) or any(k in editable or not isinstance(v,str) or len(v)>100000 for k,v in preserved.items()):
+            raise ValueError('Invalid preserved sections.')
+        for key in ('investor_note','followup_questions'):
+            if key in preserved and sections.get(key)!=preserved[key]:raise ValueError('Unrequested section changed: '+key)
+        frozen['preservedSections']=copy.deepcopy(preserved)
     fingerprint=hashlib.sha256(json.dumps(frozen,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     sid=str(uuid.uuid5(uuid.NAMESPACE_URL,'charlie:review-import:'+fingerprint))
     jid,_=c.identity(sid,source)
@@ -96,6 +104,9 @@ def prepare(parent_id, source, body):
         state['inventory']['exchanges']=[{k:e[k] for k in ('id','question','question_anchor','answer_anchor','visibility')} for e in entries]
         c.route_private_qa(state)
         state['issues'].append('Opt-in comparison candidate; production generation and the default meeting version are unchanged.')
+    if preserved is not None:
+        state['sections'].update(copy.deepcopy(preserved))
+        state['reviewImport']['preservedSectionKeys']=sorted(preserved)
     state['completedSections']=list(state['sections'])
     return sid,jid,state
 
@@ -113,6 +124,14 @@ def register(bp,get_db,ensure,invalidate=None):
             parent=cur.fetchone()
             if not parent:return jsonify(error='Original meeting not found.'),404
             source=parent.get('raw_notes') or ''
+            # Preservation comes only from the saved server baseline, never client prose.
+            body.pop('_preservedSections',None)
+            if body.get('preserveOtherSections') is True:
+                cur.execute('SELECT state,source FROM summary_lab_experiments WHERE summary_id=%s ORDER BY created_at DESC LIMIT 1 FOR SHARE',(parent_id,))
+                baseline=cur.fetchone()
+                if not baseline or baseline.get('source')!=source:return jsonify(error='Saved baseline source unavailable or changed.'),409
+                keep={k:v for k,v in (baseline.get('state') or {}).get('sections',{}).items() if k not in {'brief','quick_take','meeting_notes','meeting_assessment','qa_concise','qa_detailed','qa_working'}}
+                body['_preservedSections']=keep
             try:sid,jid,state=prepare(parent_id,source,body)
             except ValueError as exc:return jsonify(error=str(exc)),409
             cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('review-import:'+sid,))

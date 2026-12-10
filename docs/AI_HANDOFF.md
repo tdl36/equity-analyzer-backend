@@ -1,3 +1,9 @@
+## 2026-12-09 — T479 scoped meeting-section refresh
+
+- User authorized DHR and Healthcare Brief, Detailed Q&A, raw Meeting Notes, Q&A Working Notes and separate Meeting Assessment refresh, preserving all other sections and old versions, no paid APIs. Two bounded one-call subscription writes use exact saved sources/baselines; pending in ~/.codex/private/meeting-sections-20261209/{dhr,healthcare}. No transcription rerun/default switch.
+- Review importer supports preserveOtherSections: reads parent experiment under DB transaction, verifies source equality, copies unrequested sections from server baseline, fingerprints preserved text, and rejects changed investor note/follow-ups. Client cannot supply preserved content; source checks stay metadata. New version only, originals untouched. Focused 13 draft/preservation tests pass; 2,267 backend tests, 318 frontend tests and build pass; exact release pending.
+- Next: inspect generated shortened questions and full-answer fidelity; verify T479 exact revision; publish separate versions and compare every protected section byte-for-byte. No retry of ambiguous subscription calls.
+
 ## 2026-12-09 — T478 Brief and distinct meeting formats
 
 - Meetings now present Brief (key takeaways plus every public short Q&A), Investor Meeting Note, raw-style thematic Meeting Notes, Detailed Q&A and exchange-style Q&A Working Notes separately. Section headers explain purpose. Quick Take and Concise Q&A are composed read-only into Brief; saved source sections and legacy outputs remain unchanged.

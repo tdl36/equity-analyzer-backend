@@ -67,3 +67,19 @@ class BriefTests(unittest.TestCase):
  def test_private_only_never_exports_stale_public_section(self):
   state={'sections':{'quick_take':'Takeaways','qa_concise':'Secret'},'qaEntries':[{'visibility':'private','question':'Secret'}]}
   self.assertNotIn('Secret',m.brief(state))
+
+class ScopedPreservationTests(unittest.TestCase):
+ def test_unrequested_sections_are_copied_exactly_and_fingerprinted(self):
+  p=m.assemble(SOURCE,record(),views())
+  body={**p,'title':'Scoped refresh','candidateProfile':m.PROFILE,'sourceHash':__import__('hashlib').sha256(SOURCE.encode()).hexdigest()}
+  keep={k:p['sections'][k] for k in ('investor_note','followup_questions','private_review')};keep['corrections_log']='Original correction log';keep['qa_private']='Private original'
+  body['_preservedSections']=keep
+  sid,jid,state=importer.prepare('parent',SOURCE,body)
+  for k,v in keep.items():self.assertEqual(state['sections'][k],v)
+  body['_preservedSections']={**keep,'corrections_log':'Different saved log'}
+  self.assertNotEqual(sid,importer.prepare('parent',SOURCE,body)[0])
+ def test_scope_cannot_preserve_generated_targets_or_change_investor_note(self):
+  p=m.assemble(SOURCE,record(),views());body={**p,'title':'Scoped refresh','candidateProfile':m.PROFILE,'sourceHash':__import__('hashlib').sha256(SOURCE.encode()).hexdigest(),'_preservedSections':{'quick_take':'Forbidden'}}
+  with self.assertRaises(ValueError):importer.prepare('parent',SOURCE,body)
+  body['_preservedSections']={'investor_note':'Different'}
+  with self.assertRaises(ValueError):importer.prepare('parent',SOURCE,body)
