@@ -14354,24 +14354,19 @@ def llm_usage_summary():
                            WHERE attempt > 1
                              AND created_at > NOW() - INTERVAL '%s days'""" % days)
             out['retryCost'] = float((cur.fetchone() or {}).get('c') or 0)
-            # Group only metered rows in the selected window. No titles or sources.
-            cur.execute("""SELECT detail->>'experiment' AS job, max(created_at) AS last_call,
-                        count(*) AS calls, coalesce(sum(cost_usd),0) AS cost,
-                        count(*) FILTER (WHERE cost_usd IS NULL OR detail->>'outcome' IN ('unknown','pending')
-                            OR detail->>'pricingStatus'='unknown') AS unresolved,
-                        sum((detail->'usage'->>'cache_read_input_tokens')::bigint) AS reads,
-                        sum((detail->'usage'->>'cache_creation_input_tokens')::bigint) AS writes
-                    FROM llm_usage WHERE feature='summary_lab' AND nullif(detail->>'experiment','') IS NOT NULL
-                    AND created_at > NOW() - %s * INTERVAL '1 day'
-                    GROUP BY 1 ORDER BY cost DESC, last_call DESC LIMIT 25""", (days,))
-            out['labJobs'] = [dict(id=x['job'], last=x['last_call'].isoformat(), calls=x['calls'],
-                cost=float(x['cost']), unresolved=x['unresolved'], reads=int(x['reads'] or 0),
-                writes=int(x['writes'] or 0)) for x in cur.fetchall()]
             cur.execute("""SELECT coalesce(sum(cost_usd) FILTER (WHERE created_at > now()-interval '24 hours'),0) AS recent,
                         coalesce(sum(cost_usd) FILTER (WHERE created_at <= now()-interval '24 hours'),0)/7 AS daily
                     FROM llm_usage WHERE created_at > now()-interval '8 days'""")
             activity = cur.fetchone()
             out['activity'] = dict(recent=float(activity['recent']), daily=float(activity['daily']))
+        try:
+            import lab_costs
+            with get_db() as (_, cur):
+                report = lab_costs.report(cur, days)
+                out['labJobs'] = report.pop('jobs')
+                out['labIntelligence'] = report
+        except Exception:
+            out['labUnavailable'] = True
     except Exception as e:
         out['error'] = 'Usage is unavailable. Please refresh.'
     return jsonify(out)

@@ -1,3 +1,29 @@
+## 2026-12-29 — T485 Charlie 2.0 Phase 1E.1
+
+Settings → API usage shows Summary Lab cost intelligence. T484 (1771ffa) is
+the rollback point. No schema migration, scheduling, model, cap, provider,
+prompt, check, cache-policy or decision-workflow changes. Older versions ignore
+the additional JSON fields. Revert the release together if required.
+
+- Existing reservations store per-job and model scoped digests of the system,
+  marked leading evidence block with system, and full message payload. No new
+  source text is saved. These digests stay in the private ledger and follow its
+  retention. Repetition counts compare starts, including failed attempts, within
+  the selected window. Five minutes is a timing proxy and never proves a hit.
+- Settlement adds estimated input and output dollars and the price difference
+  against ordinary input at the same context size. A negative difference means
+  the cache cost more. The calculation excludes operational overhead. Historical
+  rows contribute recorded costs, not reconstructed telemetry.
+- Per-ready cost uses all recorded costs of fully instrumented section jobs begun
+  inside the window, including failed and open work, divided by completed jobs
+  with the integrity review cleared. Resolved findings are shown separately.
+  A ready result is not verified truth. Missing outcomes/prices hold this ratio
+  pending. Other workflows, unmatched jobs and partial history stay in Lab totals.
+  Unknown stage names are grouped as Other. Do not infer savings from token count.
+- Verify with disposable PostgreSQL via unittest discovery for test_cost_control.py,
+  the broader unit suite, npm run test:frontend and npm run build. Do not run
+  paid generations to populate the dashboard. Watch the first routine jobs.
+
 ## 2026-12-29 — T484 Charlie 2.0 Phase 1D.1
 
 Summary Lab section workflow only (including Working Q&A). No model, token limit,

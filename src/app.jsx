@@ -108,7 +108,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-29T484';
+        const BUILD_VERSION = '2026-12-29T485';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -31043,13 +31043,52 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                 </span>)}
                                             </div>}
                                             <p className="text-xs mb-3">Recorded cache tokens · {(usageData.cacheReads || 0).toLocaleString()} read · {(usageData.cacheWrites || 0).toLocaleString()} written</p>
-                                            {usageData.activity?.recent >= Math.max(5, 2 * usageData.activity.daily) && (
+                                            {usageData.activity?.recent >= Math.max(5, 2 * (usageData.activity?.daily || 0)) && (
                                                 <div role="status" className="mb-3 p-3 rounded-lg bg-amber-500/10 text-xs text-amber-200">
                                                     Spending alert · ${usageData.activity.recent.toFixed(2)} in the last 24 hours.
                                                     Previous 7 days averaged ${usageData.activity.daily.toFixed(2)} per day.
                                                     This notice never pauses generation.
                                                 </div>
                                             )}
+                                            {usageData.labUnavailable && <p role="status">Summary Lab analysis unavailable. Refresh to retry.</p>}
+                                            {usageData.labIntelligence && (() => {
+                                                const {total:t, cohort:c, stages, unlinked} = usageData.labIntelligence;
+                                                const usd = x => '$' + x.toFixed(3);
+                                                const num = x => x.toLocaleString();
+                                                return <section className="my-4 border-y border-white/10 py-4 text-xs space-y-3" aria-label="Summary Lab cost intelligence">
+                                                    <h4 className="text-base font-bold">Summary Lab · Cost intelligence</h4>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                        {[['Generation', t.generation], ['Checks', t.checks], ['Other stages', t.other]].map(([label,value]) =>
+                                                            <div key={label} className="p-3 rounded bg-white/5"><p>{label}</p><strong className="text-lg">{usd(value)}</strong></div>)}
+                                                    </div>
+                                                    <p>{num(t.calls)} calls · {usd(t.cost)} known · {t.unresolved} unresolved · {unlinked.calls} without job IDs ({usd(unlinked.cost)})</p>
+                                                    <div className="p-3 rounded border border-white/20 space-y-1">
+                                                        <strong className="text-sm">Cost per review-ready note · {c.perReady == null ? 'Pending' : usd(c.perReady)}</strong>
+                                                        <p>{c.ready} ready ({c.reviewed} after investor review) · {c.jobs} tracked jobs · {usd(c.cost)} known · {c.unresolved} unresolved calls</p>
+                                                        <p>{usd(c.notReadyCost)} spent on jobs still open or unsuccessful.</p>
+                                                        <p>Includes failed and unfinished work. Counts new section jobs started in this period with tracking on every recorded call. Ready means checks cleared or findings addressed. It does not certify accuracy.</p>
+                                                        {c.perReady == null && <p>Needs a ready note and resolved call costs for this group.</p>}
+                                                    </div>
+                                                    <p>Input {num(t.inputs)} · Output {num(t.outputs)} · Cache reads {num(t.reads)} · Writes {num(t.writes)} tokens</p>
+                                                    {t.split > 0 && <p>Cost split for {t.split} priced calls · Input including cache {usd(t.inputCost)} · Output {usd(t.outputCost)}</p>}
+                                                    {t.split > 0 && <p>Estimated cache effect · {usd(Math.abs(t.cacheDelta))} {t.cacheDelta < 0 ? 'extra' : 'saved'} versus ordinary input pricing for the same tokens, including write charges.</p>}
+                                                    <details><summary className="cursor-pointer text-sm">Repeated inputs · {t.measured} measured calls</summary>
+                                                        <div className="my-2 space-y-1">
+                                                            <p>{t.marked} marked evidence prefixes · {t.repeats} repeats · {t.near} repeated within five minutes</p>
+                                                            <p>{t.systems} repeated system instructions · {t.identical} repeated message payloads</p>
+                                                            <p>Compared within one job and model. Repetition does not prove a cache hit or indicate a redundant check. Counts overlap.</p>
+                                                            <p>{t.failed} rejected, failed or uncertain calls · {usd(t.failureCost)} known</p>
+                                                        </div>
+                                                    </details>
+                                                    <details><summary className="cursor-pointer text-sm">All Lab stages by model</summary>
+                                                        {stages.map((x,i) => <div className="py-2 border-b border-white/10 break-words" key={i}>
+                                                            <strong>{x.stage} · {x.model || 'Unknown model'} · {usd(x.cost)}</strong>
+                                                            <p>{x.calls} calls · {x.unresolved} unresolved · {num(x.inputs)} in · {num(x.outputs)} out</p>
+                                                            <p>Cache tokens · {num(x.reads)} read · {num(x.writes)} written · {x.near} recent prefix repeats</p>
+                                                        </div>)}
+                                                    </details>
+                                                </section>;
+                                            })()}
                                             {!!usageData.labJobs?.length && (
                                                 <details className="mb-4">
                                                     <summary className="cursor-pointer text-sm">Summary Lab · cost by job</summary>
@@ -31060,6 +31099,8 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                                 <strong>Job {job.id.slice(0,8)} · {new Date(job.last).toLocaleString()}</strong>
                                                                 <span>${job.cost.toFixed(3)} · {job.calls} calls</span>
                                                             </div>
+                                                            {job.status && <><p>{job.status} · Generation ${job.generation?.toFixed(3)} · Checks ${job.checks?.toFixed(3)} · Other ${job.other?.toFixed(3)}</p>
+                                                            <p>{job.inputs?.toLocaleString()} in · {job.outputs?.toLocaleString()} out · {job.near} recent prefix repeats</p></>}
                                                             <p>Cache tokens · {job.reads.toLocaleString()} read · {job.writes.toLocaleString()} written</p>
                                                             {job.unresolved > 0 && <p className="text-amber-300">{job.unresolved} calls awaiting cost confirmation</p>}
                                                         </div>

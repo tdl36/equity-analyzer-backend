@@ -78,9 +78,16 @@ def estimate(model, payload, tokens):
     return Decimal(str(cost)).quantize(Decimal('.0001'), rounding=ROUND_CEILING)
 
 
-def reserve(feature, provider, model, payload, tokens, step, attempt, experiment=None):
+def reserve(feature, provider, model, payload, tokens, step, attempt, experiment=None, lab_section=False):
     try:
         bound = estimate(model, payload, tokens)
+        trace = None
+        if feature == 'summary_lab' and experiment is not None:
+            try:
+                import lab_costs
+                trace = lab_costs.trace(experiment, model, payload, lab_section)
+            except Exception:
+                trace = {'version': 0}
         with _db(commit=True) as (_, cur):
             lock(cur)
             cap, spent, held, _ = snapshot(cur)
@@ -90,6 +97,8 @@ def reserve(feature, provider, model, payload, tokens, step, attempt, experiment
                         holdUsd=float(bound) if bound is not None else float(cap))
             if experiment is not None:
                 meta['experiment'] = str(experiment)
+                if trace is not None:
+                    meta["labTrace"] = trace
             cur.execute("""INSERT INTO llm_usage
                 (feature,provider,model,cost_usd,attempt,detail)
                 VALUES (%s,%s,%s,NULL,%s,%s) RETURNING id""",
@@ -101,7 +110,7 @@ def reserve(feature, provider, model, payload, tokens, step, attempt, experiment
         raise Blocked('Cost tracking unavailable. No request sent.') from exc
 
 
-def settle(rid, result):
+def settle(rid, result, feature=None):
     usage = result.get('usage') or {}
     model = result['model']
     known = any(usage.get(k) for k in ('input_tokens','output_tokens','cache_read_input_tokens','cache_creation_input_tokens'))
@@ -113,6 +122,18 @@ def settle(rid, result):
                 usage['output_tokens']*rates['output'])/1e6
     meta = dict(llm_call_safety.metadata(result), usage=usage, modelRegistry=model_registry.REVISION,
                 pricingStatus='estimated' if cost is not None else 'unknown')
+    if feature == 'summary_lab' and cost is not None:
+        # Compare identical context size at the same pricing tier. A write
+        # premium can make this negative. Never change the actual receipt.
+        try:
+            base = model_registry.estimate(model, dict(usage, output_tokens=0))
+            plain = sum(usage.get(k) or 0 for k in (
+                'input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'))
+            uncached = model_registry.estimate(model, dict(input_tokens=plain))
+            meta.update(labInputUsd=base, labOutputUsd=round(cost-base, 6),
+                        labCacheDelta=round(uncached-base, 6))
+        except Exception:
+            logging.warning('Optional Lab cost breakdown unavailable')
     if not known and not rejected and result.get('outcome')!='unpriced':
         meta['outcome'] = 'unknown'
     with _db(commit=True) as (_, cur):
@@ -129,13 +150,13 @@ class Receipt(dict):
 
 
 @contextmanager
-def charge(feature, provider, model, payload, tokens, step='generate', attempt=1, experiment=None):
+def charge(feature, provider, model, payload, tokens, step='generate', attempt=1, experiment=None, lab_section=False):
     # Standalone offline tools do not load the Flask database binding.
     if _db is None:
         yield lambda result: result
         return
     try:
-        rid = reserve(feature, provider, model, payload, tokens, step, attempt, experiment)
+        rid = reserve(feature, provider, model, payload, tokens, step, attempt, experiment, lab_section)
     except Blocked as exc:
         exc.metered = True
         raise
@@ -145,7 +166,7 @@ def charge(feature, provider, model, payload, tokens, step='generate', attempt=1
         nonlocal finished
         finished = True
         try:
-            settle(rid, result)
+            settle(rid, result, feature)
         except Exception:
             # The durable hold remains. Never repeat an ambiguous submission.
             logging.error('Pending provider receipt %s needs reconciliation', rid)
@@ -187,9 +208,9 @@ def create(feature, client, **kw):
 
 
 @contextmanager
-def stream(feature, client, *, step='generate', attempt=1, experiment=None, **kw):
+def stream(feature, client, *, step='generate', attempt=1, experiment=None, lab_section=False, **kw):
     with charge(feature,'anthropic',kw['model'],[kw.get('system'),kw['messages']],
-                kw['max_tokens'],step,attempt,experiment) as finish:
+                kw['max_tokens'],step,attempt,experiment,lab_section) as finish:
         with client.messages.stream(**kw) as raw:
             class Stream:
                 def __getattr__(self,name):

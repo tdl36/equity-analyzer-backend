@@ -178,6 +178,7 @@ def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_fa
             with client_factory(api_key=key, timeout=300, max_retries=0) as client:
                 with cost_control.stream('summary_lab', client, step=getattr(on_usage,'stage',progress),
                         experiment=getattr(on_usage,'experiment',None),
+                        lab_section=getattr(on_usage,'section',False),
                         attempt=2 if isinstance(prompt,RepairPrompt) else 1,
                         model=model,**model_registry.request_options(model),max_tokens=tokens,system=system,messages=[{'role':'user','content':prompt}]) as stream:
                     for event in stream:
@@ -636,6 +637,8 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                                          detail={'experiment': jid, 'step': step,
                                                  'title': row.get('title', '')[:120]})
                     record.experiment = jid
+                    record.section = row.get('output_mode') not in (
+                        document_companion.MODE, investor_meeting_note.MODE, consolidated_notes.VERSION)
                     record.stage = step
                     return record
                 def ask(system, prompt, tokens):

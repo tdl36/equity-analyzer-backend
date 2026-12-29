@@ -81,6 +81,58 @@ class Reservations(unittest.TestCase):
     def post(self, data):
         return self.client.post('/api/usage/budget',json=data,headers={'Authorization':'Bearer fixture'})
 
+    def test_intelligence_new_cohort_privacy_and_cost(self):
+        import lab_costs
+        payload = ['secret system',[{'role':'user','content':[
+            {'type':'text','text':'licensed text','cache_control':{'type':'ephemeral'}},
+            {'type':'text','text':'variable'}]}]]
+        trace = lab_costs.trace('a',MODEL,payload,True)
+        self.assertNotIn('secret',json.dumps(trace))
+        self.assertNotEqual(trace['prefix'],lab_costs.trace('b',MODEL,payload,True)['prefix'])
+        self.assertNotEqual(trace['prefix'],lab_costs.trace('a','other',payload,True)['prefix'])
+        # Temporary experiment table exists only on this disposable connection.
+        with db() as (_,cur):
+            cur.execute("""CREATE TEMP TABLE summary_lab_experiments
+                (id text,status text,state jsonb,created_at timestamp default now());
+                INSERT INTO summary_lab_experiments(id,status,state) VALUES
+                ('a','complete','{"reviewStatus":"ready_for_review","integrity":{"decisions":[]}}'),
+                ('b','failed','{}'),('c','needs_review','{}')""")
+            for job,age,cost in [('a',500,1),('a',100,2),('a',10,3),('b',0,4),('c',0,5)]:
+                meta = dict(experiment=job,labTrace=lab_costs.trace(job,MODEL,payload,True),
+                            step='check: secret',usage=dict(cache_read_input_tokens=12))
+                cur.execute("""INSERT INTO llm_usage(feature,model,cost_usd,detail,created_at)
+                    VALUES ('summary_lab',%s,%s,%s,now()-%s*interval '1 second')""",
+                    (MODEL,cost,json.dumps(meta),age))
+            r=lab_costs.report(cur,7)
+            self.assertEqual(r['cohort']['notReadyCost'],9)
+            self.assertEqual((r['cohort']['ready'],r['cohort']['perReady']),(1,15))
+            self.assertEqual((r['total']['near'],r['total']['repeats'],r['total']['reads']),(1,2,60))
+            self.assertNotIn('secret',json.dumps(r))
+            self.assertNotIn(trace['prefix'],json.dumps(r))
+            cur.execute("UPDATE llm_usage SET cost_usd=NULL WHERE cost_usd=4")
+            self.assertIsNone(lab_costs.report(cur,7)['cohort']['perReady'])
+
+    def test_lab_cache_cost_uses_write_premium(self):
+        for reads, writes, expected in [(0,1000,-.00125),(1000,0,.0045)]:
+            with meter.charge('summary_lab','anthropic',MODEL,['fixture',[]],10,
+                              experiment='job'+str(reads),lab_section=True) as finish:
+                finish(dict(model=MODEL, usage=dict(input_tokens=10,output_tokens=2,
+                    cache_read_input_tokens=reads,cache_creation_input_tokens=writes)))
+            rows = self.client.get('/api/usage').json['labJobs']
+            self.assertEqual(next(r['cacheDelta'] for r in rows if r['id']=='job'+str(reads)),expected)
+
+    def test_intelligence_reservation(self):
+        with meter.charge('summary_lab','anthropic',MODEL,['private',[]],10,
+                          experiment='sample',lab_section=True) as finish:
+            finish(dict(model=MODEL,usage=dict(input_tokens=42,output_tokens=2)))
+        result = self.client.get('/api/usage').json
+        self.assertEqual(result['labIntelligence']['total']['measured'],1)
+        self.assertEqual(result['labIntelligence']['total']['split'],1)
+        self.assertGreater(result['labIntelligence']['total']['outputCost'],0)
+        self.assertNotIn('private',json.dumps(result))
+        self.assertIsNone(result['labIntelligence']['cohort']['perReady'])
+        self.assertFalse(result['budget']['capped'])
+
     def test_job_rollup_and_read_only_activity(self):
         with db() as (_, cur):
             cur.execute("""INSERT INTO llm_usage(feature,cost_usd,detail,created_at) VALUES
