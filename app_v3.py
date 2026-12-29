@@ -1,3 +1,4 @@
+import cost_control
 import llm_call_safety
 """
 TDL Equity Analyzer - Backend API with PostgreSQL
@@ -291,7 +292,7 @@ def require_auth():
         return jsonify({'error': 'Invalid or expired session'}), 401
 
     # No auth header
-    if CHARLIE_PASSWORD:
+    if CHARLIE_PASSWORD or request.path.startswith('/api/usage'):
         return jsonify({'error': 'Authentication required'}), 401
     return None
 
@@ -2099,7 +2100,7 @@ class LLMError(Exception):
     """Raised when all LLM providers fail."""
     def __init__(self, errors):
         self.errors = errors  # list of (provider, model, exception)
-        super().__init__(llm_call_safety.UNKNOWN_OUTCOME)
+        super().__init__(str(errors[-1][2]) if errors and isinstance(errors[-1][2],cost_control.Blocked) else llm_call_safety.UNKNOWN_OUTCOME)
 
 # Model identifiers, in one place.
 #
@@ -2368,6 +2369,11 @@ def _call_openai(*, messages, system, model, max_tokens, timeout, api_key):
         "model": getattr(response, "model", None) or model, "requested_model": model,
     }
 
+_call_anthropic = cost_control.adapter('anthropic')(_call_anthropic)
+_call_anthropic_stream = cost_control.adapter('anthropic')(_call_anthropic_stream)
+_call_openai = cost_control.adapter('openai')(_call_openai)
+_call_gemini = cost_control.adapter('gemini')(_call_gemini)
+
 _LLM_ADAPTERS = {
     "anthropic": _call_anthropic,
     "gemini":    _call_gemini,
@@ -2442,7 +2448,7 @@ def call_llm_stream(*, messages, system="", tier="standard", max_tokens=16384,
                 def _consume():
                     try:
                         result_text = ""
-                        with client.messages.stream(**kwargs) as stream:
+                        with cost_control.stream(f'tier:{tier}', client, **kwargs) as stream:
                             for text in stream.text_stream:
                                 result_text += text
                                 q.put(text)
@@ -2481,7 +2487,7 @@ def call_llm_stream(*, messages, system="", tier="standard", max_tokens=16384,
                 if "error" in final_holder:
                     raise final_holder["error"]
                 print(f"[LLM Stream Fallback] Success with {provider}/{model}")
-                record_llm_usage(f'tier:{tier}', final_holder["result"])
+
                 yield final_holder["result"]
                 return
             else:
@@ -2560,6 +2566,7 @@ def get_db(commit=False):
 
 
 provider_credentials.configure(get_db)
+cost_control.configure(get_db)
 
 
 def init_db():
@@ -6538,6 +6545,8 @@ Organize into 3-6 logical sections (e.g., Business Update, Strategic Priorities,
                     system=system+shareable_notes.RULES,model=model,
                     max_tokens=16384 if provider=='gemini' else 8192,timeout=300,api_key=keys[provider])
             except Exception as exc:
+                if isinstance(exc,cost_control.Blocked):
+                    raise
                 record_llm_usage('legacy_summary',llm_call_safety.failure_receipt(provider,model,exc))
                 raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
             record_llm_usage('legacy_summary',result)
@@ -6612,6 +6621,8 @@ Use EXACTLY this HTML structure:
                     system=system+shareable_notes.RULES,model=model,
                     max_tokens=16384 if provider=='gemini' else 8192,timeout=300,api_key=keys[provider])
             except Exception as exc:
+                if isinstance(exc,cost_control.Blocked):
+                    raise
                 record_llm_usage('legacy_summary',llm_call_safety.failure_receipt(provider,model,exc))
                 raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
             record_llm_usage('legacy_summary',result)
@@ -6961,26 +6972,21 @@ CHUNK_MINUTES = 15  # Transcribe in 15-minute segments for accuracy
 OVERLAP_SECONDS = 30  # 30-second overlap between chunks to avoid missed content
 
 
-def _transcribe_audio_content(client, audio_content, job_id, label=""):
+def _transcribe_audio_content(client, audio_content, job_id, label="", size_mb=0):
     """One paid audio submission, explicit supported model and recorded receipt."""
     model = model_registry.role('audio')
     model_registry.ensure_active(model)
     import meeting_audio
     meeting_audio.guard(_transcription_jobs.get(job_id,{}),model)
     try:
-        response = client.models.generate_content(model=model,
-            contents=[audio_content, TRANSCRIPTION_PROMPT],
-            config=genai_types.GenerateContentConfig(max_output_tokens=65536,
-                thinking_config=genai_types.ThinkingConfig(thinking_level='minimal')))
+        response, receipt = cost_control.audio(client, 'transcription', audio_content, TRANSCRIPTION_PROMPT,
+            genai_types.GenerateContentConfig(max_output_tokens=65536,
+                thinking_config=genai_types.ThinkingConfig(thinking_level='minimal')), size_mb, label or 'audio')
+    except cost_control.Blocked:
+        raise
     except Exception as exc:
-        record_llm_usage('transcription', llm_call_safety.failure_receipt('gemini', model, exc),
-                         detail={'audio_input': True, 'job': job_id, 'step': label or 'audio'})
         raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
-    result = {'provider': 'gemini', 'requested_model': model,
-              'model': getattr(response, 'model_version', None) or model,
-              'usage': llm_call_safety.gemini_usage(response)}
-    record_llm_usage('transcription', result,
-                    detail={'audio_input': True, 'job': job_id, 'step': label or 'audio'})
+    record_llm_usage('transcription', receipt, detail={'audio_input': True, 'job': job_id, 'step': label or 'audio'})
     if any('MAX_TOKENS' in str(getattr(x,'finish_reason','')) for x in (getattr(response,'candidates',None) or [])):
         raise ValueError('Audio output reached the length limit. Original retained; no partial transcript accepted or automatic resubmission.')
     text = response.text or ''
@@ -7115,7 +7121,7 @@ def _run_transcription(job_id, file_content, filename, mime_type, gemini_api_key
                         del chunk_bytes
 
                     try:
-                        text = _transcribe_audio_content(client, audio_content, job_id, label=chunk_label)
+                        text = _transcribe_audio_content(client, audio_content, job_id, label=chunk_label, size_mb=chunk_size_mb)
                         all_texts.append(text)
                     finally:
                         if uploaded:
@@ -7170,7 +7176,7 @@ def _run_transcription(job_id, file_content, filename, mime_type, gemini_api_key
                 del audio_bytes
 
             try:
-                transcript_text = _transcribe_audio_content(client, audio_content, job_id)
+                transcript_text = _transcribe_audio_content(client, audio_content, job_id, size_mb=audio_size_mb)
             except Exception as e:
                 _transcription_jobs.setdefault(job_id, {}).update({'status': 'error', 'error': str(e)})
                 return
@@ -7234,7 +7240,7 @@ def _run_transcription(job_id, file_content, filename, mime_type, gemini_api_key
                 _client = _anthropic_mod.Anthropic(api_key=cleanup_key, timeout=600, max_retries=0)
                 # Stream — 64K output cap is far past Anthropic SDK's 10-minute
                 # non-streaming threshold; the SDK refuses those calls outright.
-                with _client.messages.stream(
+                with cost_control.stream('transcript_cleanup', _client,
                     model=MODEL_LONG_FORM,
                     **model_registry.request_options(MODEL_LONG_FORM),
                     max_tokens=64000,
@@ -13060,19 +13066,9 @@ JOB_COST_ESTIMATE = {
 }
 
 
-def get_monthly_budget():
-    """The cap in dollars, or 0 for uncapped."""
-    try:
-        with get_db() as (_c, cur):
-            cur.execute('SELECT value FROM app_settings WHERE key = %s', (BUDGET_KEY,))
-            row = cur.fetchone()
-        return float((row or {}).get('value') or BUDGET_DEFAULT)
-    except Exception:
-        return BUDGET_DEFAULT
-
-
 def set_monthly_budget(amount):
     with get_db(commit=True) as (_c, cur):
+        cost_control.lock(cur)
         cur.execute("""INSERT INTO app_settings (key, value, updated_at)
                        VALUES (%s, %s, CURRENT_TIMESTAMP)
                        ON CONFLICT (key) DO UPDATE
@@ -13081,27 +13077,16 @@ def set_monthly_budget(amount):
 
 
 def month_to_date_spend():
-    """Spend since the first of the calendar month, matching how billing works."""
-    try:
-        with get_db() as (_c, cur):
-            cur.execute("""SELECT COALESCE(SUM(cost_usd), 0) AS c FROM llm_usage
-                           WHERE created_at >= date_trunc('month', NOW())""")
-            return float((cur.fetchone() or {}).get('c') or 0.0)
-    except Exception:
-        return 0.0
+    """Usage since date_trunc('month', NOW()), excluding unsettled holds."""
+    return cost_control.status()['spent']
+
+
+def get_monthly_budget():
+    return cost_control.status()['cap']
 
 
 def budget_status():
-    cap = get_monthly_budget()
-    spent = month_to_date_spend()
-    return {
-        'cap': cap,
-        'spent': round(spent, 2),
-        'remaining': round(cap - spent, 2) if cap else None,
-        'capped': bool(cap),
-        'exceeded': bool(cap) and spent >= cap,
-        'pctUsed': round(spent / cap * 100, 1) if cap else None,
-    }
+    return cost_control.status()
 
 
 def budget_blocks(job_kind):
@@ -13117,7 +13102,7 @@ def budget_blocks(job_kind):
     if st['spent'] >= st['cap']:
         return (f"Monthly API budget reached: ${st['spent']:.2f} of ${st['cap']:.2f} "
                 f"spent since the 1st. Raise or clear the cap in Settings to continue.")
-    if st['spent'] + estimate > st['cap']:
+    if estimate > st['remaining']:
         return (f"This run is estimated at ${estimate:.2f} and only "
                 f"${st['remaining']:.2f} of the ${st['cap']:.2f} monthly budget is left. "
                 f"Raise the cap in Settings, or wait for the month to roll over.")
@@ -13128,6 +13113,16 @@ def record_llm_usage(feature, result, ticker='', attempt=1, detail=None):
     """Write one call to the ledger. Never raises -- billing visibility must
     not be able to fail the work it is measuring."""
     try:
+        if (result or {}).get('_already_metered'):
+            return
+        rid = getattr(result, 'ledger_id', None)
+        if rid:
+            # The adapter settled the price even if its consumer disconnected.
+            with get_db(commit=True) as (_,cur):
+                cur.execute("""UPDATE llm_usage SET feature=%s,ticker=%s,attempt=%s,
+                    detail=detail || %s::jsonb WHERE id=%s""",
+                    (feature[:60], (ticker or '')[:20], attempt, json.dumps(detail or {}), rid))
+            return
         usage = (result or {}).get('usage') or {}
         tin = int(usage.get('input_tokens') or 0)
         tout = int(usage.get('output_tokens') or 0)
@@ -13154,6 +13149,7 @@ def _call_pinned_long(*, messages, system, model_key, max_tokens, api_key,
                       tier='advanced', label='LLM call', max_attempts=1,
                       timeout=1800, base_backoff_s=2.0, on_text=None):
     """One submission on the explicitly selected model. No silent substitution."""
+    import cost_control
     spec = resolve_picker_spec(model_key)
     provider, model = spec.get('provider', 'anthropic'), spec['model']
     key = _get_api_keys(api_key).get(provider)
@@ -13164,6 +13160,8 @@ def _call_pinned_long(*, messages, system, model_key, max_tokens, api_key,
         result = adapter(messages=messages, system=system, model=model, max_tokens=max_tokens,
                          timeout=timeout, api_key=key, **extra)
     except Exception as exc:
+        if isinstance(exc,cost_control.Blocked):
+            raise
         record_llm_usage(label, llm_call_safety.failure_receipt(provider, model, exc))
         raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
     record_llm_usage(label, result, detail={'max_tokens':max_tokens})
@@ -13181,6 +13179,8 @@ def _pinned_caller(model_key, anthropic_key):
             result = _LLM_ADAPTERS[provider](messages=messages, system=system, model=spec['model'],
                     max_tokens=max_tokens, timeout=timeout, api_key=key)
         except Exception as exc:
+            if isinstance(exc,cost_control.Blocked):
+                raise
             record_llm_usage('onepager', llm_call_safety.failure_receipt(provider, spec['model'], exc))
             raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
         record_llm_usage('onepager', result)
@@ -13204,6 +13204,7 @@ ONEPAGER_IMAGE_BY_KEY = {m['key']: m for m in ONEPAGER_IMAGE_MODELS}
 
 
 def _onepager_poster_image(prompt, provider, keys):
+    import cost_control
     """Render the poster prompt to a base64 PNG. Returns (b64, error)."""
     spec = ONEPAGER_IMAGE_BY_KEY.get(provider)
     if not spec:
@@ -13215,7 +13216,7 @@ def _onepager_poster_image(prompt, provider, keys):
         try:
             client = openai.OpenAI(api_key=keys['openai'], timeout=300, max_retries=0)
             # Portrait: a one-pager is a page, not a slide.
-            res = client.images.generate(
+            res = cost_control.image(client.images.generate,
                 model=model_registry.ensure_active(spec['model']), prompt=prompt,
                 size='1024x1536', quality='high', n=1,
             )
@@ -13234,7 +13235,7 @@ def _onepager_poster_image(prompt, provider, keys):
     for aspect in ("3:4",):
         try:
             client = genai.Client(api_key=keys['gemini'], http_options=genai_types.HttpOptions(retry_options=genai_types.HttpRetryOptions(attempts=1)))
-            res = client.models.generate_content(
+            res = cost_control.image(client.models.generate_content,
                 model=spec['model'],
                 contents=prompt,
                 config=genai_types.GenerateContentConfig(
@@ -14257,11 +14258,13 @@ def _run_investment_review(job_id, ticker, api_key, mode='review', model_key=Non
 def llm_budget():
     """Read or set the monthly API ceiling. 0 clears it."""
     if request.method == 'POST':
+        if CHARLIE_PASSWORD and not request.headers.get('Authorization','').startswith('Bearer '):
+            return jsonify(error='Use the signed-in settings page to change the cap.'), 403
         data = request.get_json() or {}
         try:
-            amount = max(0.0, float(data.get('cap') or 0))
+            amount = cost_control.parse_cap(data.get('cap') if isinstance(data, dict) else None)
         except (TypeError, ValueError):
-            return jsonify({'error': 'cap must be a number'}), 400
+            return jsonify({'error': 'Use 0 to remove or enter a positive dollar amount with up to two decimals.'}), 400
         set_monthly_budget(amount)
     return jsonify(budget_status())
 
@@ -14273,7 +14276,7 @@ def llm_usage_summary():
     The bill arrives monthly with no breakdown; this is the same numbers split
     the way the spending actually happened.
     """
-    days = max(1, min(90, int(request.args.get('days', 30) or 30)))
+    days = max(1, min(90, request.args.get('days', 30, type=int)))
     out = {'days': days, 'budget': budget_status()}
     try:
         with get_db() as (_c, cur):
@@ -14315,7 +14318,7 @@ def llm_usage_summary():
                                   COALESCE(SUM(cost_usd),0) AS cost
                            FROM llm_usage
                            WHERE created_at > NOW() - INTERVAL '%s days'
-                           GROUP BY d ORDER BY d DESC LIMIT 60""" % days)
+                           GROUP BY d ORDER BY d DESC""" % days)
             out['byDay'] = [{'date': str(x['d']), 'cost': float(x['cost'])}
                             for x in (cur.fetchall() or [])]
 
@@ -14332,14 +14335,27 @@ def llm_usage_summary():
                            AND detail->>'outcome' = 'unknown'""" % days)
             out['unknownOutcomes'] = int((cur.fetchone() or {}).get('n') or 0)
 
-            # Retries are paid for in full. Worth seeing separately.
+            cur.execute("""SELECT COALESCE(NULLIF(provider,''),'unassigned') AS vendor,
+                                  COUNT(*) AS calls, SUM(COALESCE(cost_usd,0)) AS cost
+                           FROM llm_usage WHERE created_at > NOW() - %s * INTERVAL '1 day'
+                           GROUP BY 1 ORDER BY cost DESC""", (days,))
+            out['byProvider'] = [dict(provider=r['vendor'],calls=r['calls'],cost=float(r['cost'])) for r in cur.fetchall()]
+            cur.execute("""SELECT COUNT(*) FILTER (WHERE attempt>1) AS repeats,
+                    COUNT(*) FILTER (WHERE detail->>'outcome'='pending') AS pending,
+                    SUM(COALESCE((detail->'usage'->>'cache_read_input_tokens')::bigint,0)) AS reads,
+                    SUM(COALESCE((detail->'usage'->>'cache_creation_input_tokens')::bigint,0)) AS writes
+                FROM llm_usage WHERE created_at > NOW() - %s * INTERVAL '1 day'""", (days,))
+            counters = cur.fetchone()
+            out.update(repeats=counters['repeats'], pending=counters['pending'],
+                       cacheReads=int(counters['reads'] or 0),cacheWrites=int(counters['writes'] or 0))
+            # Identified repeat attempts are a subset of the total.
             cur.execute("""SELECT COALESCE(SUM(cost_usd),0) AS c
                            FROM llm_usage
                            WHERE attempt > 1
                              AND created_at > NOW() - INTERVAL '%s days'""" % days)
             out['retryCost'] = float((cur.fetchone() or {}).get('c') or 0)
     except Exception as e:
-        out['error'] = str(e)
+        out['error'] = 'Usage is unavailable. Please refresh.'
     return jsonify(out)
 
 
@@ -15990,7 +16006,7 @@ Return ONLY valid JSON, no markdown, no explanation."""
                 }
                 kwargs.update(model_registry.request_options(MODEL_WORKHORSE))
                 usage_data = {}
-                with client.messages.stream(**kwargs) as stream:
+                with cost_control.stream('multi_analysis', client, **kwargs) as stream:
                     for text in stream.text_stream:
                         result_text += text
                         yield b' '
@@ -22460,6 +22476,7 @@ def validate_content():
                 timeout=120,
                 api_key=api_key,
             )
+            record_llm_usage('quality_review', result)
             parsed = _extract_json_robust(result['text'])
             parsed['provider'] = provider_key
             parsed['model'] = config['model']
@@ -25655,7 +25672,7 @@ def _generate_slide_image(prompt, api_key=None, reference_image=None):
         contents = prompt
     for attempt in range(1):
         try:
-            response = client.models.generate_content(
+            response = cost_control.image(client.models.generate_content,
                 model=model,
                 contents=contents,
                 config=genai_types.GenerateContentConfig(
@@ -26249,7 +26266,7 @@ Return ONLY valid JSON array, no markdown fencing."""
             return jsonify({'error': 'Anthropic API key not configured. Add it in Settings.'}), 500
         import httpx as _httpx
         client_ai = anthropic.Anthropic(api_key=api_key, timeout=_httpx.Timeout(120.0, connect=15.0), max_retries=0)
-        response = client_ai.messages.create(
+        response = cost_control.create('slide_outline', client_ai,
             model=MODEL_WORKHORSE,
             **model_registry.request_options(MODEL_WORKHORSE),
             max_tokens=8192,
@@ -27106,7 +27123,7 @@ IMPORTANT: Ensure all text is spelled correctly. Do not add backslashes, special
         image_data = None
         for attempt in range(1):
             try:
-                response = client.models.generate_content(
+                response = cost_control.image(client.models.generate_content,
                     model=model_registry.role('image_gemini'),
                     contents=prompt,
                     config=genai_types.GenerateContentConfig(

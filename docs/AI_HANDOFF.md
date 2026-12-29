@@ -1,3 +1,15 @@
+## 2026-12-29 — T482 Charlie 2.0 Phase 1A release candidate
+
+See docs/cost-control-1a.md for coverage, settlement and rollback. Server reservations use
+the existing usage table and cap setting. No schema migration, cap change, new schedule,
+subscription fallback, or automatic retry. Confirm the live revision and Worker marker before
+calling this deployed. The Cloudflare CLI had no authenticated account at staging.
+Do not treat the dashboard as an invoice or a strict account-wide ceiling.
+
+Offline checks included single-admission contention against a disposable PostgreSQL 16 cluster,
+interrupted streams and split events, budget rejection and clearing, the production frontend build,
+a Wrangler dry run, and an isolated phone/desktop panel fixture. No paid validation.
+
 ## 2026-12-10 — T481 SUMMARIES Telegram lifecycle restored
 
 The automatic subscription intake previously created Charlie alerts only; /api/alerts does not send Telegram. New local_summary_notifications connects start, ready-with-review-link and attention events to the existing acknowledged SQLite notification outbox, isolated at private charlie-folder-intake/telegram.sqlite3. Plain text safely handles filename punctuation. Confirmed sends deduplicate across polling/restarts; failed delivery retries without generation retry. Telegram transport can still duplicate if a successful send loses its acknowledgement. Historical completed/failed rows are not backfilled. Notification failures never block processing; cloud alert failure does not suppress the Telegram start event. Existing Mac-agent children load this code without restart.

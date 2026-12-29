@@ -102,15 +102,11 @@ def _gemini_transcribe_audio(audio_bytes: bytes, mime_type: str, with_cost=False
         else:
             audio_content = genai_types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)
 
-        response = client.models.generate_content(
-            model=model_registry.role('audio'),
-            contents=[audio_content, TRANSCRIBE_PROMPT],
-            config=genai_types.GenerateContentConfig(max_output_tokens=65536, thinking_config=genai_types.ThinkingConfig(thinking_level='minimal')),
-        )
-        app_v3.record_llm_usage('media_transcription', {
-            'provider':'gemini', 'requested_model':model_registry.role('audio'),
-            'model':getattr(response,'model_version',None) or model_registry.role('audio'),
-            'usage':llm_call_safety.gemini_usage(response)}, detail={'audio_input':True, 'step':'transcription'})
+        import cost_control
+        response, receipt = cost_control.audio(client,'media_transcription',audio_content,TRANSCRIBE_PROMPT,
+            genai_types.GenerateContentConfig(max_output_tokens=65536,
+                thinking_config=genai_types.ThinkingConfig(thinking_level='minimal')),size_mb,'transcription')
+        app_v3.record_llm_usage('media_transcription', receipt, detail={'audio_input':True,'step':'transcription'})
         try:
             text = response.text
         except Exception:

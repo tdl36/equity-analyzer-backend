@@ -28,6 +28,7 @@ before anything reaches a renderer.
 """
 
 from __future__ import annotations   # the local agent still runs Python 3.9
+import cost_control
 import model_registry
 
 import json
@@ -1221,7 +1222,7 @@ def research_with_web_search(ticker, company, market, api_key, extract_json,
     step = on_step or (lambda _m: None)
     step(f"Researching {ticker} with live web search...")
 
-    client = anthropic.Anthropic(api_key=api_key)
+    client = anthropic.Anthropic(api_key=api_key, max_retries=0)
     parts = [f"Company to research: {company or ticker} (ticker {ticker})."]
     if market and market.get("ok"):
         parts.append(
@@ -1236,7 +1237,7 @@ def research_with_web_search(ticker, company, market, api_key, extract_json,
         "final message.\n\n" + master_length_contract())
 
     model = model or model_registry.role('web_research')
-    resp = client.messages.create(
+    resp = cost_control.create('deepdive',client,
         model=model,
         **model_registry.request_options(model),
         max_tokens=16000,

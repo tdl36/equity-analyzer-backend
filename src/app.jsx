@@ -108,7 +108,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-10T481';
+        const BUILD_VERSION = '2026-12-29T482';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -2442,6 +2442,9 @@ Regulatory, execution, or macro risks that could derail the thesis:
             // separately on the subscription and are not visible here.
             const [usageData, setUsageData] = useState(null);
             const [usageDays, setUsageDays] = useState(30);
+            const usageSeq = useRef(0);
+            const [savingCap, setSavingCap] = useState(false);
+            const [capMessage, setCapMessage] = useState('');
             const [budgetInput, setBudgetInput] = useState('');
             const [usageLoading, setUsageLoading] = useState(false);
             const [noteStances, setNoteStances] = useState([]);
@@ -8043,28 +8046,40 @@ Regulatory, execution, or macro risks that could derail the thesis:
                 return () => clearTimeout(t);
             }, [pipelineDocModalTicker, pipelineDocModalDocs, fetchRunPlan]);
 
-            const loadUsage = async (days) => {
-                const d = days || usageDays;
+            const loadUsage = async (days = usageDays) => {
+                const seq = ++usageSeq.current;
                 setUsageLoading(true);
                 try {
-                    const r = await fetch(`${API_URL}/api/usage?days=${d}`);
-                    if (r.ok) setUsageData(await r.json());
-                } catch (e) { console.warn('usage load failed', e); }
-                finally { setUsageLoading(false); }
+                    const r = await fetch(`${API_URL}/api/usage?days=${days}`, {cache:'no-store'});
+                    if (!r.ok) throw Error();
+                    const data = await r.json();
+                    if (seq === usageSeq.current) setUsageData(data);
+                } catch {
+                    if (seq === usageSeq.current) setUsageData({error:'Usage unavailable. Refresh before making budget decisions.'});
+                } finally { if (seq === usageSeq.current) setUsageLoading(false); }
             };
 
-            const saveBudget = async () => {
-                const cap = parseFloat(budgetInput);
-                if (isNaN(cap) || cap < 0) return;
+            const saveBudget = async (remove = false) => {
+                if (savingCap) return;
+                const cap = remove ? 0 : Number(budgetInput);
+                if (!remove && (!/^\d+(\.\d{1,2})?$/.test(budgetInput) || cap <= 0 || cap > 999999)) {
+                    setCapMessage('Enter a positive amount up to $999,999 with up to two decimals.');
+                    return;
+                }
+                if (remove && !window.confirm('Remove the monthly API cap? Covered requests will no longer pause for this limit.')) return;
+                setSavingCap(true);
+                setCapMessage('');
                 try {
-                    await fetch(`${API_URL}/api/usage/budget`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                    const r = await fetch(`${API_URL}/api/usage/budget`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ cap }),
                     });
+                    if (!r.ok || (await r.json()).cap !== cap) throw Error();
                     setBudgetInput('');
-                    loadUsage();
-                } catch (e) { console.warn('budget save failed', e); }
+                    setCapMessage(remove ? 'Monthly cap removed.' : 'Monthly cap saved.');
+                    await loadUsage();
+                } catch { setCapMessage('Change unconfirmed. Refresh to check your cap before trying again.'); }
+                finally { setSavingCap(false); }
             };
 
             const loadReviewList = async () => {
@@ -30990,7 +31005,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                             <div className="flex gap-1">
                                                 {[7, 30, 90].map(d => (
                                                     <button key={d}
-                                                        onClick={() => { setUsageDays(d); loadUsage(d); }}
+                                                        disabled={savingCap} onClick={() => { setUsageDays(d); loadUsage(d); }}
                                                         className={`px-2 py-0.5 text-[10px] rounded transition-colors ${
                                                             usageDays === d ? 'bg-emerald-600 text-white'
                                                                             : 'bg-white/10 text-slate-400 hover:text-white'}`}>
@@ -31000,21 +31015,12 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                             </div>
                                         </div>
                                         <p className="text-[10px] text-slate-500 mb-3">
-                                            Charlie's own API usage. Claude Code sessions bill separately
-                                            against the subscription and do not appear here.
+                                            Estimated API costs across providers. Subscriptions, taxes and prepaid credit purchases are separate.
                                         </p>
-
-                                        {usageLoading && !usageData ? (
-                                            <p className="text-xs text-slate-500">Loading…</p>
-                                        ) : !usageData ? (
-                                            <p className="text-xs text-slate-500">No data yet.</p>
-                                        ) : usageData.error ? (
-                                            <p className="text-xs text-red-400">{usageData.error}</p>
-                                        ) : usageData.calls === 0 ? (
-                                            <p className="text-xs text-slate-500">
-                                                Nothing recorded yet. Tracking started when this was deployed —
-                                                earlier spend cannot be reconstructed.
-                                            </p>
+                                        {usageLoading ? (
+                                            <p role="status">Loading usage…</p>
+                                        ) : !usageData || usageData.error ? (
+                                            <p role="alert">{usageData?.error || 'Usage unavailable.'}</p>
                                         ) : (<>
                                             <div className="flex items-baseline gap-3 mb-3">
                                                 <span className="text-2xl font-mono font-bold text-emerald-400">
@@ -31027,12 +31033,22 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                 </span>
                                             </div>
 
+                                            {usageData.total > 0 && usageData.byFeature?.length > 0 && (
+                                                <p className="text-sm mb-3">Largest recorded cost · <strong>{usageData.byFeature[0].feature}</strong> · {Math.round(100*usageData.byFeature[0].cost/usageData.total)}% of spend</p>
+                                            )}
+                                            {usageData.calls === 0 && <p>No calls recorded for this period.</p>}
+                                            {!!usageData.byProvider?.length && <div className="flex flex-wrap gap-2 mb-4">
+                                                {usageData.byProvider.map(p => <span key={p.provider} className="text-xs bg-white/10 rounded-lg px-3 py-2">
+                                                    {p.provider} · ${p.cost.toFixed(2)} · {p.calls.toLocaleString()} calls
+                                                </span>)}
+                                            </div>}
+                                            <p className="text-xs mb-3">Recorded cache tokens · {(usageData.cacheReads || 0).toLocaleString()} read · {(usageData.cacheWrites || 0).toLocaleString()} written</p>
                                             {usageData.budget && (
                                                 <div className="mb-3 pb-3 border-b border-white/10">
                                                     {usageData.budget.capped ? (<>
                                                         <div className="flex items-center justify-between text-[11px] mb-1">
                                                             <span className="text-slate-400">
-                                                                Monthly cap ${usageData.budget.cap.toFixed(0)}
+                                                                Monthly cap ${usageData.budget.cap.toFixed(2)} · {usageData.budget.pctUsed}% committed
                                                             </span>
                                                             <span className={usageData.budget.pctUsed >= 100 ? 'text-red-400'
                                                                 : usageData.budget.pctUsed >= 80 ? 'text-amber-400' : 'text-slate-400'}>
@@ -31050,27 +31066,26 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                         </div>
                                                         {usageData.budget.exceeded && (
                                                             <p className="text-[10px] text-red-400 mt-1.5">
-                                                                New notes and reviews are paused until the cap is raised
-                                                                or the month rolls over. Nothing runs on a cheaper model instead.
+                                                                No budget left for new covered requests. Review unresolved holds before increasing the limit.
                                                             </p>
                                                         )}
                                                     </>) : (
-                                                        <p className="text-[11px] text-slate-500">No monthly cap set.</p>
+                                                        <p className="text-[11px] text-slate-500">No cap set · ${usageData.budget.spent.toFixed(2)} this month.</p>
                                                     )}
                                                     <div className="flex items-center gap-2 mt-2">
-                                                        <input type="number" min="0" step="10"
-                                                            value={budgetInput}
+                                                        <input aria-label="Monthly API cap in USD" type="number" min="0.01" step="0.01"
+                                                            disabled={savingCap} value={budgetInput}
                                                             onChange={e => setBudgetInput(e.target.value)}
                                                             onKeyDown={e => { if (e.key === 'Enter') saveBudget(); }}
                                                             placeholder={usageData.budget.capped
                                                                 ? String(usageData.budget.cap) : 'e.g. 100'}
                                                             className="w-24 px-2 py-1 bg-white/10 border border-white/15 rounded text-xs focus:outline-none focus:border-emerald-500" />
-                                                        <button onClick={saveBudget}
+                                                        <button disabled={savingCap} onClick={() => saveBudget()}
                                                             className="px-2 py-1 bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] rounded transition-colors">
                                                             Set cap
                                                         </button>
                                                         {usageData.budget.capped && (
-                                                            <button onClick={() => { setBudgetInput('0'); setTimeout(saveBudget, 0); }}
+                                                            <button disabled={savingCap} onClick={() => saveBudget(true)}
                                                                 className="text-[10px] text-slate-500 hover:text-slate-300">
                                                                 remove
                                                             </button>
@@ -31079,16 +31094,22 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                 </div>
                                             )}
 
+                                            <div className="text-xs leading-relaxed mb-4 text-slate-300">
+                                                <p role="status">{capMessage}</p>
+                                                {usageData.budget?.pctUsed >= 80 && <p className="text-amber-300">Budget alert · {usageData.budget.pctUsed}% used or reserved this month.</p>}
+                                                {!!usageData.budget?.holds && <p role="alert" className="text-amber-300">${usageData.budget.held.toFixed(4)} reserved for {usageData.budget.holds} pending or unresolved calls this month. Check provider records before resubmitting.</p>}
+                                                <p>Calendar month · Covered server requests pause when their estimate exceeds available funds. Unpriced image generation pauses while capped. External tools and local Mac calls can bill separately. Provider charges can differ.</p>
+                                            </div>
                                             {usageData.retryCost > 0.005 && (
                                                 <div className="mb-3 px-2 py-1.5 rounded bg-amber-950/40 border border-amber-800/40">
                                                     <span className="text-[11px] text-amber-300">
-                                                        ${usageData.retryCost.toFixed(2)} of that was retried calls
-                                                        — paid for in full.
+                                                        ${usageData.retryCost.toFixed(2)} in recorded repeat attempts, included above.
                                                     </span>
                                                 </div>
                                             )}
 
-                                            {!!usageData.unpricedCalls && <p role="alert" className="text-sm mb-3">{usageData.unpricedCalls} calls have unknown prices and are excluded from the total.</p>}
+                                            {!!usageData.pending && <p role="alert">{usageData.pending} pending receipts in this period. Check for unfinished or interrupted jobs.</p>}
+                                            {!!usageData.unpricedCalls && <p role="alert" className="text-sm mb-3">{usageData.unpricedCalls} calls have incomplete cost information. Totals may understate the bill.</p>}
                                             {usageData.byDay && usageData.byDay.length > 1 && (() => {
                                                 const days = [...usageData.byDay].reverse();
                                                 const peak = Math.max(...days.map(d => d.cost), 0.01);
@@ -31108,8 +31129,8 @@ Regulatory, execution, or macro risks that could derail the thesis:
 
                                             {usageData.byFeature && usageData.byFeature.length > 0 && (
                                                 <div className="mb-3">
-                                                    <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-1">Where it went</div>
-                                                    {usageData.byFeature.slice(0, 8).map(f => (
+                                                    <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-1">Where it went · top 25</div>
+                                                    {usageData.byFeature.map(f => (
                                                         <div key={f.feature} className="flex items-center justify-between text-xs py-0.5">
                                                             <span className="text-slate-300 truncate flex-1 mr-2">{f.feature}</span>
                                                             <span className="text-slate-500 text-[10px] mr-2">{f.calls}</span>
@@ -31120,11 +31141,11 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                             )}
 
                                             {!!usageData.unknownOutcomes && <p role="alert" className="text-sm mb-3">{usageData.unknownOutcomes} requests ended without confirmed usage. Their charges may be missing from this total; no automatic retries were made.</p>}
-                                            {!!usageData.byStage?.length && <details className="mb-3"><summary className="cursor-pointer text-sm">Cost by processing stage</summary><div className="overflow-x-auto"><table className="w-full text-xs text-left"><thead><tr><th>Stage</th><th>Model</th><th>Calls</th><th>Known cost</th></tr></thead><tbody>{usageData.byStage.map((x,i)=><tr key={i}><td className="py-2 pr-3">{x.feature} · {x.step}</td><td className="pr-3">{x.model}</td><td>{x.calls}</td><td>${x.cost.toFixed(3)}{x.unpriced>0&&` + ${x.unpriced} unpriced`}</td></tr>)}</tbody></table></div></details>}
+                                            {!!usageData.byStage?.length && <details className="mb-3"><summary className="cursor-pointer text-sm">Cost by processing stage · top 60</summary><div className="overflow-x-auto"><table className="w-full text-xs text-left"><thead><tr><th>Stage</th><th>Model</th><th>Calls</th><th>Known cost</th></tr></thead><tbody>{usageData.byStage.map((x,i)=><tr key={i}><td className="py-2 pr-3">{x.feature} · {x.step}</td><td className="pr-3">{x.model}</td><td>{x.calls}</td><td>${x.cost.toFixed(3)}{x.unpriced>0&&` + ${x.unpriced} unpriced`}</td></tr>)}</tbody></table></div></details>}
                                             {usageData.byModel && usageData.byModel.length > 0 && (
                                                 <div>
-                                                    <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-1">By model</div>
-                                                    {usageData.byModel.slice(0, 6).map(m => (
+                                                    <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-1">By model · top 15</div>
+                                                    {usageData.byModel.map(m => (
                                                         <div key={m.model} className="flex items-center justify-between text-xs py-0.5">
                                                             <span className={`truncate flex-1 mr-2 ${
                                                                 m.model.includes('opus') ? 'text-amber-300' : 'text-slate-300'}`}>
@@ -31135,7 +31156,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                         </div>
                                                     ))}
                                                     <p className="text-[10px] text-slate-600 mt-2">
-                                                        Opus costs roughly 5x Sonnet for the same work.
+                                                        Costs depend on the model, token mix and cache usage. Stage costs overlap these totals.
                                                     </p>
                                                 </div>
                                             )}

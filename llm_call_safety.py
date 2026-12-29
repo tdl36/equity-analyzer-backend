@@ -11,7 +11,7 @@ def failure_receipt(provider, model, error):
     status = getattr(error, 'status_code', None) or getattr(error, 'code', None)
     # A rejection can be recorded without pretending an interrupted request was free.
     rejected = status in (400, 401, 403, 404, 422, 429)
-    return {'provider': provider, 'model': model, 'requested_model': model,
+    return {'_already_metered': getattr(error,'metered',False), 'provider': provider, 'model': model, 'requested_model': model,
             'usage': {}, 'usage_unknown': True,
             'outcome': 'rejected' if rejected else 'unknown',
             'error_type': type(error).__name__, 'http_status': status if isinstance(status,int) else None}

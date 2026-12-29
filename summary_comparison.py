@@ -1,4 +1,5 @@
 """Automatic, checkpointed full-transcript alternative notes. Never updates meeting_summaries."""
+import cost_control
 import provider_credentials
 import shareable_notes
 import model_registry
@@ -399,7 +400,7 @@ def create_blueprint(get_db):
                     import anthropic
                     last = [0]
                     with anthropic.Anthropic(api_key=api_key, timeout=300, max_retries=0) as client:
-                        with client.messages.stream(model=MODEL, max_tokens=tokens,
+                        with cost_control.stream('summary_comparison',client, model=MODEL, max_tokens=tokens,
                                 thinking={'type':'adaptive'}, output_config={'effort':'low'},
                                 system=system, messages=[{'role':'user','content':message}]) as stream:
                             for event in stream:

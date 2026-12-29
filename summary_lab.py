@@ -1,3 +1,4 @@
+import cost_control
 import llm_call_safety
 import lab_documents
 """Opt-in Summary Lab. Independent experiments; never writes legacy Summary tables."""
@@ -159,6 +160,10 @@ def provider_failure(exc):
     return transient, reason, {'type': safe_kind, 'httpStatus': status if isinstance(status, int) else None}
 
 
+class RepairPrompt(str):
+    """Mark validation repairs without inferring intent from source text."""
+
+
 def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_factory=None, sleep=None, on_usage=None, preserve_response=False):
     import anthropic
     import time
@@ -170,7 +175,10 @@ def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_fa
             last = time.monotonic()
             # One submission only; interruptions may already have incurred charges.
             with client_factory(api_key=key, timeout=300, max_retries=0) as client:
-                with client.messages.stream(model=model,**model_registry.request_options(model),max_tokens=tokens,system=system,messages=[{'role':'user','content':prompt}]) as stream:
+                with cost_control.stream('summary_lab', client, step=getattr(on_usage,'stage',progress),
+                        experiment=getattr(on_usage,'experiment',None),
+                        attempt=2 if isinstance(prompt,RepairPrompt) else 1,
+                        model=model,**model_registry.request_options(model),max_tokens=tokens,system=system,messages=[{'role':'user','content':prompt}]) as stream:
                     for event in stream:
                         if time.monotonic()-last > 15:
                             try:
@@ -191,7 +199,7 @@ def ask_with_recovery(key, model, system, prompt, tokens, state, save, client_fa
                 usage_record = {'provider': 'anthropic', 'model': getattr(result, 'model', model),
                                 'usage': model_registry.usage_dict(usage), 'requested_model': model}
                 try:
-                    on_usage(usage_record, attempt + 1)
+                    on_usage(usage_record, 2 if isinstance(prompt,RepairPrompt) else attempt + 1)
                 except (consolidated_notes.OperationalError, consolidated_notes.InterfaceError):
                     if not preserve_response: raise
                     # An ambiguous ledger write is not retried. Preserve the receipt
@@ -311,7 +319,7 @@ SOURCE PART P{i+1}:\n{body}'''
                 save(state)
                 if attempt:
                     raise ValueError('Source review could not be validated. Saved parts retained for retry.')
-                prompt += '\nRepair your response: valid JSON, complete record, and only exact source passages.'
+                prompt = RepairPrompt(prompt + '\nRepair your response: valid JSON, complete record, and only exact source passages.')
         state['parts'][key] = dict(reviewed, start=start, end=end, id=f'P{i+1}')
         checkpoint(f'Source part {i+1} saved')
     records = '\n\n'.join(f"[{p['id']}] {p['record']}\nExact supporting passages: {json.dumps(p['passages'])}\nUnresolved source issues: {json.dumps(p.get('issues', []))}" for p in state['parts'].values())
@@ -587,10 +595,12 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                                    'usage': result.get('usage', {}), 'modelRegistry': model_registry.REVISION,
                                    'costUsd': None if result.get('usage_unknown') else model_registry.estimate(result.get('model',''), result.get('usage',{}))}
                         state.setdefault('callUsage', []).append(receipt)
-                        if record_usage:
+                        if record_usage and not cost_control.configured():
                             record_usage('summary_lab', result, attempt=attempt,
                                          detail={'experiment': jid, 'step': step,
                                                  'title': row.get('title', '')[:120]})
+                    record.experiment = jid
+                    record.stage = step
                     return record
                 def ask(system, prompt, tokens):
                     try:meeting_api.reserve(state,row['model'],system,prompt,tokens)
@@ -605,10 +615,21 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                         state['progress'] = 'Provider interruption: stopped without resubmitting'
                         save(state)
                         raise ProviderFailure('Provider response interrupted. Saved intent prevents automatic resubmission; inspect this run before any further spending.')
-                    return ask_with_recovery(key, row['model'], system, prompt, tokens, state, save,
-                                             sleep=no_retry if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE) else None,
-                                             preserve_response=row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE),
-                                             on_usage=usage_for(state.get('progress') or 'generate'))
+                    try:
+                        return ask_with_recovery(key, row['model'], system, prompt, tokens, state, save,
+                                                 sleep=no_retry if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE) else None,
+                                                 preserve_response=row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE),
+                                                 on_usage=usage_for(state.get('progress') or 'generate'))
+                    except cost_control.Blocked:
+                        # Budget refusal happens before the SDK request. A durable
+                        # intent for this step may safely return to ready.
+                        step = state.get('progress')
+                        intent = state.get('calls', {}).get(step)
+                        if intent and intent.get('status') == 'submitted' and 'raw' not in intent:
+                            state['calls'].pop(step)
+                        state['apiBudgetBlocked'] = True
+                        save(state)
+                        raise
                 # Freeze checker at first use; resumed checkpoints retain their model.
                 if 'checkModel' not in state:
                     state['checkModel'] = ('claude-sonnet-4-5-20250929' if state.get('partChecks') else CHECK_MODEL)
@@ -640,7 +661,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     cur.execute("UPDATE summary_lab_experiments SET status='cancelled',error=%s,updated_at=NOW() WHERE id=%s",
                         ('Stopped at your request. Completed stages are saved; resume to continue.', jid))
             except Exception as exc:
-                message = str(exc) if isinstance(exc,(ValueError,ProviderFailure)) else 'Generation interrupted ('+type(exc).__name__+'). Retry resumes saved checkpoints.'
+                message = str(exc) if isinstance(exc,(ValueError,ProviderFailure,cost_control.Blocked)) else 'Generation interrupted ('+type(exc).__name__+'). Retry resumes saved checkpoints.'
                 if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE):
                     message += ' This preview will not resubmit model calls. Saved responses remain available for diagnosis.'
                     message = message.replace('Retry resumes saved checkpoints.', 'Review the saved checkpoints before any further generation.')

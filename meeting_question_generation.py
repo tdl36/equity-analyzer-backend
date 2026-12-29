@@ -1,4 +1,5 @@
 """Schema-constrained question output for managed meeting assignments."""
+import cost_control
 import model_registry
 import json,time
 
@@ -52,7 +53,7 @@ def generate(api_key,ticker,company_name,sector,synthesis,unresolved,source_name
     # One bounded correction of an invalid draft, using the same original excerpts.
     # Never silently remove an unsupported question or relax passage verification.
     for attempt in range(2):
-        with client.messages.stream(model=MODEL,max_tokens=32000,thinking={'type':'adaptive'},
+        with cost_control.stream('meeting_question_generation',client, attempt=attempt+1, model=MODEL,max_tokens=32000,thinking={'type':'adaptive'},
                 output_config={'effort':'low','format':{'type':'json_schema','schema':schema(source_names,evidence is not None,register)}},
                 messages=messages) as stream:
             if on_progress:

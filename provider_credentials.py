@@ -1,6 +1,7 @@
 """Shared provider credentials. Never return secrets to browser Settings."""
 import os
 import requests
+import cost_control
 from flask import Blueprint, jsonify, request, Response, stream_with_context
 
 FIELDS = {'anthropic': ('apiKey', ('ANTHROPIC_API_KEY',)),
@@ -83,18 +84,30 @@ def create_blueprint(get_db, is_agent):
         data = {k:v for k,v in data.items() if k not in SECRET_FIELDS}
         key=get('anthropic')
         if not key:return jsonify(error={'message':'Configure Claude in Settings → Connections.'}),422
+        if not isinstance(data.get('model'),str) or type(data.get('max_tokens',1)) is not int or data.get('max_tokens',1)<1:
+            return jsonify(error={'message':'Invalid model or token limit.'}),400
+        try:
+            usage=cost_control.ProxyUsage({**data, 'max_tokens':data.get('max_tokens',64000)})
+        except cost_control.Blocked as exc:
+            return jsonify(error={'message':str(exc)}),402
         try:
             upstream=requests.post('https://api.anthropic.com/v1/messages',json=data,
                 headers={'x-api-key':key,'anthropic-version':'2023-06-01','content-type':'application/json'},
-                stream=True,timeout=(15,300))
+                stream=True,timeout=(15,300),allow_redirects=False)
         except requests.RequestException:
+            usage.close()
             return jsonify(error={'message':'Provider connection interrupted. Check the saved outcome before retrying.'}),502
         if upstream.status_code != 200:
             code=upstream.status_code;upstream.close()
+            usage.close(code)
             return jsonify(error={'message':f'Provider rejected analysis (HTTP {code}). Check shared provider settings.'}),422
         def chunks():
             try:
-                yield from upstream.iter_content(chunk_size=8192)
-            finally: upstream.close()
+                for chunk in upstream.iter_content(chunk_size=8192):
+                    usage.feed(chunk)
+                    yield chunk
+            finally:
+                usage.close()
+                upstream.close()
         return Response(stream_with_context(chunks()),mimetype='text/event-stream',headers={'X-Accel-Buffering':'no'})
     return bp
