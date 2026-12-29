@@ -1,3 +1,28 @@
+## 2026-12-29 — T483 Charlie 2.0 Phase 1B.1
+
+T482 was deployed at 6afb9a7. Tony wants generation available with no monthly cap.
+T483 makes no settings writes, model changes, schedule changes or schema migrations.
+
+- Summary Lab's section workflow places long reviewed records or original text before
+  the changing task in separate user content blocks. At 16,000 evidence characters
+  it requests Anthropic's ephemeral cache (default five minutes). The provider
+  decides eligibility. Writes cost extra and slow stages can miss the cache.
+  No output reuse. Full part checks, revision, visual review and final audit remain.
+  Set CHARLIE_DISABLE_LAB_CACHE=1 on the backend to restore prior prompt order.
+- Manual text and saved-summary starts use a pending UUID per input digest, kept
+  locally until acknowledgement. Same-ID submissions serialize in PostgreSQL and
+  return the original experiment. A changed payload under that ID gets HTTP 409.
+  After acknowledgement, intentional repeats are allowed. Old clients without IDs,
+  devices with separate storage and cleared storage can still submit duplicates.
+  Existing document and transcription intent handling is unchanged.
+- Settings → API usage lists the 25 highest known Summary Lab job costs for
+  the chosen window when an experiment ID is available. No historical backfill.
+  Show a notice there if rolling 24h spend reaches both USD 5 and twice the previous
+  seven-day daily average. Independent of the window, no blocking or notifications.
+- Offline verification uses synthetic source, disposable PostgreSQL, mocked SDK
+  streams and isolated browser fixtures. Actual cache savings and generated quality
+  require observations from normal runs. No paid QA calls.
+
 ## 2026-12-29 — T482 Charlie 2.0 Phase 1A release candidate
 
 See docs/cost-control-1a.md for coverage, settlement and rollback. Server reservations use

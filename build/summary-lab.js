@@ -72,7 +72,8 @@ export function SummaryLab({
     [importStatus, setImportStatus] = useState('');
   var [documents, setDocuments] = useState([]),
     [coverageAccepted, setCoverageAccepted] = useState(false);
-  var documentRequest = useRef(null);
+  var documentRequest = useRef(null),
+    pendingLab = useRef(new Map());
   var [intake, setIntake] = useState('saved'),
     [audioFile, setAudioFile] = useState(null),
     [youtubeUrl, setYoutubeUrl] = useState(''),
@@ -216,21 +217,47 @@ export function SummaryLab({
         localStorage.setItem('charlie_summary_lab_document_submit', JSON.stringify(documentRequest.current));
       } catch {}
     }
-    var d = await req('', {
-      ...(documentMode ? {
-        documentIds: documents.map(d => d.id),
-        documentCoverageAccepted: coverageAccepted,
-        requestId: documentRequest.current.id
-      } : {}),
+    var inputs = {
       summaryId: summaryId || undefined,
       source: summaryId ? undefined : source,
       title: (labTitle || title).trim() || 'Untitled experiment',
       focus: labFocus,
       outputMode,
       sourceJobId,
-      model: model || undefined,
+      model: model || undefined
+    };
+    // Persist only an opaque request ID keyed by a digest. Lost acknowledgements
+    // reuse the intent, while an acknowledged run can be repeated deliberately.
+    var requestId, storageKey;
+    if (!documentMode && !sourceJobId) {
+      var hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(inputs)));
+      storageKey = 'charlie_lab_pending_' + Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+      try {
+        requestId = localStorage.getItem(storageKey);
+      } catch {}
+      requestId = requestId || pendingLab.current.get(storageKey) || crypto.randomUUID();
+      pendingLab.current.set(storageKey, requestId);
+      try {
+        localStorage.setItem(storageKey, requestId);
+      } catch {}
+    }
+    var d = await req('', {
+      ...inputs,
+      ...(documentMode ? {
+        documentIds: documents.map(d => d.id),
+        documentCoverageAccepted: coverageAccepted,
+        requestId: documentRequest.current.id
+      } : {
+        requestId
+      }),
       apiKey: getKey()
     });
+    if (storageKey) {
+      pendingLab.current.delete(storageKey);
+      try {
+        if (localStorage.getItem(storageKey) === requestId) localStorage.removeItem(storageKey);
+      } catch {}
+    }
     setId(d.id);
     if (documentMode) {
       try {

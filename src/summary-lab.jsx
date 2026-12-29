@@ -23,7 +23,7 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
  const [sharing,setSharing]=useState(false),[edits,setEdits]=useState({}),[sending,setSending]=useState(false);
  const [sources,setSources]=useState([]),[runs,setRuns]=useState([]),[id,setId]=useState(''),[row,setRow]=useState(null),[sid,setSid]=useState(''),[source,setSource]=useState(''),[title,setTitle]=useState(''),[focus,setFocus]=useState(''),[compare,setCompare]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState(''),[notice,setNotice]=useState(''),[importing,setImporting]=useState(false),[importStatus,setImportStatus]=useState('');
  const [documents,setDocuments]=useState([]),[coverageAccepted,setCoverageAccepted]=useState(false);
- const documentRequest=useRef(null);
+ const documentRequest=useRef(null),pendingLab=useRef(new Map());
  const [intake,setIntake]=useState('saved'),[audioFile,setAudioFile]=useState(null),[youtubeUrl,setYoutubeUrl]=useState(''),[youtubeTicker,setYoutubeTicker]=useState(''),[youtubeKorean,setYoutubeKorean]=useState(false),[youtubeKoreanOnly,setYoutubeKoreanOnly]=useState(false),[ingest,setIngest]=useState(null);
  const [expanded,setExpanded]=useState({brief:true,takeaways:true,meeting:false,questions:false,assessment:false,korean:true});
  // Citations stay in the text and in every export; the reader chooses whether
@@ -61,7 +61,23 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
    documentRequest.current=pending?.signature===signature?pending:{signature,id:crypto.randomUUID()};
    try{localStorage.setItem('charlie_summary_lab_document_submit',JSON.stringify(documentRequest.current));}catch{}
   }
-  const d=await req('',{...(documentMode?{documentIds:documents.map(d=>d.id),documentCoverageAccepted:coverageAccepted,requestId:documentRequest.current.id}:{}),summaryId:summaryId||undefined,source:summaryId?undefined:source,title:(labTitle||title).trim()||'Untitled experiment',focus:labFocus,outputMode,sourceJobId,model:model||undefined,apiKey:getKey()});
+  const inputs={summaryId:summaryId||undefined,source:summaryId?undefined:source,title:(labTitle||title).trim()||'Untitled experiment',focus:labFocus,outputMode,sourceJobId,model:model||undefined};
+  // Persist only an opaque request ID keyed by a digest. Lost acknowledgements
+  // reuse the intent, while an acknowledged run can be repeated deliberately.
+  let requestId, storageKey;
+  if(!documentMode&&!sourceJobId){
+   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(inputs)));
+   storageKey='charlie_lab_pending_'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+   try{requestId=localStorage.getItem(storageKey);}catch{}
+   requestId=requestId||pendingLab.current.get(storageKey)||crypto.randomUUID();
+   pendingLab.current.set(storageKey,requestId);
+   try{localStorage.setItem(storageKey,requestId);}catch{}
+  }
+  const d=await req('',{...inputs,...(documentMode?{documentIds:documents.map(d=>d.id),documentCoverageAccepted:coverageAccepted,requestId:documentRequest.current.id}:{requestId}),apiKey:getKey()});
+  if(storageKey){
+   pendingLab.current.delete(storageKey);
+   try{if(localStorage.getItem(storageKey)===requestId)localStorage.removeItem(storageKey);}catch{}
+  }
   setId(d.id);
   if(documentMode){try{const pending=JSON.parse(localStorage.getItem('charlie_summary_lab_document_submit')||'null');if(pending?.id===documentRequest.current.id)localStorage.removeItem('charlie_summary_lab_document_submit');}catch{}}
   await refreshLists();return d;

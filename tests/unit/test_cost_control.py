@@ -81,6 +81,41 @@ class Reservations(unittest.TestCase):
     def post(self, data):
         return self.client.post('/api/usage/budget',json=data,headers={'Authorization':'Bearer fixture'})
 
+    def test_job_rollup_and_read_only_activity(self):
+        with db() as (_, cur):
+            cur.execute("""INSERT INTO llm_usage(feature,cost_usd,detail,created_at) VALUES
+                ('summary_lab',6,'{"experiment":"abc","usage":{"cache_read_input_tokens":4000}}',now()),
+                ('summary_lab',NULL,'{"experiment":"abc","outcome":"unknown"}',now()),
+                ('other',7,'{}',now()-interval '2 days'),
+                ('summary_lab',1,'{"experiment":"abc"}',now()-interval '10 days')""")
+        data = self.client.get('/api/usage?days=7').json
+        self.assertEqual(data['activity'], dict(recent=6,daily=1))
+        job, = data['labJobs']
+        self.assertEqual((job['id'],job['calls'],job['reads'],job['cost'],job['unresolved']),('abc',2,4000,6,1))
+        self.assertFalse(data['budget']['capped'])
+
+    def test_lab_submission_race(self):
+        import summary_lab
+        import uuid
+        app = Flask('test-submission')
+        app.register_blueprint(summary_lab.create_blueprint(db))
+        with db() as (_,cur):
+            cur.execute("""CREATE TABLE meeting_summaries(id text, title text,raw_notes text,brief text,
+                summary text,questions text,assessment text,meeting_summary text,meeting_notes text,korean_takeaways text);
+                INSERT INTO meeting_summaries(id,title,raw_notes) VALUES ('sample','Fixture','Sample source')""")
+        def submit(payload):
+            with app.test_client() as client:
+                return client.post('/api/summary-lab',json=payload)
+        with patch('provider_credentials.get',return_value='fixture'), patch.object(summary_lab,'threading') as threads:
+            for source in [dict(source='Sample source'),dict(summaryId='sample')]:
+                payload = dict(source,requestId=str(uuid.uuid4()))
+                with ThreadPoolExecutor(4) as pool:
+                    results=list(pool.map(submit,[payload]*6))
+                self.assertTrue(all(r.status_code in (200,202) and r.json['id']==payload['requestId'] for r in results))
+                self.assertEqual(submit(dict(payload,focus='changed')).status_code,409)
+                self.assertEqual(submit(dict(payload,requestId=str(uuid.uuid4()))).status_code,202)
+            self.assertEqual(threads.Thread.return_value.start.call_count,4)
+
     def test_routes(self):
         self.assertEqual(self.client.post('/api/usage/budget',json={'cap':1}).status_code,403)
         self.assertEqual(self.post({'cap':10.25}).json['cap'],10.25)

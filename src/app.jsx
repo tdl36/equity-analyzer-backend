@@ -108,7 +108,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-29T482';
+        const BUILD_VERSION = '2026-12-29T483';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -31043,6 +31043,29 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                 </span>)}
                                             </div>}
                                             <p className="text-xs mb-3">Recorded cache tokens · {(usageData.cacheReads || 0).toLocaleString()} read · {(usageData.cacheWrites || 0).toLocaleString()} written</p>
+                                            {usageData.activity?.recent >= Math.max(5, 2 * usageData.activity.daily) && (
+                                                <div role="status" className="mb-3 p-3 rounded-lg bg-amber-500/10 text-xs text-amber-200">
+                                                    Spending alert · ${usageData.activity.recent.toFixed(2)} in the last 24 hours.
+                                                    Previous 7 days averaged ${usageData.activity.daily.toFixed(2)} per day.
+                                                    This notice never pauses generation.
+                                                </div>
+                                            )}
+                                            {!!usageData.labJobs?.length && (
+                                                <details className="mb-4">
+                                                    <summary className="cursor-pointer text-sm">Summary Lab · cost by job</summary>
+                                                    <p className="my-2 text-xs">Top 25 by known cost within this period. Includes only calls linked to a job. Last activity shown in local time.</p>
+                                                    {usageData.labJobs.map(job => (
+                                                        <div className="py-2 border-t border-white/10 text-xs" key={job.id}>
+                                                            <div className="flex flex-wrap justify-between gap-1">
+                                                                <strong>Job {job.id.slice(0,8)} · {new Date(job.last).toLocaleString()}</strong>
+                                                                <span>${job.cost.toFixed(3)} · {job.calls} calls</span>
+                                                            </div>
+                                                            <p>Cache tokens · {job.reads.toLocaleString()} read · {job.writes.toLocaleString()} written</p>
+                                                            {job.unresolved > 0 && <p className="text-amber-300">{job.unresolved} calls awaiting cost confirmation</p>}
+                                                        </div>
+                                                    ))}
+                                                </details>
+                                            )}
                                             {usageData.budget && (
                                                 <div className="mb-3 pb-3 border-b border-white/10">
                                                     {usageData.budget.capped ? (<>
