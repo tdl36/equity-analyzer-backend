@@ -15,9 +15,53 @@ function SectionHeading({section,label,status,children}){
 const INTAKES=[['saved','Saved Summary'],['document','Document'],['audio','Audio'],['youtube','YouTube'],['paste','Paste text']];
 const PENDING_KEY='charlie_summary_lab_pending_intake';
 const statusOf=r=>r.status==='complete'?['Ready to review','ok']
+ :r.status==='needs_review'?['Review needed','live']
  :r.status==='cancelled'?['Stopped','off']
  :r.status==='failed'?['Failed','bad']
  :r.status==='queued'?['Queued','live']:['Running','live'];
+
+function IntegrityReview({row,resolve,label}){
+ const [pending,setPending]=useState(false),[message,setMessage]=useState('');
+ const audit=row.state?.integrity;
+ if(!audit?.items?.length)return null;
+ const open=audit.items.filter(item=>!item.resolved);
+ async function record(event,item){
+  event.preventDefault();
+  const form=new FormData(event.currentTarget);
+  const body={id:item.id,reason:form.get('reason'),version:audit.decisions.length};
+  if(form.has('text'))body.text=form.get('text');
+  else body.changes=Object.fromEntries(Object.keys(row.state.sections)
+   .filter(k=>form.has('change-'+k)&&form.get('change-'+k)!==row.state.sections[k])
+   .map(k=>[k,form.get('change-'+k)]));
+  if(Object.keys(body.changes||{}).length||(form.has('text')&&body.text!==row.state.sections[item.section])){
+   if(!window.confirm('Save this correction as the section to share? Confirm you checked the revised figures and wording against the source. The original stays in review history.'))return;
+  }
+  setPending(true);setMessage('');
+  try{await resolve(body);}
+  catch(e){setMessage(e.message);}
+  finally{setPending(false);}
+ }
+ return <section className="integrity" aria-label="Research integrity">
+  <h3>{open.length?'Review needed · '+open.length+' open':'Investor review recorded'}</h3>
+  <p>{open.length?'Check each finding against the original before sharing. Draft checks can include issues already fixed in revision.':'Review history stays private. Investor corrections have not been checked again by a model.'}</p>
+  {audit.items.map(item=>{
+   const key=item.section,section=row.state.sections[key];
+   const decision=audit.decisions.find(d=>d.id===item.id);
+   return <details key={item.id} className="audit" open={item===open[0]}>
+    <summary>{decision?'Reviewed':'Open'} · {key==='source'?'Source uncertainties':key==='overall'?'Final review':label(key)} · {item.notes.length}</summary>
+    {item.notes.map((note,i)=><div key={i}><strong>{note.label}</strong><pre>{note.detail}</pre></div>)}
+    {decision?<><p>Investor decision · {decision.reason}</p>{decision.original&&<details><summary>Before correction</summary><pre>{decision.original}</pre></details>}{Object.entries(decision.originals||{}).map(([k,v])=><details key={k}><summary>Before correction · {label(k)}</summary><pre>{v}</pre></details>)}</>:
+     <form onSubmit={e=>record(e,item)}>
+      {section&&<label>Current section · correct if necessary<textarea name="text" key={section} defaultValue={section} rows={8} required/></label>}
+      {!section&&<details><summary>Correct affected sections</summary>{Object.entries(row.state.sections).map(([k,v])=><label key={k}>{label(k)}<textarea key={v} name={'change-'+k} defaultValue={v} rows={6}/></label>)}</details>}
+      <label>Evidence checked and reason for your decision<textarea name="reason" required minLength={5} maxLength={1500} rows={2} placeholder="Record the source and what you confirmed or corrected."/></label>
+      <button type="submit" disabled={pending||!!row.archived_at}>Save decision and resolve</button>
+     </form>}
+   </details>;
+  })}
+  {message&&<p role="alert">{message}</p>}
+ </section>;
+}
 
 export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
  const [sharing,setSharing]=useState(false),[edits,setEdits]=useState({}),[sending,setSending]=useState(false);
@@ -169,9 +213,29 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
  }
 
  const state=row?.state||{};
+ const [savedParts,setSavedParts]=useState(null);
+ useEffect(()=>{
+  let active=true;setSavedParts(null);
+  if(intake==='saved'&&sid)req('/estimate',{summaryId:sid}).then(data=>{if(active)setSavedParts(data.parts);}).catch(()=>{});
+  return()=>{active=false;};
+ },[sid,intake,api]);
+ const parts=React.useMemo(()=>{
+  if(intake==='saved')return savedParts;
+  if(intake==='document')return documents.reduce((n,d)=>n+d.partCount,0);
+  if(intake!=='paste'||!source.trim())return null;
+  const text=Array.from(source);let n=0;
+  for(let start=0;start<text.length;n++){
+   let end=Math.min(text.length,start+20000);
+   if(end<text.length)for(let i=end-1;i>=start+10000;i--)if(text[i]==='\n'){end=i+1;break;}
+   start=end;
+  }
+  return n;
+ },[intake,savedParts,documents,source]);
+ const planned=ENGLISH_SECTIONS.length;
+ const shareable=row?.status==='complete'&&row.id===id;
  const progress=labProgressSummary(row||{},visibleSections.length);
  function openEmail(){setEdits({...state.sections});setSharing(true);setCompare(false);setExpanded(Object.fromEntries([...visibleSections.map(([key])=>[key,true]),['qaBranch',true]]));setNotice('Review and edit each section before sending. Edits affect this email only.');}
- async function sendEmail(){setSending(true);setError('');try{
+ async function sendEmail(){if(!shareable)return;setSending(true);setError('');try{
   const creds=JSON.parse(localStorage.getItem('emailCredentials')||'{}');if(!creds.email)throw Error('Set your recipient email and Gmail credentials in Settings first.');
   const response=await fetch(`${api}/api/email-summary-section`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:creds.email,subject:`Summary Lab: ${row.title}`,title:row.title,section:'summary_lab',content:emailDocument(row.title,visibleSections.map(([k,l])=>[l,edits[k]||'']),renderHtml,markerMode),smtpConfig:{use_gmail:creds.useGmail,gmail_user:creds.gmailUser,gmail_app_password:creds.gmailPassword,from_email:creds.gmailUser}})});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Email delivery could not be confirmed. Check your inbox before retrying.');setNotice(`${visibleSections.length===1?'The section':`All ${visibleSections.length} sections`} emailed to ${creds.email}.`);
  }catch(e){setError(e.message);}finally{setSending(false);}}
@@ -183,6 +247,7 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
  function sectionText(key){return (sharing?edits[key]:state.sections?.[key])||'';}
  function sectionLabel(key){return visibleSections.find(s=>s[0]===key)?.[1]||'Section';}
  async function sendSection(key,to,subject,override){
+  if(!override&&!shareable)throw Error('Resolve open findings before sending.');
   const text=override?.text??sectionText(key);
   const label=override?.label??sectionLabel(key);
   if(!text.trim()) throw Error('That section has not finished generating.');
@@ -232,7 +297,7 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
   }catch(e){setError(e.message);}finally{setBusy(false);}
  }
  function toggleChosen(rid){setSelected(current=>current.includes(rid)?current.filter(x=>x!==rid):[...current,rid]);}
- async function copy(all=false,key='brief'){try{
+ async function copy(all=false,key='brief'){if(!shareable)return;try{
   const items=all?visibleSections.map(([k,l])=>[l,(sharing?edits[k]:state.sections?.[k])||'']):[[visibleSections.find(s=>s[0]===key)?.[1]||'',(sharing?edits[key]:state.sections?.[key])||'']];
   const html=emailDocument(row.title,items,renderHtml,markerMode);const doc=new DOMParser().parseFromString(html,'text/html');doc.querySelectorAll('p,h1,h2,h3,li,blockquote').forEach(el=>el.append('\n'));const plain=doc.body.textContent||'';
   if(window.ClipboardItem&&navigator.clipboard.write)await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([plain],{type:'text/plain'})})]);else await navigator.clipboard.writeText(plain);setNotice('Formatted notes copied.');
@@ -255,6 +320,9 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
 .summary-lab button.quiet{min-height:36px;padding:6px 10px;font-size:12px;border-color:transparent;opacity:.8}
 .summary-lab button.quiet:hover{opacity:1;border-color:var(--lab-border)}
 .summary-lab .controls.selection{align-items:center;padding:10px 12px;border:1px solid var(--lab-accent);border-radius:10px;background:color-mix(in srgb,var(--lab-accent) 8%,transparent)}
+.summary-lab .integrity{border:1px solid var(--lab-accent);border-radius:12px;padding:16px;margin:16px 0;overflow-wrap:anywhere}
+.summary-lab .integrity pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto}
+.summary-lab .integrity textarea{width:100%;box-sizing:border-box;display:block;margin:8px 0 16px}
 .summary-lab ul.experiments{list-style:none;margin:0;padding:0}
 .summary-lab ul.experiments li{display:flex;align-items:center;gap:10px;margin:8px 0;border-radius:10px;padding:2px}
 .summary-lab ul.experiments li.chosen{background:color-mix(in srgb,var(--lab-accent) 10%,transparent)}
@@ -286,7 +354,7 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
  </div>}
  {showComposer&&<section className="panel"><h2>Add a source</h2><div className="intake-grid" role="group" aria-label="Source type">{INTAKES.map(([key,label])=><button key={key} aria-pressed={intake===key} onClick={()=>{setIntake(key);setError('');}}>{label}</button>)}</div>
  {intake==='saved'&&<><label htmlFor="lab-source">Saved transcript or document</label><select id="lab-source" value={sid} onChange={e=>setSid(e.target.value)}><option value="">Choose a saved Summary…</option>{sources.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></>}
- {intake==='document'&&<><div className="dropzone"><strong>PDF, images, Word, PowerPoint, Excel or text</strong><p className="muted">Originals are preserved. PDFs and images are reviewed visually. Office files include structured text, chart data and embedded images; export to PDF when layout or chart appearance matters. Up to 8 files, 20 MB each and 40 review parts. Use Audio for recordings.</p><input ref={documentInput} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.docx,.pptx,.xlsx,.txt,.md,.csv,.tsv,.json,.html" style={{display:'none'}} onChange={e=>{importCloud(Array.from(e.target.files||[]));e.target.value='';}}/><button disabled={busy||importing} onClick={()=>documentInput.current?.click()}>Choose files on this device</button><button disabled={busy||importing} onClick={importCloud}>{importing?'Importing…':'Browse iCloud documents'}</button></div>{importStatus&&<p role="status" className="muted">{importStatus}</p>}{documents.map(d=><div key={d.id} className="panel"><strong>{d.filename}</strong><p>{d.pages?`${d.pages} pages · `:''}{d.partCount} review parts · {d.visualParts} visual parts</p>{d.limitations.map((v,i)=><p key={i} className="muted">{v}</p>)}</div>)}{!!documents.length&&<label className="check-row"><input type="checkbox" checked={coverageAccepted} onChange={e=>setCoverageAccepted(e.target.checked)}/><span>I reviewed the coverage. Generate will start paid analysis: approximately {7*documents.reduce((n,d)=>n+d.partCount,0)} source-reading/checking calls plus section drafting and revision. Visual pages add input tokens; actual cost is recorded. Import itself uses no model calls.</span></label>}</>}
+ {intake==='document'&&<><div className="dropzone"><strong>PDF, images, Word, PowerPoint, Excel or text</strong><p className="muted">Originals are preserved. PDFs and images are reviewed visually. Office files include structured text, chart data and embedded images; export to PDF when layout or chart appearance matters. Up to 8 files, 20 MB each and 40 review parts. Use Audio for recordings.</p><input ref={documentInput} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.docx,.pptx,.xlsx,.txt,.md,.csv,.tsv,.json,.html" style={{display:'none'}} onChange={e=>{importCloud(Array.from(e.target.files||[]));e.target.value='';}}/><button disabled={busy||importing} onClick={()=>documentInput.current?.click()}>Choose files on this device</button><button disabled={busy||importing} onClick={importCloud}>{importing?'Importing…':'Browse iCloud documents'}</button></div>{importStatus&&<p role="status" className="muted">{importStatus}</p>}{documents.map(d=><div key={d.id} className="panel"><strong>{d.filename}</strong><p>{d.pages?`${d.pages} pages · `:''}{d.partCount} review parts · {d.visualParts} visual parts</p>{d.limitations.map((v,i)=><p key={i} className="muted">{v}</p>)}</div>)}{!!documents.length&&<label className="check-row"><input type="checkbox" checked={coverageAccepted} onChange={e=>setCoverageAccepted(e.target.checked)}/><span>I reviewed the coverage. Generate will start paid analysis: the estimate below includes drafting and revision. Visual pages add input tokens; actual cost is recorded. Import itself uses no model calls.</span></label>}</>}
  {intake==='paste'&&<><label htmlFor="lab-text">Complete source text</label><textarea id="lab-text" rows={9} value={source} onChange={e=>setSource(e.target.value)} placeholder="Paste a transcript or document text…"/><p className="muted">{source.length.toLocaleString()} characters · no silent cutoff</p></>}
  {intake==='audio'&&<><input ref={audioInput} type="file" hidden accept=".mp3,.mp4,.mpeg,.mpga,.m4a,.wav,.webm,.ogg,.flac" onChange={e=>{const file=e.target.files?.[0];if(file){setAudioFile(file);if(!title.trim())setTitle(file.name.replace(/\.[^.]+$/,'').slice(0,300));}}}/><div className="dropzone"><strong>{audioFile?.name||'Audio recording'}</strong><p className="muted">MP3, M4A, WAV, MP4, MPEG, WebM, OGG or FLAC. The full transcript is saved before improved analysis begins.</p><div className="controls"><button onClick={()=>audioInput.current?.click()}>Choose file</button><button onClick={chooseAudioFromCloud}>Browse iCloud</button></div>{audioFile&&<p className="muted">{(audioFile.size/1024/1024).toFixed(1)} MB</p>}</div>{!getGeminiKey?.()&&<p className="muted">Audio transcription requires the Gemini key configured in Settings.</p>}</>}
  {intake==='youtube'&&<><label htmlFor="lab-youtube">YouTube link</label><input id="lab-youtube" type="url" value={youtubeUrl} onChange={e=>setYoutubeUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…"/><label htmlFor="lab-youtube-ticker">Ticker · optional</label><input id="lab-youtube-ticker" value={youtubeTicker} maxLength={8} onChange={e=>setYoutubeTicker(e.target.value.toUpperCase())} placeholder="ABT"/><label className="check-row"><input type="checkbox" checked={youtubeKorean} onChange={e=>{setYoutubeKorean(e.target.checked);if(!e.target.checked)setYoutubeKoreanOnly(false);}}/><span><strong>한국어 핵심 정리도 함께 생성</strong><br/><span className="muted">English analysis plus a source-reviewed Korean interpretation.</span></span></label>{youtubeKorean&&<label className="check-row nested"><input type="checkbox" checked={youtubeKoreanOnly} onChange={e=>setYoutubeKoreanOnly(e.target.checked)}/><span><strong>한국어만 생성</strong><br/><span className="muted">Skip the five English sections and generate only the Korean interpretation.</span></span></label>}<p className="muted">Charlie retrieves the available transcript through your connected Mac, saves it, then starts the improved analysis in the selected language.</p></>}
@@ -300,6 +368,7 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
  <div><label htmlFor="lab-title">Experiment name</label><input id="lab-title" value={title} maxLength={300} onChange={e=>setTitle(e.target.value)} placeholder="MMM conference · first trial"/></div>
  <div><label htmlFor="lab-focus">Optional emphasis</label><textarea id="lab-focus" rows={3} maxLength={4000} value={focus} onChange={e=>setFocus(e.target.value)} placeholder="Preserve the segment detail and management’s margin explanation."/></div>
  </div>
+ {!!parts&&<div className="status">Estimated {parts*(planned+1)+2*planned+1} model calls · {parts} source parts · {planned} sections<p className="muted">{parts} readings + {parts*planned} original checks + {planned*2} drafts and revisions + 1 final review. Long-source consolidation and repairs may add calls.</p></div>}
  <p className="muted">Thorough review makes several passes over the complete source. Long transcripts take longer and remain saved if you leave.</p>
  {intake==='audio'?<button className="primary" disabled={busy||!audioFile||!getGeminiKey?.()} onClick={processAudio}>{busy?'Starting…':'Transcribe and analyze'}</button>:intake==='youtube'?<button className="primary" disabled={busy||!youtubeUrl.trim()} onClick={processYoutube}>{busy?'Starting…':'Fetch transcript and analyze'}</button>:<button className="primary" disabled={busy||importing||!canGenerate} onClick={start}>{busy?'Starting…':'Generate all sections'}</button>}</section>}
  {reading&&row?.state?.documents&&<section className="panel"><h2>Original source coverage</h2>{(row.state.sourceParts||[]).map(p=><p key={p.id}>[{p.id}] {p.label} · {p.visual?'visual review':'text review'}</p>)}{row.state.documents.map(d=><p key={d.id}><button onClick={()=>downloadOriginal(d)}>Download {d.filename}</button> · {d.limitations.join(' ')}</p>)}</section>}
@@ -320,11 +389,18 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
     <span className="meta"><span className={'chip '+tone}>{label}</span>{r.automatic&&<span className="muted">Auto from SUMMARIES</span>}<span className="muted">{new Date(r.created_at).toLocaleDateString()}</span></span>
    </button></li>;})}</ul></section>}</aside>
  {reading&&<section className="panel">{!row?<><div className="eyebrow">Independent source review</div><h2 style={{marginTop:12}}>Loading experiment…</h2><p className="muted">Reconnecting to the saved experiment.</p></>:<>
- <div className="eyebrow">{row.version} · {row.model}</div><h2 style={{marginTop:12}}>{row.title}</h2><div className="status" role="status">{row.error||state.progress||'Queued'}<div className="muted">{progress.detail} · {row.status==='complete'?'ready to review':row.status}</div>{progress.blocked&&<p className="muted" style={{marginBottom:0}}>{progress.blocked}</p>}</div>
- {(row.status==='failed'||row.status==='cancelled'||(row.status!=='complete'&&Date.now()-new Date(row.updated_at).getTime()>180000))&&<button disabled={busy} onClick={retry}>Resume saved experiment</button>}
+ <div className="eyebrow">{row.version} · {row.model}</div><h2 style={{marginTop:12}}>{row.title}</h2><div className="status" role="status">{row.error||state.progress||'Queued'}<div className="muted">{row.status==='needs_review'?'Generated · review needed':row.status==='complete'?'Generation complete · check evidence before use':progress.detail}</div>{row.status!=='needs_review'&&progress.blocked&&<p className="muted" style={{marginBottom:0}}>{progress.blocked}</p>}</div>
+ <IntegrityReview key={row.id} row={row} label={sectionLabel} resolve={async body=>{
+   await req('/'+row.id+'/integrity',body);
+   const fresh=await req('/'+row.id);
+   setRow(old=>old?.id===fresh.id?fresh:old);
+   await refreshLists();
+ }}/>
+ {row.uncertainStage&&(row.status==='failed'||row.status==='cancelled'||Date.now()-new Date(row.updated_at).getTime()>180000)&&<p role="alert">Unconfirmed call · {row.uncertainStage}. Check the provider receipt before starting another job.</p>}
+ {!row.uncertainStage&&row.status!=='needs_review'&&(row.status==='failed'||row.status==='cancelled'||(row.status!=='complete'&&Date.now()-new Date(row.updated_at).getTime()>180000))&&<button disabled={busy} onClick={retry}>Resume saved experiment</button>}
  {(row.status==='queued'||row.status==='running')&&!row.cancel_requested&&<button disabled={busy} onClick={stopRun}>Stop this experiment</button>}
  {row.cancel_requested&&row.status!=='cancelled'&&<p className="muted" role="status">Stopping at the next checkpoint…</p>}
- <div className="controls"><button disabled={!Object.keys(row.baseline||{}).length} aria-pressed={compare} onClick={()=>setCompare(!compare)}>Compare with original</button><button disabled={row.status!=='complete'} onClick={()=>copy(true)}>Copy all</button><button disabled={row.status!=='complete'||sending} onClick={openEmail}>Email all sections</button><button onClick={download}>Download experiment</button></div>
+ <div className="controls"><button disabled={!Object.keys(row.baseline||{}).length} aria-pressed={compare} onClick={()=>setCompare(!compare)}>Compare with original</button><button disabled={!shareable} onClick={()=>copy(true)}>Copy all</button><button disabled={!shareable||sending} onClick={openEmail}>Email all sections</button><button onClick={download}>Download experiment</button></div>
  {emailOptions&&<div className="panel email-options" role="dialog" aria-label="Email options">
   <h2 style={{marginBottom:12}}>Email {emailOptions.label}</h2>
   <label htmlFor="lab-email-to">Recipient</label>
@@ -340,9 +416,9 @@ export function SummaryLab({api,getKey,getGeminiKey,renderHtml,pickFromICloud}){
  <div className="controls"><button onClick={()=>setExpanded(Object.fromEntries([...visibleSections.map(([key])=>[key,true]),['qaBranch',true]]))}>Expand all</button><button onClick={()=>setExpanded(Object.fromEntries([...visibleSections.map(([key])=>[key,false]),['qaBranch',false]]))}>Collapse all</button><button aria-pressed={showSrc} onClick={toggleSrc}>{showSrc?'Hide source markers':'Show source markers'}</button></div>{notice&&<p role="status">{notice}</p>}
  {sharing&&<section className="status"><strong>Email preview · {visibleSections.length===1?'Korean interpretation':`all ${visibleSections.length} sections`}</strong><p>Review any section below before sending. Edits affect this email only; audit notes and the full transcript are excluded.</p><div className="controls"><button className="primary" disabled={sending} onClick={sendEmail}>{sending?'Sending…':'Send all sections to myself'}</button><button disabled={sending} onClick={()=>{setSharing(false);setNotice('');}}>Close email preview</button></div></section>}
  <ReadingIndex items={visibleSections} onSelect={key=>setExpanded(prev=>({...prev,[key]:true}))}/>
- {visibleSections.map(([key,label,baseline])=>{const value=(sharing?edits[key]:state.sections?.[key])||'';return <details key={key} data-note-section={key} className={`lab-section ${key==='notes'?'working-notes':''}`} style={{'--section-color':SECTION_STYLE[key]?.[1]||'148 163 184'}} open={!!expanded[key]} onToggle={e=>{if(e.target!==e.currentTarget)return;const open=e.currentTarget.open;setExpanded(current=>({...current,[key]:open}));}}><SectionHeading section={key} label={label} status={value?(row.status==='complete'?'Ready':'Draft'):'Waiting'}><SummaryHeaderActions label={label} disabled={!value} busy={!!busyKey||sending} onCopy={()=>copy(false,key)} onEmail={()=>quickEmailSection(key)} onOptions={()=>openSectionEmailOptions(key)} onSave={()=>saveSection(key)}/></SectionHeading><div className="section-body">{row.status!=='complete'&&value&&<p className="muted">Draft in progress. Source checks may still revise this section.</p>}{sharing?<><label htmlFor={`lab-edit-${key}`}>Edit for this email</label><textarea className="email-editor" id={`lab-edit-${key}`} value={value} onChange={e=>setEdits({...edits,[key]:e.target.value})}/><div className="reader" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(value||'This section is not available.',renderHtml))}}/></>:<div className={compare?'pair':''}>{compare&&<article><h3>Original · frozen at experiment start</h3><div className="original" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(row.baseline?.[baseline]||'No original section saved.',renderHtml))}}/></article>}<article>{compare&&<h3>Improved</h3>}<div className="reader" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(value||'This section will appear after source review and generation.',renderHtml))}}/></article></div>}</div></details>;})}
+ {visibleSections.map(([key,label,baseline])=>{const value=(sharing?edits[key]:state.sections?.[key])||'';return <details key={key} data-note-section={key} className={`lab-section ${key==='notes'?'working-notes':''}`} style={{'--section-color':SECTION_STYLE[key]?.[1]||'148 163 184'}} open={!!expanded[key]} onToggle={e=>{if(e.target!==e.currentTarget)return;const open=e.currentTarget.open;setExpanded(current=>({...current,[key]:open}));}}><SectionHeading section={key} label={label} status={value?(shareable?'Generated':row.status==='needs_review'?'Review needed':'Draft'):'Waiting'}><SummaryHeaderActions label={label} disabled={!value||!shareable} busy={!!busyKey||sending} onCopy={()=>copy(false,key)} onEmail={()=>quickEmailSection(key)} onOptions={()=>openSectionEmailOptions(key)} onSave={()=>saveSection(key)}/></SectionHeading><div className="section-body">{!shareable&&row.status!=='needs_review'&&value&&<p className="muted">Draft in progress. Source checks may still revise this section.</p>}{sharing?<><label htmlFor={`lab-edit-${key}`}>Edit for this email</label><textarea className="email-editor" id={`lab-edit-${key}`} value={value} onChange={e=>setEdits({...edits,[key]:e.target.value})}/><div className="reader" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(value||'This section is not available.',renderHtml))}}/></>:<div className={compare?'pair':''}>{compare&&<article><h3>Original · frozen at experiment start</h3><div className="original" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(row.baseline?.[baseline]||'No original section saved.',renderHtml))}}/></article>}<article>{compare&&<h3>Improved</h3>}<div className="reader" dangerouslySetInnerHTML={{__html:sourceMarkers(documentHtml(value||'This section will appear after source review and generation.',renderHtml))}}/></article></div>}</div></details>;})}
  {row.output_mode!=='working_qa'&&<WorkingQA key={row.id} api={api} kind="lab" onEmailOptions={text=>openSectionEmailOptions('working_qa',{text,label:'Q&A Working Notes'})} onEmail={text=>sendSection('working_qa',null,null,{text,label:'Q&A Working Notes'})} parentId={row.id} renderHtml={renderHtml} expanded={expanded.qaBranch??true} onExpandedChange={open=>setExpanded(current=>({...current,qaBranch:open}))}/>}
- <details className="audit"><summary>Private review appendix · unresolved issues and limitations</summary><p className="muted">Kept separate from copied, emailed and exported notes. Review uncertain dates, figures, source corrections and publication restrictions here.</p>{Object.entries(state.editorialFlags||{}).filter(([,flags])=>flags.length).map(([key,flags])=><div key={key}><strong>{sectionLabel(key)} · editorial review needed</strong><ul>{flags.map((flag,i)=><li key={i}>{flag}</li>)}</ul></div>)}<pre>{state.finalReview||'Final cross-section review has not finished.'}</pre><p className="muted">Model review is not independent factual verification. Exact supporting passages are checked against saved source text.</p>{state.hierarchicalSynthesis&&<p>Long-source synthesis used consolidated records; complete part records remain below.</p>}</details>
+ <details className="audit"><summary>Private review appendix · unresolved issues and limitations</summary><p className="muted">Kept separate from copied, emailed and exported notes. Review uncertain dates, figures, source corrections and publication restrictions here.</p>{Object.entries(state.editorialFlags||{}).filter(([,flags])=>flags.length).map(([key,flags])=><div key={key}><strong>{sectionLabel(key)} · editorial review needed</strong><ul>{flags.map((flag,i)=><li key={i}>{flag}</li>)}</ul></div>)}<pre>{state.finalReview==='NO_FINDINGS'?'No additional findings.':state.finalReview||'Final cross-section review has not finished.'}</pre><p className="muted">Model review is not independent factual verification. Exact supporting passages are checked against saved source text.</p>{state.hierarchicalSynthesis&&<p>Long-source synthesis used consolidated records; complete part records remain below.</p>}</details>
  <details className="audit"><summary>Source record and supporting passages · {Object.keys(state.parts||{}).length} parts</summary>{Object.values(state.parts||{}).map(p=><details className="audit" key={p.id}><summary>{p.id} · characters {p.start}–{p.end}</summary><pre>{p.record}</pre><h4>Exact original passages</h4>{p.passages.map((v,i)=><blockquote key={i} className="reader">{v}</blockquote>)}<h4>Ambiguities / proposed corrections</h4><pre>{JSON.stringify(p.issues,null,2)}</pre></details>)}<details className="audit"><summary>Immutable original source</summary><pre>{row.source}</pre></details></details>
  <label htmlFor="lab-feedback">Your evaluation</label><textarea id="lab-feedback" rows={4} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder="What improved? What was lost, overstated, or harder to read?"/><button style={{marginTop:10}} onClick={async()=>{try{await req('/'+id+'/feedback',{feedback});setNotice('Evaluation saved.');}catch(e){setError(e.message);}}}>Save evaluation</button>
  </>}</section>}</div></main>;

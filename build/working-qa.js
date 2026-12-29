@@ -191,7 +191,11 @@ export function WorkingQA({
   }, "Download Word"), kind !== 'lab' && /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: () => act('save')
-  }, "Save to iCloud")), text && /*#__PURE__*/React.createElement(React.Fragment, null, !done && /*#__PURE__*/React.createElement("p", null, "Draft in progress; source checks may still revise it."), /*#__PURE__*/React.createElement("div", {
+  }, "Save to iCloud")), row?.status === 'needs_review' && /*#__PURE__*/React.createElement("p", {
+    role: "status"
+  }, "Review the flagged findings for ", row.title, " in ", /*#__PURE__*/React.createElement("a", {
+    href: "#view=summarylab"
+  }, "Summary Lab"), " before sharing."), text && /*#__PURE__*/React.createElement(React.Fragment, null, !done && row.status !== 'needs_review' && /*#__PURE__*/React.createElement("p", null, "Draft in progress; source checks may still revise it."), /*#__PURE__*/React.createElement("div", {
     className: "summary-content",
     style: {
       background: '#fff',

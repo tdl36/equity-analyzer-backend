@@ -1,3 +1,4 @@
+import lab_integrity as integrity
 import cost_control
 import llm_call_safety
 import lab_documents
@@ -252,13 +253,7 @@ def validate_review(review, body):
         if not isinstance(passage, str) or not passage.strip():
             rejected += 1
             continue
-        if passage in body:
-            matched = passage
-        else:
-            # Only whitespace may differ: never fuzzy-match numbers or wording.
-            pattern = r'\s+'.join(re.escape(word) for word in passage.split())
-            match = re.search(pattern, body)
-            matched = match.group(0) if match else None
+        matched = integrity.exact_passage(passage, body)
         if matched:
             if matched not in valid:
                 valid.append(matched)
@@ -321,8 +316,11 @@ SOURCE PART P{i+1}:\n{body}'''
         elif part:
             prompt = part['label']+'\n'+prompt
         for attempt in range(2):
+            if attempt:
+                checkpoint(f'Repairing source record · {i+1} of {len(parts)}')
+            response = ask(RULES, lab_documents.content(part,prompt) if visual else prompt, TOKENS_SOURCE_REVIEW)
             try:
-                result = parse_json(ask(RULES, lab_documents.content(part,prompt) if visual else prompt, TOKENS_SOURCE_REVIEW))
+                result = parse_json(response)
                 reviewed = lab_documents.validate_visual(result) if visual else validate_review(result, body)
                 break
             except (ValueError, TypeError, KeyError) as exc:
@@ -333,7 +331,7 @@ SOURCE PART P{i+1}:\n{body}'''
                 prompt = RepairPrompt(prompt + '\nRepair your response: valid JSON, complete record, and only exact source passages.')
         state['parts'][key] = dict(reviewed, start=start, end=end, id=f'P{i+1}')
         checkpoint(f'Source part {i+1} saved')
-    records = '\n\n'.join(f"[{p['id']}] {p['record']}\nExact supporting passages: {json.dumps(p['passages'])}\nUnresolved source issues: {json.dumps(p.get('issues', []))}" for p in state['parts'].values())
+    records = '\n\n'.join(f"[{p['id']}] {p['record']}\nExact supporting passages: {json.dumps(p['passages'])}\nUnresolved source issues: {json.dumps(p.get('issues', []))}" for p in sorted(state['parts'].values(),key=lambda x:int(x['id'][1:])))
     context = records
     level = 0
     while len(context) > 85000:
@@ -343,6 +341,7 @@ SOURCE PART P{i+1}:\n{body}'''
         for j, (_, _, body) in enumerate(batches):
             key = f'{level}:{j}'
             if key not in state['reductions']:
+                checkpoint(f'Reconciling records · level {level+1} · batch {j+1}')
                 state['reductions'][key] = ask(RULES, 'Consolidate this record without losing material topics, numbers, qualifications, Q&A or source IDs. Preserve unresolved conflicts. Target less than half its length. Detailed original records remain available.\n'+body, TOKENS_REDUCTION)
                 save(state)
             reduced.append(state['reductions'][key])
@@ -391,12 +390,12 @@ Check numbers, periods, attribution, quotation accuracy and unsupported interpre
 For takeaways/meeting also flag material omissions. A claim absent here may be supported by
 another part: label it not assessable here, not false. Do not demand exhaustive coverage in Brief.
 Return concise actionable findings; distinguish definite errors from uncertainty. If none,
-say no definite issues found in this part. This is a model review, not proof of correctness.
+return exactly NO_FINDINGS. This is a model review, not proof of correctness.
 DRAFT:\n{state['sections'][section]}'''
                 part = document_parts[i] if documents else None
                 visual = bool(part and part['visual'])
                 evidence = 'See the attached original PDF pages or image.' if visual else body
-                suffix = editorial.REVIEW if polished else ''
+                suffix = (editorial.REVIEW if polished else '') + integrity.REVIEW
                 if part:
                     suffix += '\nSource location: '+part['label']+'\nReview the attached original visuals when supplied, including chart values, units and omissions. Flag unreadable evidence.'
                 original = review_prompt + '\nORIGINAL:\n' + evidence + suffix
@@ -413,6 +412,7 @@ DRAFT:\n{state['sections'][section]}'''
         state['checks'][section] = '\n\n'.join(findings)
         # Keep original draft and review visible. One revision; final independent check below.
         state.setdefault('drafts', {})[section] = state['sections'][section]
+        checkpoint('Revising '+section)
         state['sections'][section] = ask(drafting_rules, section_prompt(instruction+'\nRevise only where findings support correction. Do not turn not-assessable claims into false claims. Retain unresolved uncertainty.','\nRECORDS:\n','\nDRAFT:\n'+state['sections'][section]+'\nREVIEW FINDINGS:\n'+state['checks'][section]), TOKENS_LONG_SECTION if section in ('takeaways','meeting','notes','working_qa') else TOKENS_SECTION)
         if polished:
             state.setdefault('editorialFlags', {})[section] = editorial.review_flags(state['sections'][section])
@@ -420,9 +420,11 @@ DRAFT:\n{state['sections'][section]}'''
         save(state)
     if not state.get('finalReview'):
         checkpoint('Checking consistency across all generated sections')
-        state['finalReview'] = ask(RULES, 'Review consistency across every generated section and unresolved source issues. Identify material disagreements, overstatement, follow-ups already answered and limitations. Do not assert external verification or perfect completeness. Return a concise reviewer note for the user.\n'+(editorial.AUDIT if polished else '')+json.dumps(state['sections'], ensure_ascii=False)+'\nSOURCE RECORDS:\n'+context, TOKENS_FINAL_REVIEW)
+        state['finalReview'] = ask(RULES, 'Review consistency across every generated section and unresolved source issues. Identify material disagreements, overstatement, follow-ups already answered and limitations. Do not assert external verification or perfect completeness. Return a concise reviewer note for the user.\n'+(editorial.AUDIT if polished else '')+integrity.REVIEW+json.dumps(state['sections'], ensure_ascii=False, sort_keys=True)+'\nSOURCE RECORDS:\n'+context, TOKENS_FINAL_REVIEW)
         save(state)
-    checkpoint('Ready for comparison · review source issues and reviewer notes')
+    integrity.findings(state, '\n'.join(body for _,_,body in parts) if documents else source)
+    checkpoint('Review needed · inspect findings before sharing' if state['integrity']['items']
+               else 'Ready for comparison · review source issues and reviewer notes')
     return state
 
 
@@ -619,9 +621,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                         stopped = cur.fetchone()
                     if stopped and stopped['cancel_requested']: raise Cancelled()
                 def save(value):
-                    if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE):
-                        return consolidated_notes.persist_checkpoint(write_checkpoint, value)
-                    return write_checkpoint(value)
+                    return consolidated_notes.persist_checkpoint(write_checkpoint, value)
                 def usage_for(step):
                     # Every Lab call is paid and none of them were ever recorded,
                     # so no experiment had a cost. The step label turns the ledger
@@ -654,7 +654,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     try:
                         return ask_with_recovery(key, row['model'], system, prompt, tokens, state, save,
                                                  sleep=no_retry if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE) else None,
-                                                 preserve_response=row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE),
+                                                 preserve_response=True,
                                                  on_usage=usage_for(state.get('progress') or 'generate'))
                     except cost_control.Blocked:
                         # Budget refusal happens before the SDK request. A durable
@@ -673,7 +673,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     save(state)
                 def check(system, prompt, tokens):
                     return ask_with_recovery(key, state['checkModel'], system, prompt, tokens, state, save,
-                                             on_usage=usage_for('check: ' + (state.get('progress') or 'source')))
+                                             preserve_response=True, on_usage=usage_for('check: ' + (state.get('progress') or 'source')))
                 docs=load_documents(row.get('document_ids') or [])
                 if row.get('output_mode') == document_companion.MODE:
                     document_companion.generate(row['source'], state, ask, save, row.get('baseline'))
@@ -685,7 +685,14 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     else:
                         consolidated_notes.generate(row['source'], state, ask, save, row.get('baseline'))
                 else:
-                    generate(row['source'], state, ask, save, row['focus'], check=check, documents=docs or None)
+                    def journal(fn, model, prefix=''):
+                        def paid(system, prompt, tokens):
+                            return integrity.once(state, save, prefix + state['progress'], model,
+                                system, prompt, tokens, lambda: fn(system,prompt,tokens),
+                                (cost_control.Blocked,meeting_api.BudgetBlocked))
+                        return paid
+                    generate(row['source'], state, journal(ask,row['model']), save, row['focus'],
+                             check=journal(check,state['checkModel'],'check: '), documents=docs or None)
                 with get_db(commit=True) as (_, cur):
                     status = 'needs_review' if state.get('reviewStatus') == 'needs_review' else 'complete'
                     cur.execute("UPDATE summary_lab_experiments SET state=%s::jsonb,status=%s,updated_at=NOW() WHERE id=%s", (json.dumps(state),status,jid))
@@ -697,7 +704,7 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
                     cur.execute("UPDATE summary_lab_experiments SET status='cancelled',error=%s,updated_at=NOW() WHERE id=%s",
                         ('Stopped at your request. Completed stages are saved; resume to continue.', jid))
             except Exception as exc:
-                message = str(exc) if isinstance(exc,(ValueError,ProviderFailure,cost_control.Blocked)) else 'Generation interrupted ('+type(exc).__name__+'). Retry resumes saved checkpoints.'
+                message = str(exc) if isinstance(exc,(ValueError,ProviderFailure,cost_control.Blocked,integrity.Uncertain)) else 'Generation interrupted ('+type(exc).__name__+'). Retry resumes saved checkpoints.'
                 if row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE):
                     message += ' This preview will not resubmit model calls. Saved responses remain available for diagnosis.'
                     message = message.replace('Retry resumes saved checkpoints.', 'Review the saved checkpoints before any further generation.')
@@ -793,7 +800,12 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',('working-qa:'+jid,))
             cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s',(jid,))
             existing=cur.fetchone()
-            if existing or not create: return dict(experiment=dict(existing) if existing else None),200
+            if existing or not create:
+                if existing:
+                    existing = dict(existing)
+                    existing['state'] = dict(existing.get('state') or {})
+                    existing['state'].pop('sectionReceipts',None)
+                return dict(experiment=existing),200
             if kind=='lab' and parent.get('status') in ('queued','running'):
                 return dict(error='Wait for the current Lab run to finish before adding Working Notes.'),409
             key=provider_credentials.get('anthropic')
@@ -891,7 +903,34 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             row=cur.fetchone()
         if row and row.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE):
             return jsonify({**dict(row), 'can_resume':False if subscription_queue.owned(row) else consolidated_notes.can_resume(row)})
-        return (jsonify(dict(row)) if row else (jsonify(error='Experiment not found'),404))
+        if not row:
+            return jsonify(error='Experiment not found'),404
+        public = dict(row)
+        state = dict(row.get('state') or {})
+        receipts = state.pop('sectionReceipts', {})
+        public['uncertainStage'] = next((k for k,v in receipts.items() if v['status']=='submitted'),None)
+        public['state'] = state
+        return jsonify(public)
+
+    @bp.post('/api/summary-lab/<jid>/integrity')
+    def resolve_integrity(jid):
+        ensure()
+        body = request.get_json(silent=True)
+        if not isinstance(body,dict):
+            return jsonify(error='Invalid review.'),400
+        with get_db(commit=True) as (_,cur):
+            cur.execute('SELECT state,status,archived_at FROM summary_lab_experiments WHERE id=%s FOR UPDATE',(jid,))
+            row = cur.fetchone()
+            if not row or row['status']!='needs_review' or row['archived_at'] or not row['state'].get('integrity'):
+                return jsonify(error='Refresh the active review before making changes.'),409
+            state = row['state']
+            try:
+                ready = integrity.resolve(state,body)
+            except ValueError as exc:
+                return jsonify(error=str(exc)),409
+            cur.execute('UPDATE summary_lab_experiments SET state=%s::jsonb,status=%s,updated_at=NOW() WHERE id=%s',
+                        (json.dumps(state),'complete' if ready else 'needs_review',jid))
+        return jsonify(complete=ready)
 
     def enqueue(summary_id, api_key=None, output_mode='english', automatic=False, title='Untitled experiment', focus='', source_job_id=None, model=None, submission=None):
         """Create one durable Lab branch. Automatic branches are idempotent per saved source."""
@@ -997,6 +1036,16 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         response=send_file(io.BytesIO(bytes(doc['original'])),download_name=doc['filename'],as_attachment=True,mimetype='application/octet-stream',max_age=0)
         response.headers['Cache-Control']='private, no-store'
         return response
+
+    @bp.post('/api/summary-lab/estimate')
+    def estimate():
+        body = request.get_json(silent=True)
+        if not isinstance(body,dict) or not isinstance(body.get('summaryId'),str):
+            return jsonify(error='Choose a saved source.'),400
+        with get_db() as (_,cur):
+            cur.execute('SELECT raw_notes FROM meeting_summaries WHERE id=%s',(body['summaryId'],))
+            row = cur.fetchone()
+        return jsonify(parts=len(split_text(row['raw_notes'] or '',20000)) if row else 0)
 
     @bp.post('/api/summary-lab')
     def start():
@@ -1130,6 +1179,8 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
             cur.execute('SELECT * FROM summary_lab_experiments WHERE id=%s',(jid,))
             row=cur.fetchone()
         if not row: return jsonify(error='Experiment not found.'),404
+        if (row.get('output_mode') or 'english') in OUTPUT_MODES and row.get('status','complete')!='complete':
+            return jsonify(error='Finish generation and resolve open findings before exporting.'),409
         try:
             projected=export_row(dict(row),section)
         except ValueError as exc:
@@ -1182,6 +1233,10 @@ def create_blueprint(get_db, render_docx=None, safe_filename=None, record_usage=
         with get_db(commit=True) as (_,cur):
             cur.execute('SELECT output_mode,status,state,archived_at,source,error FROM summary_lab_experiments WHERE id=%s',(jid,))
             existing=cur.fetchone()
+            if existing and existing['status']=='needs_review' and (existing.get('state') or {}).get('integrity'):
+                return jsonify(error='Resolve the open findings. No model call is needed.'),409
+            if existing and any(x.get('status')=='submitted' for x in (existing.get('state') or {}).get('sectionReceipts',{}).values()):
+                return jsonify(error=integrity.HOLD),409
             if subscription_queue.owned(existing):return jsonify(error='Subscription work resumes on the owning Mac; no paid fallback.'),409
             if existing and existing.get('output_mode') in (consolidated_notes.VERSION, investor_meeting_note.MODE, document_companion.MODE):
                 if not consolidated_notes.can_resume(existing):

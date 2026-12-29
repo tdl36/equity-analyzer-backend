@@ -72,6 +72,13 @@ class RouteTests(unittest.TestCase):
     def post(self, section):
         return self.client.post('/api/summary-lab/e1/save-to-icloud', json={'section': section})
 
+    def test_incomplete_and_unresolved_notes_are_private(self):
+        for status in ('queued','running','cancelled','failed','needs_review'):
+            self.row['status'] = status
+            self.assertEqual(self.post('brief').status_code,409)
+        self.assertFalse(self.rendered)
+        self.assertFalse(self.inserted)
+
     def test_one_section_is_queued_under_a_readable_filename(self):
         body = self.post('takeaways').json
         self.assertEqual(body['filename'], 'MCK Mgmt Meeting - Key Takeaways.docx')

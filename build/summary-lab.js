@@ -44,7 +44,84 @@ function SectionHeading({
 }
 var INTAKES = [['saved', 'Saved Summary'], ['document', 'Document'], ['audio', 'Audio'], ['youtube', 'YouTube'], ['paste', 'Paste text']];
 var PENDING_KEY = 'charlie_summary_lab_pending_intake';
-var statusOf = r => r.status === 'complete' ? ['Ready to review', 'ok'] : r.status === 'cancelled' ? ['Stopped', 'off'] : r.status === 'failed' ? ['Failed', 'bad'] : r.status === 'queued' ? ['Queued', 'live'] : ['Running', 'live'];
+var statusOf = r => r.status === 'complete' ? ['Ready to review', 'ok'] : r.status === 'needs_review' ? ['Review needed', 'live'] : r.status === 'cancelled' ? ['Stopped', 'off'] : r.status === 'failed' ? ['Failed', 'bad'] : r.status === 'queued' ? ['Queued', 'live'] : ['Running', 'live'];
+function IntegrityReview({
+  row,
+  resolve,
+  label
+}) {
+  var [pending, setPending] = useState(false),
+    [message, setMessage] = useState('');
+  var audit = row.state?.integrity;
+  if (!audit?.items?.length) return null;
+  var open = audit.items.filter(item => !item.resolved);
+  async function record(event, item) {
+    event.preventDefault();
+    var form = new FormData(event.currentTarget);
+    var body = {
+      id: item.id,
+      reason: form.get('reason'),
+      version: audit.decisions.length
+    };
+    if (form.has('text')) body.text = form.get('text');else body.changes = Object.fromEntries(Object.keys(row.state.sections).filter(k => form.has('change-' + k) && form.get('change-' + k) !== row.state.sections[k]).map(k => [k, form.get('change-' + k)]));
+    if (Object.keys(body.changes || {}).length || form.has('text') && body.text !== row.state.sections[item.section]) {
+      if (!window.confirm('Save this correction as the section to share? Confirm you checked the revised figures and wording against the source. The original stays in review history.')) return;
+    }
+    setPending(true);
+    setMessage('');
+    try {
+      await resolve(body);
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return /*#__PURE__*/React.createElement("section", {
+    className: "integrity",
+    "aria-label": "Research integrity"
+  }, /*#__PURE__*/React.createElement("h3", null, open.length ? 'Review needed · ' + open.length + ' open' : 'Investor review recorded'), /*#__PURE__*/React.createElement("p", null, open.length ? 'Check each finding against the original before sharing. Draft checks can include issues already fixed in revision.' : 'Review history stays private. Investor corrections have not been checked again by a model.'), audit.items.map(item => {
+    var key = item.section,
+      section = row.state.sections[key];
+    var decision = audit.decisions.find(d => d.id === item.id);
+    return /*#__PURE__*/React.createElement("details", {
+      key: item.id,
+      className: "audit",
+      open: item === open[0]
+    }, /*#__PURE__*/React.createElement("summary", null, decision ? 'Reviewed' : 'Open', " \xB7 ", key === 'source' ? 'Source uncertainties' : key === 'overall' ? 'Final review' : label(key), " \xB7 ", item.notes.length), item.notes.map((note, i) => /*#__PURE__*/React.createElement("div", {
+      key: i
+    }, /*#__PURE__*/React.createElement("strong", null, note.label), /*#__PURE__*/React.createElement("pre", null, note.detail))), decision ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "Investor decision \xB7 ", decision.reason), decision.original && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Before correction"), /*#__PURE__*/React.createElement("pre", null, decision.original)), Object.entries(decision.originals || {}).map(([k, v]) => /*#__PURE__*/React.createElement("details", {
+      key: k
+    }, /*#__PURE__*/React.createElement("summary", null, "Before correction \xB7 ", label(k)), /*#__PURE__*/React.createElement("pre", null, v)))) : /*#__PURE__*/React.createElement("form", {
+      onSubmit: e => record(e, item)
+    }, section && /*#__PURE__*/React.createElement("label", null, "Current section \xB7 correct if necessary", /*#__PURE__*/React.createElement("textarea", {
+      name: "text",
+      key: section,
+      defaultValue: section,
+      rows: 8,
+      required: true
+    })), !section && /*#__PURE__*/React.createElement("details", null, /*#__PURE__*/React.createElement("summary", null, "Correct affected sections"), Object.entries(row.state.sections).map(([k, v]) => /*#__PURE__*/React.createElement("label", {
+      key: k
+    }, label(k), /*#__PURE__*/React.createElement("textarea", {
+      key: v,
+      name: 'change-' + k,
+      defaultValue: v,
+      rows: 6
+    })))), /*#__PURE__*/React.createElement("label", null, "Evidence checked and reason for your decision", /*#__PURE__*/React.createElement("textarea", {
+      name: "reason",
+      required: true,
+      minLength: 5,
+      maxLength: 1500,
+      rows: 2,
+      placeholder: "Record the source and what you confirmed or corrected."
+    })), /*#__PURE__*/React.createElement("button", {
+      type: "submit",
+      disabled: pending || !!row.archived_at
+    }, "Save decision and resolve")));
+  }), message && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, message));
+}
 export function SummaryLab({
   api,
   getKey,
@@ -529,6 +606,37 @@ export function SummaryLab({
     }
   }
   var state = row?.state || {};
+  var [savedParts, setSavedParts] = useState(null);
+  useEffect(() => {
+    var active = true;
+    setSavedParts(null);
+    if (intake === 'saved' && sid) req('/estimate', {
+      summaryId: sid
+    }).then(data => {
+      if (active) setSavedParts(data.parts);
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [sid, intake, api]);
+  var parts = React.useMemo(() => {
+    if (intake === 'saved') return savedParts;
+    if (intake === 'document') return documents.reduce((n, d) => n + d.partCount, 0);
+    if (intake !== 'paste' || !source.trim()) return null;
+    var text = Array.from(source);
+    var n = 0;
+    for (var _start = 0; _start < text.length; n++) {
+      var end = Math.min(text.length, _start + 20000);
+      if (end < text.length) for (var i = end - 1; i >= _start + 10000; i--) if (text[i] === '\n') {
+        end = i + 1;
+        break;
+      }
+      _start = end;
+    }
+    return n;
+  }, [intake, savedParts, documents, source]);
+  var planned = ENGLISH_SECTIONS.length;
+  var shareable = row?.status === 'complete' && row.id === id;
   var progress = labProgressSummary(row || {}, visibleSections.length);
   function openEmail() {
     setEdits({
@@ -540,6 +648,7 @@ export function SummaryLab({
     setNotice('Review and edit each section before sending. Edits affect this email only.');
   }
   async function sendEmail() {
+    if (!shareable) return;
     setSending(true);
     setError('');
     try {
@@ -585,6 +694,7 @@ export function SummaryLab({
     return visibleSections.find(s => s[0] === key)?.[1] || 'Section';
   }
   async function sendSection(key, to, subject, override) {
+    if (!override && !shareable) throw Error('Resolve open findings before sending.');
     var text = override?.text ?? sectionText(key);
     var label = override?.label ?? sectionLabel(key);
     if (!text.trim()) throw Error('That section has not finished generating.');
@@ -711,6 +821,7 @@ export function SummaryLab({
     setSelected(current => current.includes(rid) ? current.filter(x => x !== rid) : [...current, rid]);
   }
   async function copy(all = false, key = 'brief') {
+    if (!shareable) return;
     try {
       var items = all ? visibleSections.map(([k, l]) => [l, (sharing ? edits[k] : state.sections?.[k]) || '']) : [[visibleSections.find(s => s[0] === key)?.[1] || '', (sharing ? edits[key] : state.sections?.[key]) || '']];
       var html = emailDocument(row.title, items, renderHtml, markerMode);
@@ -757,6 +868,9 @@ export function SummaryLab({
 .summary-lab button.quiet{min-height:36px;padding:6px 10px;font-size:12px;border-color:transparent;opacity:.8}
 .summary-lab button.quiet:hover{opacity:1;border-color:var(--lab-border)}
 .summary-lab .controls.selection{align-items:center;padding:10px 12px;border:1px solid var(--lab-accent);border-radius:10px;background:color-mix(in srgb,var(--lab-accent) 8%,transparent)}
+.summary-lab .integrity{border:1px solid var(--lab-accent);border-radius:12px;padding:16px;margin:16px 0;overflow-wrap:anywhere}
+.summary-lab .integrity pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto}
+.summary-lab .integrity textarea{width:100%;box-sizing:border-box;display:block;margin:8px 0 16px}
 .summary-lab ul.experiments{list-style:none;margin:0;padding:0}
 .summary-lab ul.experiments li{display:flex;align-items:center;gap:10px;margin:8px 0;border-radius:10px;padding:2px}
 .summary-lab ul.experiments li.chosen{background:color-mix(in srgb,var(--lab-accent) 10%,transparent)}
@@ -875,7 +989,7 @@ export function SummaryLab({
     type: "checkbox",
     checked: coverageAccepted,
     onChange: e => setCoverageAccepted(e.target.checked)
-  }), /*#__PURE__*/React.createElement("span", null, "I reviewed the coverage. Generate will start paid analysis: approximately ", 7 * documents.reduce((n, d) => n + d.partCount, 0), " source-reading/checking calls plus section drafting and revision. Visual pages add input tokens; actual cost is recorded. Import itself uses no model calls."))), intake === 'paste' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
+  }), /*#__PURE__*/React.createElement("span", null, "I reviewed the coverage. Generate will start paid analysis: the estimate below includes drafting and revision. Visual pages add input tokens; actual cost is recorded. Import itself uses no model calls."))), intake === 'paste' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
     htmlFor: "lab-text"
   }, "Complete source text"), /*#__PURE__*/React.createElement("textarea", {
     id: "lab-text",
@@ -983,7 +1097,11 @@ export function SummaryLab({
     value: focus,
     onChange: e => setFocus(e.target.value),
     placeholder: "Preserve the segment detail and management\u2019s margin explanation."
-  }))), /*#__PURE__*/React.createElement("p", {
+  }))), !!parts && /*#__PURE__*/React.createElement("div", {
+    className: "status"
+  }, "Estimated ", parts * (planned + 1) + 2 * planned + 1, " model calls \xB7 ", parts, " source parts \xB7 ", planned, " sections", /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, parts, " readings + ", parts * planned, " original checks + ", planned * 2, " drafts and revisions + 1 final review. Long-source consolidation and repairs may add calls.")), /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, "Thorough review makes several passes over the complete source. Long transcripts take longer and remain saved if you leave."), intake === 'audio' ? /*#__PURE__*/React.createElement("button", {
     className: "primary",
@@ -1091,12 +1209,24 @@ export function SummaryLab({
     role: "status"
   }, row.error || state.progress || 'Queued', /*#__PURE__*/React.createElement("div", {
     className: "muted"
-  }, progress.detail, " \xB7 ", row.status === 'complete' ? 'ready to review' : row.status), progress.blocked && /*#__PURE__*/React.createElement("p", {
+  }, row.status === 'needs_review' ? 'Generated · review needed' : row.status === 'complete' ? 'Generation complete · check evidence before use' : progress.detail), row.status !== 'needs_review' && progress.blocked && /*#__PURE__*/React.createElement("p", {
     className: "muted",
     style: {
       marginBottom: 0
     }
-  }, progress.blocked)), (row.status === 'failed' || row.status === 'cancelled' || row.status !== 'complete' && Date.now() - new Date(row.updated_at).getTime() > 180000) && /*#__PURE__*/React.createElement("button", {
+  }, progress.blocked)), /*#__PURE__*/React.createElement(IntegrityReview, {
+    key: row.id,
+    row: row,
+    label: sectionLabel,
+    resolve: async body => {
+      await req('/' + row.id + '/integrity', body);
+      var fresh = await req('/' + row.id);
+      setRow(old => old?.id === fresh.id ? fresh : old);
+      await refreshLists();
+    }
+  }), row.uncertainStage && (row.status === 'failed' || row.status === 'cancelled' || Date.now() - new Date(row.updated_at).getTime() > 180000) && /*#__PURE__*/React.createElement("p", {
+    role: "alert"
+  }, "Unconfirmed call \xB7 ", row.uncertainStage, ". Check the provider receipt before starting another job."), !row.uncertainStage && row.status !== 'needs_review' && (row.status === 'failed' || row.status === 'cancelled' || row.status !== 'complete' && Date.now() - new Date(row.updated_at).getTime() > 180000) && /*#__PURE__*/React.createElement("button", {
     disabled: busy,
     onClick: retry
   }, "Resume saved experiment"), (row.status === 'queued' || row.status === 'running') && !row.cancel_requested && /*#__PURE__*/React.createElement("button", {
@@ -1112,10 +1242,10 @@ export function SummaryLab({
     "aria-pressed": compare,
     onClick: () => setCompare(!compare)
   }, "Compare with original"), /*#__PURE__*/React.createElement("button", {
-    disabled: row.status !== 'complete',
+    disabled: !shareable,
     onClick: () => copy(true)
   }, "Copy all"), /*#__PURE__*/React.createElement("button", {
-    disabled: row.status !== 'complete' || sending,
+    disabled: !shareable || sending,
     onClick: openEmail
   }, "Email all sections"), /*#__PURE__*/React.createElement("button", {
     onClick: download
@@ -1212,10 +1342,10 @@ export function SummaryLab({
     }, /*#__PURE__*/React.createElement(SectionHeading, {
       section: key,
       label: label,
-      status: value ? row.status === 'complete' ? 'Ready' : 'Draft' : 'Waiting'
+      status: value ? shareable ? 'Generated' : row.status === 'needs_review' ? 'Review needed' : 'Draft' : 'Waiting'
     }, /*#__PURE__*/React.createElement(SummaryHeaderActions, {
       label: label,
-      disabled: !value,
+      disabled: !value || !shareable,
       busy: !!busyKey || sending,
       onCopy: () => copy(false, key),
       onEmail: () => quickEmailSection(key),
@@ -1223,7 +1353,7 @@ export function SummaryLab({
       onSave: () => saveSection(key)
     })), /*#__PURE__*/React.createElement("div", {
       className: "section-body"
-    }, row.status !== 'complete' && value && /*#__PURE__*/React.createElement("p", {
+    }, !shareable && row.status !== 'needs_review' && value && /*#__PURE__*/React.createElement("p", {
       className: "muted"
     }, "Draft in progress. Source checks may still revise this section."), sharing ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("label", {
       htmlFor: `lab-edit-${key}`
@@ -1280,7 +1410,7 @@ export function SummaryLab({
     key: key
   }, /*#__PURE__*/React.createElement("strong", null, sectionLabel(key), " \xB7 editorial review needed"), /*#__PURE__*/React.createElement("ul", null, flags.map((flag, i) => /*#__PURE__*/React.createElement("li", {
     key: i
-  }, flag))))), /*#__PURE__*/React.createElement("pre", null, state.finalReview || 'Final cross-section review has not finished.'), /*#__PURE__*/React.createElement("p", {
+  }, flag))))), /*#__PURE__*/React.createElement("pre", null, state.finalReview === 'NO_FINDINGS' ? 'No additional findings.' : state.finalReview || 'Final cross-section review has not finished.'), /*#__PURE__*/React.createElement("p", {
     className: "muted"
   }, "Model review is not independent factual verification. Exact supporting passages are checked against saved source text."), state.hierarchicalSynthesis && /*#__PURE__*/React.createElement("p", null, "Long-source synthesis used consolidated records; complete part records remain below.")), /*#__PURE__*/React.createElement("details", {
     className: "audit"

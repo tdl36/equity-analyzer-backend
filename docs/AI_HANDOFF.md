@@ -1,3 +1,32 @@
+## 2026-12-29 — T484 Charlie 2.0 Phase 1D.1
+
+Summary Lab section workflow only (including Working Q&A). No model, token limit,
+monthly cap, subscription routing, cron or five-agent changes. No schema migration.
+T483 is the pre-release checkpoint at 7088747. Do not downgrade a running or
+unresolved T484 job to a worker unaware of sectionReceipts or integrity.
+
+- The existing part checks and final reviewer now use NO_FINDINGS only when clear.
+  Free-text findings stay open, including drafts that may already have been corrected.
+  Numeric comparisons flag unmatched figures, units, currencies and fiscal periods.
+  Presence anywhere in the original text cannot establish attribution, visual accuracy
+  or semantic correctness. Image-only sources require manual review.
+- New section runs with findings enter needs_review. Resolve groups in Summary Lab
+  with an investor explanation and optional text corrections. Preserve originals in
+  private history. No automatic regeneration or factual certification. Finished
+  experiments from older releases are unchanged. Private JSON downloads still contain
+  research and review history. Do not share them as finished notes.
+- Source review, repair, reduction, draft, check, revision and final review now have
+  distinct stages. The paid section worker persists intent and response in the existing
+  private state. Recovery reuses receipts only for matching inputs. Unknown submissions
+  must be reconciled against the provider and usage ledger. Never delete an ambiguous
+  intent to retry. Older interrupted stages have no retroactive receipt protection.
+- UI estimates count the seven English sections and all part checks, excluding
+  optional reduction and repair calls. No charge for the estimate.
+- Offline regression covered synthetic 15% versus 50% through Flask and disposable
+  PostgreSQL, interrupted delivery, stale resolutions, sharing and call previews on
+  desktop and phone. Live verification is limited to public health, assets and
+  authentication boundaries. No paid provider validation.
+
 ## 2026-12-29 — T483 Charlie 2.0 Phase 1B.1
 
 T482 was deployed at 6afb9a7. Tony wants generation available with no monthly cap.
