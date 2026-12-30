@@ -280,9 +280,36 @@ def reusable_context(evidence, task, original):
     ]
 
 
+def _source_records(state):
+    """Lossless JSON on fresh runs only. Keep prior signatures and reduction boundaries."""
+    parts = sorted(state['parts'].values(), key=lambda x:int(x['id'][1:]))
+
+    def render(dump):
+        return '\n\n'.join(
+            f"[{part['id']}] {part['record']}\nExact supporting passages: {dump(part['passages'])}"
+            f"\nUnresolved source issues: {dump(part.get('issues', []))}" for part in parts)
+
+    original = render(json.dumps)
+    if state.get('recordEncoding') != 'compact-v1' or len(original) > 85000:
+        return original
+    # Avoid introducing control characters, unpaired surrogates or direction overrides.
+    def compact(value):
+        text = json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+        return text if text.isprintable() else json.dumps(value)
+    candidate = render(compact)
+    cache_threshold = 16000 - len('REVIEWED SOURCE RECORDS:\n')
+    if len(candidate) < cache_threshold <= len(original):
+        return original
+    return candidate
+
+
 def generate(source, state, ask, save, focus='', check=None, documents=None):
     """Checkpoint every part, reduction, draft and check. No total-source cutoff."""
     check = check or ask
+    if 'recordEncoding' not in state:
+        started = any(state.get(k) for k in ('parts','sections','reductions','sectionReceipts','partChecks'))
+        state['recordEncoding'] = ('legacy' if started or os.getenv('CHARLIE_DISABLE_COMPACT_RECORDS') == '1'
+                                   else 'compact-v1')
     document_parts = [p for d in (documents or []) for p in d['parts']]
     parts = [(0,0,p['text']) for p in document_parts] if documents else split_text(source, 20000)
     if documents: state['sourceParts'] = [{'id':f'P{i+1}','label':p['label'],'visual':p['visual']} for i,p in enumerate(document_parts)]
@@ -332,8 +359,7 @@ SOURCE PART P{i+1}:\n{body}'''
                 prompt = RepairPrompt(prompt + '\nRepair your response: valid JSON, complete record, and only exact source passages.')
         state['parts'][key] = dict(reviewed, start=start, end=end, id=f'P{i+1}')
         checkpoint(f'Source part {i+1} saved')
-    records = '\n\n'.join(f"[{p['id']}] {p['record']}\nExact supporting passages: {json.dumps(p['passages'])}\nUnresolved source issues: {json.dumps(p.get('issues', []))}" for p in sorted(state['parts'].values(),key=lambda x:int(x['id'][1:])))
-    context = records
+    context = _source_records(state)
     level = 0
     while len(context) > 85000:
         checkpoint('Reconciling all source records for long-document synthesis')

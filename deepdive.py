@@ -1319,7 +1319,7 @@ def build_repair_prompt(onepager, violations):
 
 
 def research_company(ticker, company, market, call_llm, extract_json, search_fn,
-                     api_keys=None, tier="deep", on_step=None):
+                     api_keys=None, tier="standard", on_step=None):
     """Run the canonical research pass. Returns (master, sources).
 
     Raises on failure: a Deep Dive with no canonical object has nothing to

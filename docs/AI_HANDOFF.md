@@ -1,3 +1,30 @@
+## T486 — Charlie 2.0 Phases 1E.3–1E.6
+
+- Media acquisition, digest and materiality work use exclusive Postgres claims.
+  Two additive nullable fields on media_episodes track work_id and claimed_at.
+  Interrupted claims older than two hours go to review. Inspect provider receipts
+  and saved points before manual reconciliation. The kick action leaves held and
+  active work alone. Old transcribing rows have no reliable start timestamp.
+  Never automatically replay them. A completed empty digest can be re-extracted
+  from saved text without another speech call.
+- The digest now receives the full available text in one request. Very long
+  episodes may cost more or exceed the model context. Malformed results and
+  unknown materiality verdicts need review. Preserve original transcriptions.
+  The same terminology model proposes changes for comparison on browser uploads.
+  Suggestions are temporary and the original feeds downstream processing.
+- Studio handles all seven signatures and logs the actual feature. Reject unknown
+  tiers. Deep Dive names the previously implicit standard default explicitly.
+- Fresh Summary Lab runs compact JSON for reviewed passages and issues. Preserve
+  reduction and cache boundaries, source strings, original research models and
+  checks. CHARLIE_DISABLE_COMPACT_RECORDS=1 selects legacy for new jobs.
+  Preserve the selected encoding on resume. No change to monthly cap settings.
+- Whisper and multilingual classification trials are external offline experiments
+  with synthetic data only. No experimental provider or production route added.
+- Rollback point T485 d2d5e9f. Drain active jobs before reverting both services.
+  Leave additive fields in place. Inspect held and interrupted work individually
+  before any recovery. Avoid resuming compact runs with an older serializer.
+  Offline tests cannot establish provider output quality or actual savings.
+
 ## 2026-12-29 — T485 Charlie 2.0 Phase 1E.1
 
 Settings → API usage shows Summary Lab cost intelligence. T484 (1771ffa) is

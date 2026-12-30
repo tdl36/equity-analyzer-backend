@@ -1,16 +1,17 @@
 """Transcription pipeline for media_episodes.
 
-Lifecycle: new -> transcribing -> extracting -> done | skipped | failed.
+Lifecycle: new -> asr_busy -> extracting -> digest_busy -> gate_busy -> done or review.
 
 For each episode in status='new':
   1. If source_url matches a known publisher, try scraping the transcript page.
-  2. Else (or on failure), if audio_url + duration <= 2h, download and call
+  2. Else (or on failure), if audio_url + duration <= 4h, download and call
      the configured Gemini audio model audio transcribe.
   3. Else mark transcript_source='show_notes_only' and rely on the extractor
      to use the show_notes column.
 Always flip status to 'extracting' on success so the existing extract worker
 picks up the episode on its next tick.
 """
+import uuid
 import io
 import os
 
@@ -35,30 +36,23 @@ TRANSCRIBE_PROMPT = (
 )
 
 
-def _set_failed(episode_id: str, msg: str) -> None:
+def _stop(episode_id, claim, status, msg):
     with app_v3.get_db(commit=True) as (_c, cur):
-        cur.execute(
-            "UPDATE media_episodes SET status='failed', error_message=%s WHERE id=%s",
-            (msg[:500], episode_id))
+        cur.execute("""UPDATE media_episodes SET status=%s,error_message=%s,
+                       work_id=NULL,claimed_at=NULL
+                       WHERE id=%s AND status='asr_busy' AND work_id=%s""",
+                    (status,msg,episode_id,claim))
 
 
-def _set_skipped(episode_id: str, msg: str) -> None:
+def _save_transcript(episode_id, claim, transcript, source, cost_usd):
     with app_v3.get_db(commit=True) as (_c, cur):
-        cur.execute(
-            "UPDATE media_episodes SET status='skipped', error_message=%s WHERE id=%s",
-            (msg[:500], episode_id))
-
-
-def _save_transcript(episode_id: str, transcript: str | None, source: str, cost_usd: float | None) -> None:
-    with app_v3.get_db(commit=True) as (_c, cur):
-        cur.execute('''
+        cur.execute("""
             UPDATE media_episodes
-               SET transcript = COALESCE(%s, transcript),
-                   transcript_source = %s,
-                   cost_usd = %s,
-                   status = 'extracting'
-             WHERE id = %s
-        ''', (transcript, source, round(cost_usd, 6) if cost_usd is not None else None, episode_id))
+               SET transcript = COALESCE(%s, transcript), transcript_source = %s,
+                   cost_usd = %s, status = 'extracting', work_id=NULL, claimed_at=NULL
+             WHERE id = %s AND status='asr_busy' AND work_id=%s
+        """, (transcript, source, round(cost_usd, 6) if cost_usd is not None else None,
+              episode_id,claim))
 
 
 def _gemini_transcribe_audio(audio_bytes: bytes, mime_type: str, with_cost=False):
@@ -179,11 +173,11 @@ def _download_audio(audio_url: str) -> tuple[bytes, str]:
 
 def transcribe_episode(episode_id: str) -> None:
     """Claim a 'new' episode, run transcript acquisition, flip status to 'extracting'."""
-    # Atomic claim — only one worker can transition new -> transcribing.
+    claim = str(uuid.uuid4())
     with app_v3.get_db(commit=True) as (_c, cur):
-        cur.execute(
-            "UPDATE media_episodes SET status='transcribing' WHERE id=%s AND status='new' RETURNING *",
-            (episode_id,))
+        cur.execute("""UPDATE media_episodes SET status='asr_busy',work_id=%s,
+                       claimed_at=now(),error_message=NULL
+                       WHERE id=%s AND status='new' RETURNING *""",(claim,episode_id))
         ep = cur.fetchone()
     if not ep:
         return
@@ -197,67 +191,50 @@ def transcribe_episode(episode_id: str) -> None:
         if source_url:
             text, src = try_publisher_scrape(source_url, audio_url)
             if text and src:
-                _save_transcript(episode_id, text, src, 0.0)
+                _save_transcript(episode_id, claim, text, src, 0.0)
                 return
 
-        # 2) Gemini fallback — requires audio and <=2h duration
+        # 2) Gemini fallback — requires audio and <=4h duration
         if audio_url:
             if duration_sec is not None and duration_sec > MAX_DURATION_SEC:
-                _set_skipped(episode_id, f'duration {duration_sec}s exceeds {MAX_DURATION_SEC}s cap')
+                _stop(episode_id, claim, 'skipped', f'duration {duration_sec}s exceeds {MAX_DURATION_SEC}s cap')
                 return
             try:
                 audio_bytes, mime_type = _download_audio(audio_url)
             except Exception as e:
                 # Audio download failed — fall through to show_notes_only rather than failing hard.
-                _save_transcript(episode_id, None, 'show_notes_only', 0.0)
+                _save_transcript(episode_id, claim, None, 'show_notes_only', 0.0)
                 return
             try:
                 transcript, cost = _gemini_transcribe_audio(audio_bytes, mime_type, with_cost=True)
             except Exception as e:
-                _set_failed(episode_id, f'gemini: {e}')
+                _stop(episode_id, claim, 'review', 'Speech request unresolved. Check provider receipt before retry.')
                 return
-            _save_transcript(episode_id, transcript, 'gemini', cost)
+            _save_transcript(episode_id, claim, transcript, 'gemini', cost)
             return
 
         # 3) No source_url transcript, no audio — let extractor use show_notes.
-        _save_transcript(episode_id, None, 'show_notes_only', 0.0)
+        _save_transcript(episode_id, claim, None, 'show_notes_only', 0.0)
     except Exception as e:
-        _set_failed(episode_id, str(e))
+        _stop(episode_id, claim, 'review', 'Acquisition interrupted. Inspect before retry.')
 
 
-STUCK_TRANSCRIBING_RESET_MINUTES = 30  # episodes idle in transcribing/extracting longer than this revert to 'new'
-
-
-def _reset_stuck_episodes() -> int:
-    """Revert episodes left in transcribing/extracting after a dyno restart
-    or crash back to 'new' so they retry on the next tick. Without this,
-    every Render deploy strands the in-flight batch.
-    Returns count reset."""
-    try:
-        with app_v3.get_db(commit=True) as (_c, cur):
-            cur.execute(
-                """
-                UPDATE media_episodes
-                   SET status = 'new', error_message = NULL
-                 WHERE status IN ('transcribing', 'extracting')
-                   AND created_at < NOW() - (%s || ' minutes')::interval
-                 RETURNING id
-                """,
-                (str(STUCK_TRANSCRIBING_RESET_MINUTES),),
-            )
-            return len(cur.fetchall())
-    except Exception as e:
-        print(f'_reset_stuck_episodes error: {e}')
-        return 0
+def _hold_interrupted():
+    # An old publication or creation date says nothing about a paid attempt.
+    # A stale claim needs reconciliation, never automatic resubmission.
+    with app_v3.get_db(commit=True) as (_, cur):
+        cur.execute("""UPDATE media_episodes SET status='review', error_message=
+                    'Interrupted ' || status || ' request. Check receipts before resubmitting.'
+                    WHERE (status IN ('asr_busy','digest_busy','gate_busy')
+                        AND claimed_at < now()-interval '2 hours')
+                       OR (status='transcribing' AND claimed_at IS NULL
+                           AND created_at < now()-interval '2 hours')""")
+        return cur.rowcount
 
 
 def process_transcribe_batch() -> None:
     """Pick up to MAX_EPISODES_PER_BATCH 'new' episodes and transcribe each."""
-    # Self-heal: any episode stranded from a prior crash/deploy comes back
-    # to 'new' before we pick a new batch.
-    n_reset = _reset_stuck_episodes()
-    if n_reset:
-        print(f'process_transcribe_batch: reset {n_reset} stuck episode(s) before batch')
+    _hold_interrupted()
     with app_v3.get_db() as (_c, cur):
         cur.execute('''
             SELECT id FROM media_episodes
@@ -276,9 +253,9 @@ def process_transcribe_batch() -> None:
     def _safe(eid):
         try:
             transcribe_episode(eid)
-        except Exception as e:
-            try: _set_failed(eid, str(e))
-            except Exception: pass
+        except Exception:
+            # A lost DB acknowledgement cannot authorize a new attempt.
+            print('Media claim interrupted. Reconcile pending work.')
     with ThreadPoolExecutor(max_workers=MAX_PARALLEL_TRANSCRIBE) as ex:
         futures = [ex.submit(_safe, eid) for eid in ids]
         for _ in as_completed(futures):

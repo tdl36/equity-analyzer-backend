@@ -115,12 +115,7 @@ def _candidate_material(point, covered, keywords, muted_coverage):
 
 
 def _judge_material(point_text, anthropic_api_key=None):
-    """Sonnet judge call. Returns True/False.
-
-    Transparently tolerant of errors — unknown -> False (treated as
-    non-material). The goal is to let gating fail closed so we don't
-    spam alerts on LLM outages.
-    """
+    """Return None when a verdict cannot be established."""
     try:
         result = app_v3.call_llm(
             messages=[{'role': 'user', 'content': point_text}],
@@ -133,10 +128,10 @@ def _judge_material(point_text, anthropic_api_key=None):
         text = re.sub(r'^```(?:json)?\s*', '', text.strip())
         text = re.sub(r'\s*```$', '', text)
         parsed = json.loads(text)
-        return bool(parsed.get('material'))
-    except Exception as e:
-        print(f'material judge error (treating as non-material): {e}')
-        return False
+        value = parsed.get('material')
+        return value if type(value) is bool else None
+    except Exception:
+        return None
 
 
 def _tokens_from_title(title):
@@ -224,6 +219,7 @@ def gate_and_alert_for_episode(episode_id):
         cur.execute('SELECT id, name FROM media_feeds WHERE id=%s', (episode['feed_id'],))
         feed = cur.fetchone() or {}
 
+    unresolved = False
     for p in points:
         point = {
             'text': p['text'],
@@ -233,7 +229,10 @@ def gate_and_alert_for_episode(episode_id):
         }
         if not _candidate_material(point, covered, keywords, muted_coverage):
             continue
-        if not _judge_material(point['text'], anthropic_key):
+        verdict = _judge_material(point['text'], anthropic_key)
+        if verdict is None:
+            unresolved = True
+        if verdict is not True:
             continue
 
         primary = _primary_ticker(point)
@@ -333,3 +332,5 @@ def gate_and_alert_for_episode(episode_id):
                         ))
             except Exception as e:
                 print(f'analyst routing failed: {e}')
+    if unresolved:
+        raise ValueError('Missing materiality verdict')

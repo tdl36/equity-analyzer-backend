@@ -56,9 +56,9 @@ def test_material_judge_returns_false_on_non_material():
         assert material._judge_material('AI is changing everything') is False
 
 
-def test_material_judge_returns_false_on_llm_error():
+def test_material_judge_returns_unknown_on_llm_error():
     with patch.object(material.app_v3, 'call_llm', side_effect=RuntimeError('boom')):
-        assert material._judge_material('anything') is False
+        assert material._judge_material('anything') is None
 
 
 # -------- full gate/alert pipeline --------------------------------------

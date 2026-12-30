@@ -452,19 +452,8 @@ def media_feeds_list():
 
 @app.route('/api/media/admin/kick', methods=['POST'])
 def media_admin_kick():
-    """One-shot: reset stuck episodes (transcribing/extracting > stuckMinutes
-    back to 'new'; optionally retry 'failed'), then synchronously run the
-    transcribe + extract batches so we see what happens without waiting on
-    the 2-min scheduler tick.
-
-    Body (all optional):
-      stuckMinutes: int (default 30) — age threshold to consider stuck
-      retryFailed: bool (default false) — also flip failed back to new
-      feedId:      str — scope to a single feed
-    Returns: {reset: {transcribing, extracting, failed}, transcribed: [ids], extractErrors: [...], statusAfter: {...}}
-    """
+    """Run idle work. Never reset an in-flight or uncertain request."""
     data = request.json or {}
-    stuck_min = int(data.get('stuckMinutes', 30))
     retry_failed = bool(data.get('retryFailed', False))
     retry_skipped = bool(data.get('retrySkipped', False))
     feed_id = data.get('feedId')
@@ -474,20 +463,6 @@ def media_admin_kick():
     feed_params = [feed_id] if feed_id else []
 
     with get_db(commit=True) as (_c, cur):
-        cur.execute(
-            f"UPDATE media_episodes SET status='new', error_message=NULL "
-            f"WHERE status='transcribing' AND created_at < NOW() - (%s || ' minutes')::interval {feed_clause} "
-            f"RETURNING id",
-            [str(stuck_min)] + feed_params,
-        )
-        reset['transcribing'] = len(cur.fetchall())
-        cur.execute(
-            f"UPDATE media_episodes SET status='new', error_message=NULL "
-            f"WHERE status='extracting' AND created_at < NOW() - (%s || ' minutes')::interval {feed_clause} "
-            f"RETURNING id",
-            [str(stuck_min)] + feed_params,
-        )
-        reset['extracting'] = len(cur.fetchall())
         if retry_failed:
             cur.execute(
                 f"UPDATE media_episodes SET status='new', error_message=NULL "
@@ -583,7 +558,7 @@ def media_admin_failed_episodes():
                    f.name AS feed_name
               FROM media_episodes e
               JOIN media_feeds f ON f.id = e.feed_id
-             WHERE e.status IN ('failed', 'skipped')
+             WHERE e.status IN ('failed', 'skipped', 'review')
              ORDER BY e.published_at DESC NULLS LAST
              LIMIT %s
         ''', (limit,))
@@ -2076,15 +2051,15 @@ def media_notification_prefs_test():
 
 @app.route('/api/media/admin/reextract-empty', methods=['POST'])
 def media_reextract_empty():
-    """Reset episodes that are 'done' but have zero digest points back to 'new'
+    """Reset episodes that are 'done' but have zero digest points back to 'extracting'
     so the extract worker picks them up on the next tick. Used after a fix
     to the extractor when live episodes were silently extracted to nothing.
     """
     with get_db(commit=True) as (_c, cur):
         cur.execute('''
             UPDATE media_episodes
-               SET status = 'new'
-             WHERE status = 'done'
+               SET status = 'extracting'
+             WHERE status = 'done' AND coalesce(nullif(transcript,''),nullif(show_notes,'')) IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM media_digest_points p WHERE p.episode_id = media_episodes.id)
             RETURNING id
         ''')
@@ -2388,7 +2363,9 @@ def call_llm(*, messages, system="", tier="standard", max_tokens=4096,
     Raises LLMError if all providers fail.
     """
     api_keys = _get_api_keys(anthropic_api_key, gemini_api_key, openai_api_key)
-    chain = MODEL_TIERS.get(tier, MODEL_TIERS["standard"])
+    if tier not in MODEL_TIERS:
+        raise ValueError("Unknown model tier. No provider request sent.")
+    chain = MODEL_TIERS[tier]
     errors = []
     for provider, model in chain:
         key = api_keys.get(provider, "")
@@ -2423,7 +2400,9 @@ def call_llm_stream(*, messages, system="", tier="standard", max_tokens=16384,
                 yield chunk  # keep-alive space
     """
     api_keys = _get_api_keys(anthropic_api_key, gemini_api_key, openai_api_key)
-    chain = MODEL_TIERS.get(tier, MODEL_TIERS["standard"])
+    if tier not in MODEL_TIERS:
+        raise ValueError("Unknown model tier. No provider request sent.")
+    chain = MODEL_TIERS[tier]
     errors = []
     for provider, model in chain:
         key = api_keys.get(provider, "")
@@ -3597,6 +3576,9 @@ def init_db():
                     UNIQUE(feed_id, guid)
                 )
             ''')
+            cur.execute('''ALTER TABLE media_episodes
+                ADD COLUMN IF NOT EXISTS work_id text,
+                ADD COLUMN IF NOT EXISTS claimed_at timestamptz''')
             cur.execute('''
                 CREATE TABLE IF NOT EXISTS media_digest_points (
                     id            VARCHAR(100) PRIMARY KEY,
@@ -7253,13 +7235,16 @@ def _run_transcription(job_id, file_content, filename, mime_type, gemini_api_key
                     _t = getattr(_blk, 'text', None)
                     if _t: cleanup_parts.append(_t)
                 cleaned = ''.join(cleanup_parts).strip()
-                if cleaned and len(cleaned) > len(transcript_text) * 0.5:
-                    print(f"[Job {job_id}] Transcript cleaned: {len(transcript_text)} -> {len(cleaned)} chars")
-                    transcript_text = cleaned
+                # The immutable transcript remains the input for downstream work.
+                # Never apply a proposed terminology change without human review.
+                if getattr(cleanup_final, 'stop_reason', None) != 'end_turn' or not cleaned:
+                    _transcription_jobs[job_id]['cleanupStatus'] = 'incomplete'
+                elif cleaned != transcript_text.strip():
+                    _transcription_jobs[job_id].update(cleanupStatus='review', cleanupSuggestion=cleaned)
                 else:
-                    print(f"[Job {job_id}] Cleanup returned suspiciously short result, keeping original")
-            except Exception as cleanup_err:
-                print(f"[Job {job_id}] Transcript cleanup failed (keeping original): {cleanup_err}")
+                    _transcription_jobs[job_id]['cleanupStatus'] = 'unchanged'
+            except Exception:
+                _transcription_jobs[job_id]['cleanupStatus'] = 'unavailable'
 
         # Merge, never replace: the caller owns fields like autoProcess and
         # origin, and replacing the dict silently dropped them.
@@ -13168,22 +13153,22 @@ def _call_pinned_long(*, messages, system, model_key, max_tokens, api_key,
     return result
 
 
-def _pinned_caller(model_key, anthropic_key):
+def _pinned_caller(model_key, anthropic_key, *, feature='onepager'):
     spec = resolve_picker_spec(model_key)
     provider = spec.get('provider', 'anthropic')
     keys = anthropic_key if isinstance(anthropic_key, dict) else _get_api_keys(anthropic_key)
     key = keys.get(provider)
     if not key: raise ValueError(f'{provider} credentials unavailable. Selected model was not changed.')
-    def pinned(*, messages, system, tier, max_tokens, timeout, **unused):
+    def pinned(*, messages, system='', tier, max_tokens, timeout=120, **unused):
         try:
             result = _LLM_ADAPTERS[provider](messages=messages, system=system, model=spec['model'],
                     max_tokens=max_tokens, timeout=timeout, api_key=key)
         except Exception as exc:
             if isinstance(exc,cost_control.Blocked):
                 raise
-            record_llm_usage('onepager', llm_call_safety.failure_receipt(provider, spec['model'], exc))
+            record_llm_usage(feature, llm_call_safety.failure_receipt(provider, spec['model'], exc))
             raise RuntimeError(llm_call_safety.UNKNOWN_OUTCOME) from exc
-        record_llm_usage('onepager', result)
+        record_llm_usage(feature, result)
         return result
     return pinned
 
@@ -26876,8 +26861,8 @@ IMPORTANT: Fill in actual data and specific details from the source material. Do
 
 Return ONLY valid JSON array, no markdown fencing."""
 
-        # Model chosen in the Studio form; falls back to the tier chain.
-        _llm = _pinned_caller((settings or {}).get('model'), api_keys)
+        # Use the chosen Studio model without substitution.
+        _llm = _pinned_caller((settings or {}).get('model'), api_keys, feature='studio:slides')
         result = _llm(
             messages=[{"role": "user", "content": llm_prompt}],
             tier="standard", max_tokens=8192,
@@ -26995,8 +26980,8 @@ SOURCE CONTENT:
 
 {source_content[:12000]}"""
 
-        # Model chosen in the Studio form; falls back to the tier chain.
-        _llm = _pinned_caller((settings or {}).get('model'), api_keys)
+        # Use the chosen Studio model without substitution.
+        _llm = _pinned_caller((settings or {}).get('model'), api_keys, feature='studio:html_infographic')
         result = _llm(
             messages=[{"role": "user", "content": prompt}],
             system="You are an expert HTML/CSS designer who creates beautiful infographic-style documents. Return ONLY valid HTML. Do NOT use border-radius, gradients, flexbox, or calc() — only simple CSS compatible with xhtml2pdf.",
@@ -27059,8 +27044,8 @@ def _generate_studio_infographic(output_id, source_content, settings, api_keys):
             cur.execute("UPDATE studio_outputs SET status='generating', updated_at=%s WHERE id=%s", (datetime.utcnow(), output_id))
 
         # Get summary points from LLM
-        # Model chosen in the Studio form; falls back to the tier chain.
-        _llm = _pinned_caller((settings or {}).get('model'), api_keys)
+        # Use the chosen Studio model without substitution.
+        _llm = _pinned_caller((settings or {}).get('model'), api_keys, feature='studio:infographic')
         result = _llm(
             messages=[{"role": "user", "content": f"Summarize the following content into key data points, statistics, and insights suitable for an infographic. Format as a clear, visual-friendly summary:\n\n{source_content[:6000]}"}],
             tier="standard", max_tokens=2048,
@@ -27175,8 +27160,8 @@ def _generate_studio_mindmap(output_id, source_content, settings, api_keys):
         with get_db(commit=True) as (conn, cur):
             cur.execute("UPDATE studio_outputs SET status='generating', updated_at=%s WHERE id=%s", (datetime.utcnow(), output_id))
 
-        # Model chosen in the Studio form; falls back to the tier chain.
-        _llm = _pinned_caller((settings or {}).get('model'), api_keys)
+        # Use the chosen Studio model without substitution.
+        _llm = _pinned_caller((settings or {}).get('model'), api_keys, feature='studio:mindmap')
         result = _llm(
             messages=[{"role": "user", "content": f"""Analyze the following content and create a hierarchical mind map structure.
 
@@ -27240,8 +27225,8 @@ def _generate_studio_report(output_id, source_content, settings, api_keys):
         with get_db(commit=True) as (conn, cur):
             cur.execute("UPDATE studio_outputs SET status='generating', updated_at=%s WHERE id=%s", (datetime.utcnow(), output_id))
 
-        # Model chosen in the Studio form; falls back to the tier chain.
-        _llm = _pinned_caller((settings or {}).get('model'), api_keys)
+        # Use the chosen Studio model without substitution.
+        _llm = _pinned_caller((settings or {}).get('model'), api_keys, feature='studio:report')
         result = _llm(
             messages=[{"role": "user", "content": f"""Write a professional report in Markdown format based on the following source material.
 
@@ -27285,8 +27270,8 @@ def _generate_studio_quiz(output_id, source_content, settings, api_keys):
         with get_db(commit=True) as (conn, cur):
             cur.execute("UPDATE studio_outputs SET status='generating', updated_at=%s WHERE id=%s", (datetime.utcnow(), output_id))
 
-        # Model chosen in the Studio form; falls back to the tier chain.
-        _llm = _pinned_caller((settings or {}).get('model'), api_keys)
+        # Use the chosen Studio model without substitution.
+        _llm = _pinned_caller((settings or {}).get('model'), api_keys, feature='studio:quiz')
         result = _llm(
             messages=[{"role": "user", "content": f"""Create {question_count} multiple-choice quiz questions based on the following content.
 Difficulty level: {difficulty}
@@ -27344,8 +27329,8 @@ def _generate_studio_flashcard(output_id, source_content, settings, api_keys):
         with get_db(commit=True) as (conn, cur):
             cur.execute("UPDATE studio_outputs SET status='generating', updated_at=%s WHERE id=%s", (datetime.utcnow(), output_id))
 
-        # Model chosen in the Studio form; falls back to the tier chain.
-        _llm = _pinned_caller((settings or {}).get('model'), api_keys)
+        # Use the chosen Studio model without substitution.
+        _llm = _pinned_caller((settings or {}).get('model'), api_keys, feature='studio:flashcard')
         result = _llm(
             messages=[{"role": "user", "content": f"""Create {card_count} flashcards based on the following content.
 

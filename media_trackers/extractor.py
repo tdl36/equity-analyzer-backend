@@ -11,11 +11,13 @@ MAX_EPISODES_PER_BATCH = 10
 def _call_haiku(content: str) -> dict:
     """Call Claude Haiku with the extraction prompt. Returns parsed JSON."""
     raw = app_v3.call_llm(
-        messages=[{'role': 'user', 'content': content[:30000]}],
+        messages=[{'role': 'user', 'content': content}],
         system=EXTRACTION_PROMPT,
         tier='fast',
         max_tokens=2000,
     )
+    if isinstance(raw, dict) and raw.get('stop_reason') in ('max_tokens','length'):
+        raise ValueError('Incomplete digest')
     return _parse_json(raw)
 
 
@@ -37,64 +39,69 @@ def _parse_json(raw) -> dict:
         # Remove closing fence
         if stripped.endswith('```'):
             stripped = stripped[:-3].rstrip()
-    try:
-        return json.loads(stripped)
-    except json.JSONDecodeError:
-        try:
-            repaired = app_v3._repair_truncated_json(stripped)
-            return json.loads(repaired)
-        except Exception:
-            return {'points': []}
+    return json.loads(stripped)
+
+
+def _points(result):
+    points = result.get('points') if isinstance(result, dict) else None
+    if not isinstance(points, list):
+        raise ValueError('Missing points')
+    for point in points:
+        if not isinstance(point, dict) or not isinstance(point.get('text'), str) or not point['text'].strip():
+            raise ValueError('Invalid digest text')
+        for key in ('tickers', 'sector_tags', 'theme_tags'):
+            tags = point.get(key, [])
+            if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+                raise ValueError('Invalid digest tags')
+    return points
+
+
+def _finish(episode_id, claim, status, message=None):
+    with app_v3.get_db(commit=True) as (_, cur):
+        cur.execute("""UPDATE media_episodes
+                        SET status=%s,error_message=%s,work_id=NULL,claimed_at=NULL
+                        WHERE id=%s AND work_id=%s AND status IN ('digest_busy','gate_busy')""",
+                    (status, message, episode_id, claim))
 
 
 def extract_from_episode(episode_id: str) -> None:
-    with app_v3.get_db(commit=True) as (_c, cur):
-        cur.execute(
-            "UPDATE media_episodes SET status='extracting' WHERE id=%s AND status='extracting' RETURNING *",
-            (episode_id,))
+    claim = str(uuid.uuid4())
+    with app_v3.get_db(commit=True) as (_, cur):
+        cur.execute("""UPDATE media_episodes SET status='digest_busy',work_id=%s,
+                       claimed_at=now(),error_message=NULL
+                       WHERE id=%s AND status='extracting' RETURNING *""",(claim,episode_id))
         ep = cur.fetchone()
     if not ep:
         return
-
     content = ep['transcript'] or ep['show_notes']
     if not content:
-        with app_v3.get_db(commit=True) as (_c, cur):
-            cur.execute(
-                "UPDATE media_episodes SET status='skipped', error_message='no content' WHERE id=%s",
-                (episode_id,))
+        _finish(episode_id,claim,'skipped','no content')
         return
-
     try:
-        result = _call_haiku(content)
-    except Exception as e:
-        with app_v3.get_db(commit=True) as (_c, cur):
-            cur.execute(
-                "UPDATE media_episodes SET status='failed', error_message=%s WHERE id=%s",
-                (str(e)[:500], episode_id))
+        points = _points(_call_haiku(content))
+        with app_v3.get_db(commit=True) as (_, cur):
+            cur.execute("""UPDATE media_episodes SET status='gate_busy',claimed_at=now()
+                           WHERE id=%s AND work_id=%s AND status='digest_busy' RETURNING id""",
+                        (episode_id,claim))
+            if not cur.fetchone():
+                return
+            for i, point in enumerate(points):
+                cur.execute("""INSERT INTO media_digest_points
+                    (id,episode_id,point_order,text,tickers,sector_tags,theme_tags)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s)""", (
+                    str(uuid.uuid4()), episode_id, i, point['text'],
+                    point.get('tickers',[]),point.get('sector_tags',[]),point.get('theme_tags',[])))
+    except Exception:
+        _finish(episode_id,claim,'review','Digest incomplete or uncertain. Inspect before retry.')
         return
-
-    points = result.get('points') or []
-    with app_v3.get_db(commit=True) as (_c, cur):
-        for i, p in enumerate(points):
-            cur.execute('''
-                INSERT INTO media_digest_points
-                    (id, episode_id, point_order, text, tickers, sector_tags, theme_tags)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-            ''', (
-                str(uuid.uuid4()), episode_id, i,
-                (p.get('text') or '')[:2000],
-                p.get('tickers') or [],
-                p.get('sector_tags') or [],
-                p.get('theme_tags') or [],
-            ))
-        cur.execute("UPDATE media_episodes SET status='done' WHERE id=%s", (episode_id,))
-
-    # Material gating + alerts (non-fatal: episode is already marked done)
-    try:
-        from media_trackers.material import gate_and_alert_for_episode
-        gate_and_alert_for_episode(episode_id)
-    except Exception as e:
-        print(f'material gating failed for {episode_id}: {e}')
+    if points:
+        try:
+            from media_trackers.material import gate_and_alert_for_episode
+            gate_and_alert_for_episode(episode_id)
+        except Exception:
+            _finish(episode_id,claim,'review','Digest saved. Materiality or alert delivery needs review.')
+            return
+    _finish(episode_id,claim,'done')
 
 
 def process_extract_batch() -> None:

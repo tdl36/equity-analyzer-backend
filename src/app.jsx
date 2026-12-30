@@ -108,7 +108,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-29T485';
+        const BUILD_VERSION = '2026-12-30T486';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -3596,6 +3596,7 @@ Regulatory, execution, or macro risks that could derail the thesis:
             const [iCloudSavingSection, setICloudSavingSection] = useState(null);
             const [editingAssessment, setEditingAssessment] = useState(false);
             const [editAssessmentValue, setEditAssessmentValue] = useState('');
+            const [audioReview, setAudioReview] = useState([]);
             const [bgTranscriptionJob, setBgTranscriptionJob] = useState(null); // { jobId, files, title, topic, topicType, docType, detailLevel, startTime, progress }
             const bgPollRef = useRef(null); // Ref to hold poll timeout ID
             const [summarySelectMode, setSummarySelectMode] = useState(false);
@@ -4948,6 +4949,9 @@ Regulatory, execution, or macro risks that could derail the thesis:
                         }
 
                         if (pollData.status === 'done') {
+                            if (['review','incomplete','unavailable'].includes(pollData.cleanupStatus)) {
+                                setAudioReview(prev => [...prev, {filename, original:pollData.text, suggestion:pollData.cleanupSuggestion}]);
+                            }
                             allTranscripts.push({ filename, text: pollData.text });
                             currentIdx++;
                             const remaining = totalFiles - currentIdx;
@@ -18657,6 +18661,18 @@ Regulatory, execution, or macro risks that could derail the thesis:
                         {activeTab === 'summary' && (
                             <div className={`flex-1 flex flex-col overflow-hidden pb-24 md:pb-0 ${currentSummary && summaryViewMode === 'detail' ? 'summary-reading' : ''}`}>
                                 {currentSummary && summaryViewMode === 'detail' && <div className="workspace-reader-bar"><button onClick={backToSummaryList}>← Back to meetings</button><span>Research reader</span></div>}
+                                {audioReview.length > 0 && <div className="flex-shrink-0 border-b border-amber-700/40 p-3 text-sm max-h-64 overflow-auto">
+                                    <div className="flex justify-between gap-3"><strong>Transcript review · original retained</strong>
+                                        <button type="button" onClick={()=>setAudioReview([])}>Dismiss</button></div>
+                                    <p>Summaries use the original transcription. Proposed edits stay in this tab until dismissed or refreshed.</p>
+                                    {audioReview.map((r,i)=><details className="mt-2" key={i}>
+                                        <summary className="cursor-pointer break-words">{r.filename} · {r.suggestion ? 'Compare wording' : 'Cleanup unavailable'}</summary>
+                                        <div className="grid gap-3 md:grid-cols-2">
+                                            <div><strong>Original</strong><p className="whitespace-pre-wrap break-words">{r.original}</p></div>
+                                            {r.suggestion && <div><strong>Unverified suggestion</strong><p className="whitespace-pre-wrap break-words">{r.suggestion}</p></div>}
+                                        </div>
+                                    </details>)}
+                                </div>}
                                 {/* Background Transcription Progress Banner */}
                                 {bgTranscriptionJob && (
                                     <div className={`flex-shrink-0 px-4 py-3 flex items-center gap-3 text-sm border-b ${
