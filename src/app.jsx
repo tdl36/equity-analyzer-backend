@@ -108,7 +108,7 @@ if (typeof window !== 'undefined') {
         // session takes the mismatch branch below: unregister service workers,
         // delete all caches, reload once. That silently disables PWA caching, so
         // bump this together with worker.js and service-worker.js on every deploy.
-        const BUILD_VERSION = '2026-12-30T486';
+        const BUILD_VERSION = '2026-12-30T487';
 
         // Backend API URL — use same-origin proxy in production, direct URL for local dev
         const _isLocalHost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -31066,6 +31066,45 @@ Regulatory, execution, or macro risks that could derail the thesis:
                                                     This notice never pauses generation.
                                                 </div>
                                             )}
+                                            {usageData.spendingTrend && (() => {
+                                                const days = usageData.days;
+                                                const amount = x => '$' + Math.abs(x).toFixed(3);
+                                                const period = x => x ? amount(x.cost) + ' · ' + x.calls.toLocaleString() + ' calls' + (x.unresolved ? ' · ' + x.unresolved + ' unresolved' : '') : 'No records';
+                                                const note = usageData.noteTrend;
+                                                return <section aria-label="Savings tracker" className="my-4 p-3 rounded-lg border border-white/20 space-y-3 text-xs">
+                                                    <h4 className="text-base font-bold">Savings tracker</h4>
+                                                    <p>Last {days} days compared with the preceding {days} days. Changes include how much work you ran.</p>
+                                                    {Object.entries({all:'All Charlie APIs',claude:'Anthropic',lab:'Summary Lab'}).map(([key,label]) => {
+                                                        const {current,previous,delta} = usageData.spendingTrend[key];
+                                                        return <div key={key} className="border-t border-white/10 pt-2">
+                                                            <div className="flex justify-between gap-2 flex-wrap">
+                                                                <strong>{label}</strong>
+                                                                <strong className={delta == null || delta === 0 ? '' : delta < 0 ? 'text-emerald-400' : 'text-amber-300'}>
+                                                                    {delta == null ? 'Comparison pending' : delta === 0 ? 'Unchanged' : amount(delta) + (delta < 0 ? ' lower' : ' higher')}
+                                                                </strong>
+                                                            </div>
+                                                            <p className="mt-1">Now {period(current)} · Prior {period(previous)}</p>
+                                                        </div>;
+                                                    })}
+                                                    <p>Known costs from recorded usage. Rows overlap. Missing periods and unresolved prices hold back the comparison.</p>
+                                                    {note && <div className="bg-white/5 rounded p-3 space-y-2">
+                                                        <h5 className="font-semibold text-sm">Summary Lab · Comparable notes</h5>
+                                                        {note.difference == null ? <p>Building a baseline. At least {note.minimum} current notes must each match {note.minimum} earlier notes.</p> :
+                                                            <>
+                                                                <strong className="text-lg">{note.difference === 0 ? 'On baseline' : amount(note.difference) + (note.difference > 0 ? ' below baseline' : ' above baseline')}</strong>
+                                                                <p>Recorded {amount(note.actual)} · Expected {amount(note.expected)} at earlier rates for similar work.</p>
+                                                                <p>Per matched note · {amount(note.actual/note.matched)} now vs {amount(note.expected/note.matched)} expected.</p>
+                                                            </>}
+                                                        <p>{note.matched} of {note.ready} current review-ready notes matched · {note.baseline} of {note.prior} earlier notes used.</p>
+                                                        {!!note.excluded && <p>{note.excluded} current notes lack complete pricing or tracking.</p>}
+                                                        <details><summary className="cursor-pointer">How the estimate works</summary>
+                                                            <p className="mt-2">Each current note uses the average recorded cost of matching notes started in the 90 days before the selected period. We match workflow version, output mode, language setting, document type, model set, part count and source length within 20%.</p>
+                                                            <p className="mt-2">Only completed section notes cleared for review with tracked costs qualify. See cost per review-ready note below for failed and unfinished work. Changes in content, pricing and review effort also affect the difference. Cache benefits are already included.</p>
+                                                        </details>
+                                                    </div>}
+                                                </section>;
+                                            })()}
+                                            {usageData.trendUnavailable && <p role="status">Some spending comparisons are unavailable. Refresh to retry.</p>}
                                             {usageData.labUnavailable && <p role="status">Summary Lab analysis unavailable. Refresh to retry.</p>}
                                             {usageData.labIntelligence && (() => {
                                                 const {total:t, cohort:c, stages, unlinked} = usageData.labIntelligence;

@@ -14345,6 +14345,13 @@ def llm_usage_summary():
             activity = cur.fetchone()
             out['activity'] = dict(recent=float(activity['recent']), daily=float(activity['daily']))
         try:
+            import usage_trends
+            with get_db() as (_, cur):
+                out['spendingTrend'] = usage_trends.spending(cur, days, LLM_PRICES)
+                out['noteTrend'] = usage_trends.lab(cur, days, LLM_PRICES)
+        except Exception:
+            out['trendUnavailable'] = True
+        try:
             import lab_costs
             with get_db() as (_, cur):
                 report = lab_costs.report(cur, days)

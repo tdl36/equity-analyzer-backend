@@ -1,3 +1,27 @@
+## T487 — Charlie savings tracker
+
+Settings → API usage reads existing receipts on demand. No schema, write, cap,
+model, prompt, quality check, scheduler or provider changes. Rollback is T486
+eb5793a for both services. Older clients ignore optional trend data.
+
+- All APIs, Anthropic and Summary Lab show recorded estimated spend in adjacent
+  rolling windows of 7, 30 or 90 days. Categories overlap. A missing window,
+  unknown model, unresolved outcome or unknown pricing suppresses the change.
+  Partial history and changes in workload can affect these totals.
+- Each current review-ready section job is compared to at least three earlier
+  review-ready section jobs from the 90 days preceding the selected window.
+  Match version, mode, language setting, document flag, profile, actual model set,
+  part count and source characters within 20%. Earlier jobs with later calls
+  are excluded. Require priced tracked receipts and at least three current
+  matches. Earlier jobs can contribute to multiple means. Count unique earlier
+  jobs separately. No fixed historical benchmark or automatic model experiment.
+- Expected minus recorded cost is descriptive. It includes cache effects and
+  can be negative. This comparison cannot isolate a particular deployment's
+  impact. Historical receipts before section tracing are ineligible. The
+  separate existing cost per ready note includes unfinished and failed work.
+  Only aggregate values leave the trend queries. No private content is copied.
+- Test using disposable PostgreSQL, unittest and offline browser fixtures.
+  Never generate fresh research to populate the tracker.
 ## T486 — Charlie 2.0 Phases 1E.3–1E.6
 
 - Media acquisition, digest and materiality work use exclusive Postgres claims.

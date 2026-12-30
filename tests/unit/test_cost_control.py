@@ -146,6 +146,50 @@ class Reservations(unittest.TestCase):
         self.assertEqual((job['id'],job['calls'],job['reads'],job['cost'],job['unresolved']),('abc',2,4000,6,1))
         self.assertFalse(data['budget']['capped'])
 
+    def test_trends(self):
+        import usage_trends
+        with db() as (_, cur):
+            cur.execute("""CREATE TEMP TABLE summary_lab_experiments
+                (id text, version text, output_mode text, state jsonb, status text, created_at timestamptz)""")
+            def note(i, age, cost, chars=1000, status='complete', model=MODEL):
+                state = dict(totalParts=1, sourceCharacters=chars, integrity={}, reviewStatus='ready_for_review',
+                             sections={'body':'private sentence'})
+                cur.execute("""INSERT INTO summary_lab_experiments VALUES
+                    (%s,'v7','english',%s,%s,now()-%s*interval '1 day')""",
+                    (str(i),json.dumps(state),status,age))
+                detail = dict(experiment=str(i), pricingStatus='estimated',labTrace=dict(version=1,section=True))
+                cur.execute("""INSERT INTO llm_usage(feature,provider,model,cost_usd,detail,created_at)
+                    VALUES ('summary_lab','anthropic',%s,%s,%s,now()-%s*interval '1 day')""",
+                    (model,cost,json.dumps(detail),age))
+            for i in range(3):
+                note(i, 10, 4)
+                note(i+3, 2, 3)
+            note(6, 1, 90, 2000)
+            note(7, 1, 5, status='needs_review')
+            note(8, 1, 6, model='claude-sonnet-5-5')
+            note(9, 98, 99)
+            report = lambda: usage_trends.lab(cur,7,model_registry.PRICES)
+            r = report()
+            self.assertEqual((r['actual'],r['expected'],r['difference']), (9,12,3))
+            self.assertEqual((r['ready'],r['prior'],r['matched'],r['baseline']), (5,3,3,3))
+            self.assertNotIn('private',json.dumps(r))
+            trend = usage_trends.spending(cur,7,model_registry.PRICES)
+            self.assertEqual(trend['claude']['delta'],98)
+            cur.execute("UPDATE llm_usage SET cost_usd=5 WHERE cost_usd=3")
+            self.assertEqual(report()['difference'],-3)
+            cur.execute("UPDATE llm_usage SET cost_usd=NULL WHERE detail->>'experiment'='3'")
+            self.assertIsNone(report()['difference'])
+            self.assertEqual(report()['excluded'],1)
+            self.assertIsNone(usage_trends.spending(cur,7,model_registry.PRICES)['all']['delta'])
+            cur.execute("UPDATE llm_usage SET created_at=now() WHERE detail->>'experiment'='1'")
+            self.assertEqual(report()['matched'],0)
+
+    def test_empty_trends(self):
+        data = self.client.get('/api/usage?days=7').json
+        self.assertIsNone(data['spendingTrend']['lab']['delta'])
+        self.assertIsNone(data['noteTrend']['difference'])
+        self.assertFalse(data['budget']['capped'])
+
     def test_lab_submission_race(self):
         import summary_lab
         import uuid
